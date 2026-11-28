@@ -917,11 +917,20 @@
       );
 
       // Resize observer for exact pixel pagination on rotation / font change
-      let resizeTimer = null;
       this.resizeObserver = new ResizeObserver(() => {
-        if (!this.epub || this.viewEl.classList.contains('hidden')) return;
-        clearTimeout(resizeTimer);
-        resizeTimer = setTimeout(() => {
+        if (!this.epub || this.isOpeningBook || this.isTransitioning || this.viewEl.classList.contains('hidden')) {
+          return;
+        }
+        const newW = Math.floor(this.maskEl.clientWidth);
+        const newH = Math.floor(this.maskEl.clientHeight);
+        if (!this.isScrollMode() && newW > 0 && newH > 0 && newW === this.pageW && newH === this.pageH) {
+          return;
+        }
+        clearTimeout(this._resizeTimer);
+        this._resizeTimer = setTimeout(() => {
+          if (!this.epub || this.isOpeningBook || this.isTransitioning || this.viewEl.classList.contains('hidden')) {
+            return;
+          }
           const ratio = this.getChapterRatio();
           this.layoutChapter(ratio);
         }, 90);
@@ -1173,26 +1182,67 @@
 
     async openBook(bookMeta, epubBlob, savedProgress) {
       this.closeBook();
-      this.bookMeta = bookMeta;
-      this.viewEl.classList.remove('hidden');
-      this.contentEl.innerHTML = '<div class="chapter-loading">Đang mở sách…</div>';
-      this.hudTitle.textContent = bookMeta.title || 'Đang đọc';
-      this.microBookTitle.textContent = bookMeta.title || '';
-      this.setHudVisible(false);
+      cancelAnimationFrame(this._visualModeRaf);
+      this._visualModeRaf = null;
+      clearTimeout(this._resizeTimer);
+      this._resizeTimer = null;
 
-      this.epub = await window.PaperInkEpub.loadFromBlob(epubBlob);
+      this.isOpeningBook = true;
+      try {
+        this.bookMeta = bookMeta;
+        this.viewEl.classList.remove('hidden');
+        this.contentEl.innerHTML = '<div class="chapter-loading">Đang mở sách…</div>';
+        this.hudTitle.textContent = bookMeta.title || 'Đang đọc';
+        this.microBookTitle.textContent = bookMeta.title || '';
+        this.setHudVisible(false);
 
-      // Restore saved reading position or start at first meaningful chapter
-      let startChap = 0;
-      let startRatio = 0;
-      if (savedProgress && typeof savedProgress.chapterIndex === 'number') {
-        startChap = Math.max(0, Math.min(this.epub.spine.length - 1, savedProgress.chapterIndex));
-        startRatio = Math.max(0, Math.min(0.999, savedProgress.progressRatio || 0));
+        this.epub = await window.PaperInkEpub.loadFromBlob(epubBlob);
+
+        // Restore saved reading position (exact chapter + exact page / progress ratio)
+        let startChap = 0;
+        let startTarget = 0;
+        if (savedProgress && typeof savedProgress === 'object') {
+          if (typeof savedProgress.chapterIndex === 'number' && Number.isFinite(savedProgress.chapterIndex)) {
+            startChap = Math.max(0, Math.min(this.epub.spine.length - 1, Math.round(savedProgress.chapterIndex)));
+          }
+          const rawRatio =
+            typeof savedProgress.progressRatio === 'number'
+              ? savedProgress.progressRatio
+              : typeof savedProgress.chapterRatio === 'number'
+              ? savedProgress.chapterRatio
+              : null;
+          const savedPage =
+            typeof savedProgress.currentPage === 'number'
+              ? savedProgress.currentPage
+              : typeof savedProgress.page === 'number'
+              ? savedProgress.page
+              : null;
+          const savedTotalPages =
+            typeof savedProgress.totalPages === 'number' && savedProgress.totalPages > 0
+              ? savedProgress.totalPages
+              : null;
+
+          const computedRatio =
+            rawRatio !== null && Number.isFinite(rawRatio)
+              ? Math.max(0, Math.min(0.9999, rawRatio))
+              : savedPage !== null && savedTotalPages
+              ? Math.max(0, Math.min(0.9999, savedPage / savedTotalPages))
+              : 0;
+
+          startTarget = {
+            ratio: computedRatio,
+            page: savedPage,
+            totalPages: savedTotalPages,
+          };
+        }
+
+        // Apply visual mode classes without scheduling a competing rAF layout(0)
+        this.applyVisualMode(false);
+        await this.goToChapter(startChap, startTarget);
+        this.startReadingTimer();
+      } finally {
+        this.isOpeningBook = false;
       }
-
-      this.applyVisualMode();
-      await this.goToChapter(startChap, startRatio);
-      this.startReadingTimer();
     }
 
     startReadingTimer() {
@@ -1211,17 +1261,30 @@
     }
 
     closeBook() {
-      this.cancelTurnSessionImmediate();
+      cancelAnimationFrame(this._visualModeRaf);
+      this._visualModeRaf = null;
+      clearTimeout(this._resizeTimer);
+      this._resizeTimer = null;
+
+      if (this.turnSession?.animating && this.turnSession?.pendingCommit) {
+        this.forceCompleteTurnSession();
+      } else {
+        this.cancelTurnSessionImmediate();
+      }
       this.resetContentZoom(false);
       this.stopReadingTimer();
       this.clearSelection();
       this.closeHighlightModal();
       this.setHudVisible(false);
-      this.cb.onBookClosed?.();
+
+      const hadOpenBook = Boolean(this.epub);
       if (this.epub) {
         this.persistProgress();
         this.epub.destroy();
         this.epub = null;
+      }
+      if (hadOpenBook) {
+        this.cb.onBookClosed?.();
       }
       this.bookMeta = null;
       this.previousJumpPos = null;
@@ -1230,7 +1293,7 @@
       this.viewEl.classList.add('hidden');
     }
 
-    applyVisualMode() {
+    applyVisualMode(reLayout = true) {
       const s = this.getSettings();
       const scroll = this.isScrollMode();
       const progStyle = s.progressStyle || (s.showHeaderFooter === false ? 'hidden' : 'line');
@@ -1250,9 +1313,18 @@
         this.tapDictBtn.classList.toggle('active', isTap);
         this.tapDictBtn.setAttribute('aria-pressed', String(isTap));
       }
-      if (this.epub) {
-        const ratio = this.getChapterRatio();
-        requestAnimationFrame(() => this.layoutChapter(ratio));
+      if (reLayout && this.epub && !this.isOpeningBook && !this.isTransitioning) {
+        const target = {
+          ratio: this.getChapterRatio(),
+          page: this.currentPage,
+          totalPages: this.totalPages,
+        };
+        cancelAnimationFrame(this._visualModeRaf);
+        this._visualModeRaf = requestAnimationFrame(() => {
+          this._visualModeRaf = null;
+          if (!this.epub || this.isOpeningBook || this.isTransitioning) return;
+          this.layoutChapter(target);
+        });
       }
     }
 
@@ -1293,6 +1365,11 @@
 
     async goToChapter(index, targetRatio = 0, fragmentId = '', turnDir = null) {
       if (!this.epub || this.isTransitioning) return;
+      cancelAnimationFrame(this._visualModeRaf);
+      this._visualModeRaf = null;
+      clearTimeout(this._resizeTimer);
+      this._resizeTimer = null;
+
       const clamped = Math.max(0, Math.min(this.epub.spine.length - 1, index));
       this.isTransitioning = true;
       try {
@@ -1342,6 +1419,20 @@
     layoutChapter(targetRatio = 0, fragmentId = '') {
       if (!this.epub) return;
       const scroll = this.isScrollMode();
+      const isTargetObj = targetRatio !== null && typeof targetRatio === 'object';
+      const numericRatio = isTargetObj
+        ? Number(targetRatio.ratio || 0)
+        : typeof targetRatio === 'number' && Number.isFinite(targetRatio)
+        ? targetRatio
+        : 0;
+      const exactPageHint =
+        isTargetObj && typeof targetRatio.page === 'number' && Number.isFinite(targetRatio.page)
+          ? Math.round(targetRatio.page)
+          : null;
+      const hintTotalPages =
+        isTargetObj && typeof targetRatio.totalPages === 'number' && targetRatio.totalPages > 0
+          ? Math.round(targetRatio.totalPages)
+          : null;
 
       if (scroll) {
         this.contentEl.style.removeProperty('--page-w');
@@ -1356,7 +1447,7 @@
           if (anchor) anchor.scrollIntoView({ behavior: 'auto', block: 'start' });
         } else {
           const maxScroll = Math.max(0, this.maskEl.scrollHeight - this.maskEl.clientHeight);
-          this.maskEl.scrollTop = Math.round(maxScroll * Math.max(0, Math.min(1, targetRatio)));
+          this.maskEl.scrollTop = Math.round(maxScroll * Math.max(0, Math.min(1, numericRatio)));
         }
         this.updateProgressUI();
         this.notifyPageChanged();
@@ -1389,10 +1480,15 @@
         }
       } else if (targetRatio === 'last') {
         targetPage = this.totalPages - 1;
+      } else if (
+        exactPageHint !== null &&
+        (hintTotalPages === this.totalPages || (!hintTotalPages && numericRatio === 0))
+      ) {
+        targetPage = Math.max(0, Math.min(this.totalPages - 1, exactPageHint));
       } else {
         targetPage = Math.max(
           0,
-          Math.min(this.totalPages - 1, Math.floor(targetRatio * this.totalPages))
+          Math.min(this.totalPages - 1, Math.round(numericRatio * this.totalPages))
         );
       }
 
@@ -2110,6 +2206,9 @@
         chapterIndex: this.chapterIndex,
         totalChapters: this.epub.spine.length,
         chapterTitle: chap?.title || `Chương ${this.chapterIndex + 1}`,
+        currentPage: this.currentPage,
+        page: this.currentPage,
+        totalPages: this.totalPages,
         progressRatio: ratio,
         bookPercent: Number(bookPct.toFixed(2)),
         estimatedMinsLeft: minsLeft,

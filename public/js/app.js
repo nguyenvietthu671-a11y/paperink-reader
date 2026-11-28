@@ -2873,7 +2873,10 @@
           this.state.progress[id] = {
             ...cur,
             chapterIndex: cur.chapterIndex || 0,
-            chapterRatio: cur.chapterRatio || 0,
+            progressRatio: cur.progressRatio ?? cur.chapterRatio ?? 0,
+            currentPage: cur.currentPage ?? cur.page ?? 0,
+            page: cur.currentPage ?? cur.page ?? 0,
+            totalPages: cur.totalPages ?? 1,
             bookPercent: cur.bookPercent && cur.bookPercent < 96 ? cur.bookPercent : 1,
             updatedAt: now,
           };
@@ -5235,7 +5238,8 @@
         }
 
         document.getElementById('library-view')?.classList.add('hidden');
-        await this.reader.openBook(book, epubBlob, this.state.progress[book.id]);
+        const savedProgress = this.state.progress[book.id] || book.progress || null;
+        await this.reader.openBook(book, epubBlob, savedProgress);
       } catch (err) {
         console.error(err);
         this.toast(
