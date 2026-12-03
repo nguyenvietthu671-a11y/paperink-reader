@@ -414,6 +414,19 @@
         <div id="spen-eraser-cursor" class="spen-eraser-cursor hidden" aria-hidden="true">
           <span class="spen-eraser-badge">Tẩy</span>
         </div>
+        <!-- Lasso Selected Strokes Floating Action Bar -->
+        <div id="ink-selection-bar" class="ink-selection-bar glass-chrome hidden" role="toolbar" aria-label="Thao tác nét bút đã chọn">
+          <span id="lasso-sel-count" class="lasso-sel-count tabular">0 nét</span>
+          <button class="lasso-act-btn" id="lasso-dup-btn" type="button" title="Nhân đôi nét đã chọn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span>Nhân đôi</span>
+          </button>
+          <button class="lasso-act-btn danger" id="lasso-del-btn" type="button" title="Xóa các nét đã chọn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+            <span>Xóa</span>
+          </button>
+          <button class="lasso-act-btn primary" id="lasso-done-btn" type="button" title="Hoàn tất chọn vùng">Xong</button>
+        </div>
       </div>
     </div>
 
@@ -528,6 +541,15 @@
         </div>
       </div>
 
+      <!-- Lasso Selection Guide & Actions -->
+      <div id="pen-lasso-controls" class="pen-detail-block hidden">
+        <p class="lasso-detail-hint">Khoanh vòng tròn quanh chữ viết tay để chọn. Sau khi chọn, kéo vùng để di chuyển, kéo 4 góc để phóng to/thu nhỏ, kéo nút tròn phía trên để xoay.</p>
+        <div class="lasso-detail-actions">
+          <button class="apple-pill-btn secondary small" id="pen-lasso-select-all" type="button">Chọn tất cả nét trang này</button>
+          <button class="apple-pill-btn secondary small danger-text" id="pen-lasso-delete-sel" type="button">Xóa vùng chọn</button>
+        </div>
+      </div>
+
       <!-- Curated Color Palettes + Interactive 360° Spectrum Wheel -->
       <div id="pen-colors-section" class="pen-detail-block">
         <div class="pen-pal-head">
@@ -617,8 +639,11 @@
           <button class="pen-tool-btn" data-pentool="highlighter" type="button" title="Bút dạ quang (Chisel Highlighter — kẻ & nhấn giữ 0.3s để nắn thẳng dòng)">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>
           </button>
-          <button class="pen-tool-btn" data-pentool="eraser" type="button" title="Tẩy (Hoặc ấn giữ nút trên thân S Pen để tẩy nhanh)">
+          <button class="pen-tool-btn" data-pentool="eraser" type="button" title="Tẩy (Hoặc ấn nút trên thân S Pen để chuyển sang tẩy)">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
+          </button>
+          <button class="pen-tool-btn" data-pentool="lasso" type="button" title="Lasso khoanh vùng chọn chữ viết tay (Di chuyển, Phóng to/Thu nhỏ, Xoay)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 22a5 5 0 0 1-2-4"/><path d="M3.3 14A6.8 6.8 0 0 1 2 10c0-4.4 4.5-8 10-8s10 3.6 10 8-4.5 8-10 8a12 12 0 0 1-5-1"/><circle cx="5" cy="16" r="2"/></svg>
           </button>
         </div>
 
@@ -1070,7 +1095,7 @@
             </div>
             <div class="inset-row slider-item">
               <div class="slider-meta"><label for="set-line-height">Giãn dòng (Line spacing)</label><strong id="val-line-height" class="tabular">1.68</strong></div>
-              <input id="set-line-height" class="apple-range" type="range" min="1.25" max="2.3" step="0.05" value="1.68" />
+              <input id="set-line-height" class="apple-range" type="range" min="1.15" max="3.4" step="0.05" value="1.68" />
             </div>
             <div class="inset-row slider-item">
               <div class="slider-meta"><label for="set-letter-spacing">Giãn chữ (Text spacing)</label><strong id="val-letter-spacing" class="tabular">0em</strong></div>
@@ -1082,7 +1107,7 @@
             </div>
             <div class="inset-row slider-item">
               <div class="slider-meta"><label for="set-para-gap">Khoảng cách đoạn</label><strong id="val-para-gap" class="tabular">0.62em</strong></div>
-              <input id="set-para-gap" class="apple-range" type="range" min="0.2" max="1.5" step="0.08" value="0.62" />
+              <input id="set-para-gap" class="apple-range" type="range" min="0.1" max="3.5" step="0.05" value="0.62" />
             </div>
             <div class="inset-row stack-item">
               <div class="mini-label">Căn chữ văn bản</div>
@@ -1135,6 +1160,26 @@
                   <input id="set-margin-right" class="apple-range compact-range" type="range" min="0" max="120" step="1" value="24" />
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="inset-section">
+          <div class="inset-section-label">Quản lý mặc định bố cục (Layout Defaults)</div>
+          <div class="inset-group">
+            <div class="inset-row aa-default-actions-row">
+              <button class="apple-pill-btn secondary small aa-default-btn" id="aa-back-default-btn" type="button" title="Quay về bố cục mặc định (Back to default)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+                <span>Back to default</span>
+              </button>
+              <button class="apple-pill-btn small aa-default-btn" id="aa-make-default-btn" type="button" title="Lưu thông số bố cục hiện tại làm mặc định (Make this value as default)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                <span>Make as default</span>
+              </button>
+            </div>
+            <div class="inset-row aa-default-status-row" id="aa-default-status-row">
+              <span id="aa-default-status-text" class="aa-default-status-text">Đang dùng mặc định hệ thống</span>
+              <button id="aa-factory-default-btn" class="aa-factory-link hidden" type="button">Khôi phục gốc</button>
             </div>
           </div>
         </div>
@@ -1707,6 +1752,7 @@
   <script src="./js/shelf-decor.js"></script>
   <script src="./js/metadata-enricher.js"></script>
   <script src="./js/epub-engine.js"></script>
+  <script src="./js/ink-lasso.js"></script>
   <script src="./js/ink-canvas.js"></script>
   <script src="./js/p2p-sync.js"></script>
   <script src="./js/dictionary-ui.js"></script>

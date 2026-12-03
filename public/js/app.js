@@ -225,6 +225,8 @@
         seriesMeta: {},
         genreMeta: {},
         inkNotes: {},
+        bookPenPrefs: {},
+        defaultLayoutSettings: null,
         folders: [],
         hiddenBookIds: {},
         vocab: [],
@@ -238,6 +240,12 @@
         },
         shelfConfig: structuredClone(decorMod?.DEFAULT_SHELF_CONFIG || {}),
       };
+      try {
+        const savedDefLayout = localStorage.getItem('paperink_default_layout_v1');
+        if (savedDefLayout) {
+          this.state.defaultLayoutSettings = JSON.parse(savedDefLayout);
+        }
+      } catch (_) {}
 
       // UI state
       this.route = 'shelf';
@@ -294,6 +302,8 @@
         onPenDetected: () => {
           this.reader?.abortTouchGesture?.();
         },
+        getBookPenPrefs: (bookId) => this.getBookPenPrefs(bookId),
+        onSaveBookPenPrefs: (bookId, prefs) => this.saveBookPenPrefs(bookId, prefs),
         toast: (msg) => this.toast(msg),
       });
 
@@ -602,6 +612,8 @@
             bookMetaOverrides: savedState.bookMetaOverrides || {},
             seriesMeta: savedState.seriesMeta || {},
             inkNotes: savedState.inkNotes || {},
+            bookPenPrefs: savedState.bookPenPrefs || {},
+            defaultLayoutSettings: savedState.defaultLayoutSettings || this.state.defaultLayoutSettings || null,
             folders: Array.isArray(savedState.folders) ? savedState.folders : [],
             hiddenBookIds: savedState.hiddenBookIds || {},
             vocab: Array.isArray(savedState.vocab) ? savedState.vocab : [],
@@ -615,6 +627,11 @@
             },
             shelfConfig: this.normalizeShelfConfig(savedState.shelfConfig),
           };
+          if (this.state.defaultLayoutSettings) {
+            try {
+              localStorage.setItem('paperink_default_layout_v1', JSON.stringify(this.state.defaultLayoutSettings));
+            } catch (_) {}
+          }
         }
 
         const cachedCatalog = await window.PaperInkDB.getKV('libraryCatalog');
@@ -881,6 +898,27 @@
               this.state.inkNotes[bookId][pageKey] = pageNote;
             }
           }
+        }
+      }
+
+      if (incoming.bookPenPrefs && typeof incoming.bookPenPrefs === 'object') {
+        if (!this.state.bookPenPrefs) this.state.bookPenPrefs = {};
+        for (const [bookId, prefs] of Object.entries(incoming.bookPenPrefs)) {
+          if (!prefs || typeof prefs !== 'object') continue;
+          const cur = this.state.bookPenPrefs[bookId];
+          if (!cur || (prefs.updatedAt || 0) >= (cur.updatedAt || 0)) {
+            this.state.bookPenPrefs[bookId] = prefs;
+          }
+        }
+      }
+
+      if (incoming.defaultLayoutSettings && typeof incoming.defaultLayoutSettings === 'object') {
+        const curDef = this.state.defaultLayoutSettings;
+        if (!curDef || (incoming.defaultLayoutSettings.updatedAt || 0) >= (curDef.updatedAt || 0)) {
+          this.state.defaultLayoutSettings = incoming.defaultLayoutSettings;
+          try {
+            localStorage.setItem('paperink_default_layout_v1', JSON.stringify(incoming.defaultLayoutSettings));
+          } catch (_) {}
         }
       }
 
@@ -1452,6 +1490,82 @@
         this.inkCanvas.syncToolbarUI();
       }
       this.toast('Đã xóa ghi chú viết tay trên trang đó');
+    }
+
+    getBookPenPrefs(bookId) {
+      if (!bookId) return null;
+      return this.state.bookPenPrefs?.[bookId] || null;
+    }
+
+    saveBookPenPrefs(bookId, prefs) {
+      if (!bookId || !prefs) return;
+      if (!this.state.bookPenPrefs) this.state.bookPenPrefs = {};
+      this.state.bookPenPrefs[bookId] = prefs;
+      this.scheduleSync();
+    }
+
+    getActiveLayoutDefaults() {
+      const extract = window.PaperInkLasso?.extractLayoutSettings;
+      const factory = extract
+        ? extract(DEFAULT_SETTINGS, DEFAULT_SETTINGS)
+        : {
+            fontFamily: DEFAULT_SETTINGS.fontFamily,
+            headingFont: DEFAULT_SETTINGS.headingFont,
+            fontSize: DEFAULT_SETTINGS.fontSize,
+            headingSize: DEFAULT_SETTINGS.headingSize,
+            fontWeight: DEFAULT_SETTINGS.fontWeight,
+            lineHeight: DEFAULT_SETTINGS.lineHeight,
+            letterSpacing: DEFAULT_SETTINGS.letterSpacing,
+            wordSpacing: DEFAULT_SETTINGS.wordSpacing,
+            paraGap: DEFAULT_SETTINGS.paraGap,
+            textAlign: DEFAULT_SETTINGS.textAlign,
+            margin: DEFAULT_SETTINGS.margin,
+            marginTop: DEFAULT_SETTINGS.marginTop,
+            marginBottom: DEFAULT_SETTINGS.marginBottom,
+            marginLeft: DEFAULT_SETTINGS.marginLeft,
+            marginRight: DEFAULT_SETTINGS.marginRight,
+          };
+      const custom = this.state.defaultLayoutSettings;
+      if (custom && typeof custom === 'object') {
+        return { ...factory, ...(extract ? extract(custom, factory) : custom) };
+      }
+      return factory;
+    }
+
+    makeCurrentLayoutDefault() {
+      const extract = window.PaperInkLasso?.extractLayoutSettings;
+      const snap = extract
+        ? extract(this.state.settings, DEFAULT_SETTINGS)
+        : this.getActiveLayoutDefaults();
+      snap.updatedAt = Date.now();
+      this.state.defaultLayoutSettings = snap;
+      try {
+        localStorage.setItem('paperink_default_layout_v1', JSON.stringify(snap));
+      } catch (_) {}
+      this.syncSettingsControls();
+      this.scheduleSync();
+      this.toast('Đã lưu thông số bố cục hiện tại làm mặc định mới!');
+    }
+
+    resetLayoutToDefault() {
+      const defs = this.getActiveLayoutDefaults();
+      this.updateSettings(defs);
+      this.toast(
+        this.state.defaultLayoutSettings
+          ? 'Đã quay về bố cục mặc định bạn đã lưu'
+          : 'Đã quay về bố cục mặc định hệ thống'
+      );
+    }
+
+    resetLayoutToFactoryDefault() {
+      this.state.defaultLayoutSettings = null;
+      try {
+        localStorage.removeItem('paperink_default_layout_v1');
+      } catch (_) {}
+      const factory = this.getActiveLayoutDefaults();
+      this.updateSettings(factory);
+      this.scheduleSync();
+      this.toast('Đã khôi phục mặc định gốc ban đầu');
     }
 
     updateSettings(patch) {
@@ -2423,6 +2537,16 @@
       setChk('set-tap-dict', s.tapDict);
       setChk('set-header-footer', s.showHeaderFooter);
       setChk('set-auto-offline', s.autoSaveOffline);
+
+      const hasCustomDef = Boolean(this.state.defaultLayoutSettings);
+      const statusTextEl = document.getElementById('aa-default-status-text');
+      const factoryBtn = document.getElementById('aa-factory-default-btn');
+      if (statusTextEl) {
+        statusTextEl.textContent = hasCustomDef
+          ? 'Đang dùng mặc định cá nhân bạn đã đặt'
+          : 'Đang dùng mặc định hệ thống';
+      }
+      factoryBtn?.classList.toggle('hidden', !hasCustomDef);
     }
 
     // ---- Merged Book Data ----
@@ -8208,6 +8332,18 @@
             progressGradStart: gradChip.dataset.progGradStart,
             progressGradEnd: gradChip.dataset.progGradEnd,
           });
+          return;
+        }
+        if (e.target.closest('#aa-back-default-btn')) {
+          this.resetLayoutToDefault();
+          return;
+        }
+        if (e.target.closest('#aa-make-default-btn')) {
+          this.makeCurrentLayoutDefault();
+          return;
+        }
+        if (e.target.closest('#aa-factory-default-btn')) {
+          this.resetLayoutToFactoryDefault();
         }
       });
 

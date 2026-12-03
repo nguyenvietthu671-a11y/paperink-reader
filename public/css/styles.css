@@ -8217,3 +8217,150 @@ html[data-theme='amoled'] .turn-page-ink-layer {
 .slide-ink-track.no-turn-anim {
   transition: none !important;
 }
+
+/* ==================== S PEN LASSO SELECTION & AA LAYOUT DEFAULTS (M3) ==================== */
+.ink-canvas.has-lasso-selection {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: move;
+}
+
+.pen-toolbar {
+  max-width: 536px;
+}
+
+.pen-tools-group {
+  overflow-x: auto;
+  scrollbar-width: none;
+  min-width: 0;
+}
+
+.pen-tools-group::-webkit-scrollbar {
+  display: none;
+}
+
+@media (max-width: 430px) {
+  .pen-tool-btn,
+  .pen-mini-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 10px;
+  }
+}
+
+.ink-selection-bar {
+  position: absolute;
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 7px;
+  border-radius: var(--radius-pill, 999px);
+  box-shadow: var(--md-elevation-3, 0 6px 20px rgba(0, 0, 0, 0.18));
+  border: 1px solid var(--border-strong);
+  max-width: calc(100% - 16px);
+  pointer-events: auto;
+  user-select: none;
+}
+
+.lasso-sel-count {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+.lasso-act-btn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--dur-fast), color var(--dur-fast), transform var(--dur-fast);
+}
+
+.lasso-act-btn:hover {
+  background: var(--md-surface-container-high, var(--surface));
+}
+
+.lasso-act-btn.danger {
+  color: var(--danger, #ba1a1a);
+}
+
+.lasso-act-btn.primary {
+  background: var(--md-sys-color-primary, #6750a4);
+  color: var(--md-sys-color-on-primary, #ffffff);
+  border-color: transparent;
+}
+
+.lasso-detail-hint {
+  margin: 0 0 10px;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--ink-muted);
+}
+
+.lasso-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.danger-text {
+  color: var(--danger, #ba1a1a) !important;
+}
+
+.aa-default-actions-row {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px !important;
+}
+
+.aa-default-btn {
+  flex: 1 1 0;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  white-space: nowrap;
+}
+
+.aa-default-status-row {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px 10px !important;
+  font-size: 0.76rem;
+}
+
+.aa-default-status-text {
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+
+.aa-factory-link {
+  border: none;
+  background: transparent;
+  color: var(--md-sys-color-primary, var(--accent));
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.aa-factory-link:hover {
+  background: var(--md-primary-container);
+}
+

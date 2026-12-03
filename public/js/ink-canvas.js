@@ -32,6 +32,7 @@
     pencil: { label: 'Bút chì', defaultWidth: 2.8, defaultOpacity: 0.68, minW: 1.0, maxW: 14 },
     highlighter: { label: 'Dạ quang', defaultWidth: 4.4, defaultOpacity: 0.36, minW: 1.6, maxW: 12 },
     eraser: { label: 'Tẩy', defaultWidth: 4.0, defaultOpacity: 1.0, minW: 1.5, maxW: 16 },
+    lasso: { label: 'Khoanh vùng (Lasso)', defaultWidth: 2.4, defaultOpacity: 0.96, minW: 0.8, maxW: 12 },
   };
 
   const COLOR_PALETTES = [
@@ -342,10 +343,12 @@
   window.PaperInkSpectrumWheel = SpectrumColorWheel;
 
   class SPenInkCanvas {
-    constructor({ onSavePage, onActiveChange, onPenDetected, toast }) {
+    constructor({ onSavePage, onActiveChange, onPenDetected, getBookPenPrefs, onSaveBookPenPrefs, toast }) {
       this.onSavePage = onSavePage;
       this.onActiveChange = onActiveChange;
       this.onPenDetected = onPenDetected;
+      this.getBookPenPrefs = getBookPenPrefs;
+      this.onSaveBookPenPrefs = onSaveBookPenPrefs;
       this.toast = toast;
 
       this.canvas = document.getElementById('ink-canvas');
@@ -357,6 +360,7 @@
       this.detailPanel = document.getElementById('pen-detail-panel');
       this.previewCanvas = document.getElementById('pen-preview-canvas');
       this.eraserCursor = document.getElementById('spen-eraser-cursor');
+      this.selectionBar = document.getElementById('ink-selection-bar');
       this.ctx = this.canvas ? this.canvas.getContext('2d') : null;
 
       this.active = false;
@@ -371,12 +375,16 @@
       this.penDown = false;
       this.lastPenEventAt = 0;
       this.lastPenStrokeEndAt = 0;
+      this.lastAnyStrokeEndAt = 0;
       this.spenDetectedInSession = false;
       this._shownSeamlessHint = false;
       this._rangeDecayTimer = null;
       this._pillIdleTimer = null;
+      this._loadedPrefBookId = null;
+      this._barrelState = { wasPressed: false, pressStartAt: 0, erasedWhileHeld: false, latchedEraser: false };
+      this._lastBarrelToggleAt = 0;
 
-      this.tool = 'fountain'; // fountain | ballpoint | calligraphy | pencil | highlighter | eraser
+      this.tool = 'fountain'; // fountain | ballpoint | calligraphy | pencil | highlighter | eraser | lasso
       this.lastNonEraserTool = 'fountain';
       this.color = 'auto';
       this.width = 2.4;
@@ -387,7 +395,7 @@
       this.eraserSize = 18;
       this.recentCustomColors = this.loadRecentColors();
 
-      // Remember per-tool width/opacity/color preferences like Samsung Notes
+      // Remember per-tool width/opacity/color preferences per open book like Samsung Notes
       this.toolPrefs = {
         fountain: { width: 2.4, opacity: 0.96, color: 'auto' },
         ballpoint: { width: 1.8, opacity: 0.98, color: '#0B57D0' },
@@ -395,6 +403,7 @@
         pencil: { width: 2.8, opacity: 0.68, color: 'auto' },
         highlighter: { width: 4.4, opacity: 0.36, color: '#FDD835' },
         eraser: { width: 4.0, opacity: 1.0, color: 'auto' },
+        lasso: { width: 2.4, opacity: 0.96, color: 'auto' },
       };
 
       this.favorites = this.loadFavorites();
@@ -405,6 +414,13 @@
       this.strokes = [];
       this.undoStack = [];
       this.redoStack = [];
+
+      // Lasso freehand path & selection transform state
+      this.lassoPath = null;
+      this.selectedStrokeIndices = [];
+      this.lassoSelectionBox = null;
+      this.lassoSelectionAngle = 0;
+      this.lassoInteraction = null;
 
       this.drawing = false;
       this.barrelEraserActive = false;
@@ -429,12 +445,16 @@
         hexInput: document.getElementById('pen-spectrum-hex-input'),
         onChange: (hex) => {
           this.color = hex;
-          if (this.tool === 'eraser') this.selectTool(this.lastNonEraserTool || 'fountain', false);
+          if (this.tool === 'eraser' || this.tool === 'lasso') {
+            this.selectTool(this.lastNonEraserTool || 'fountain', false);
+          }
           this.toolPrefs[this.tool] = { width: this.width, opacity: this.opacity, color: this.color };
+          this.saveCurrentBookPenPrefs();
           this.syncToolbarUI();
         },
         onCommit: (hex) => {
           this.pushRecentColor(hex);
+          this.saveCurrentBookPenPrefs();
         },
       });
 
@@ -556,7 +576,9 @@
       return Boolean(
         this.drawing ||
           this.penDown ||
-          Date.now() - this.lastPenStrokeEndAt < 560
+          (this.active && this.spenMode === 'ink') ||
+          Date.now() - this.lastPenStrokeEndAt < 560 ||
+          Date.now() - (this.lastAnyStrokeEndAt || 0) < 560
       );
     }
 
@@ -578,17 +600,40 @@
       }
     }
 
+    isPointInActiveSelection(clientX, clientY) {
+      if (!this.selectedStrokeIndices?.length || !this.lassoSelectionBox || !this.stage) return false;
+      const rect = this.stage.getBoundingClientRect();
+      const scaleX = rect.width / Math.max(1, this.stage.clientWidth || rect.width);
+      const scaleY = rect.height / Math.max(1, this.stage.clientHeight || rect.height);
+      const px = (clientX - rect.left) / Math.max(0.2, scaleX);
+      const py = (clientY - rect.top) / Math.max(0.2, scaleY);
+      const hit = window.PaperInkLasso?.hitTestSelectionHandle(
+        px,
+        py,
+        this.lassoSelectionBox,
+        this.lassoSelectionAngle,
+        22
+      );
+      return Boolean(hit);
+    }
+
     isDrawingEnabledForPointer(e) {
       if (!this.bookId || !this.pageKey || this.multiTouchPinching) return false;
-      if (e.target?.closest?.('input, textarea, select, [contenteditable="true"], button, a[href], a[data-epub-spine]')) {
+      if (e.target?.closest?.('#ink-selection-bar, input, textarea, select, [contenteditable="true"], button, a[href], a[data-epub-spine]')) {
         return false;
       }
       if (e.pointerType === 'pen') {
         if (this.spenMode === 'text') return false;
         return Boolean(this.active || this.autoSPenDetect);
       }
+      // Allow dragging/resizing/rotating an active Lasso selection box directly by handle/interior
+      if (this.selectedStrokeIndices?.length > 0 && this.isPointInActiveSelection(e.clientX, e.clientY)) {
+        return true;
+      }
       if (!this.active || this.spenMode === 'text') return false;
-      if (this.sPenOnly && e.pointerType !== 'pen') return false;
+      // Finger touch stays free for page turning when sPenOnly is enabled (except interactive lasso box above);
+      // Mouse pointer draws & lassos seamlessly whenever the pen toolbar is explicitly open!
+      if (this.sPenOnly && e.pointerType === 'touch') return false;
       return true;
     }
 
@@ -596,6 +641,7 @@
       const inkOn = Boolean(this.active && this.spenMode === 'ink');
       this.canvas?.classList.toggle('pen-active', inkOn);
       this.canvas?.classList.toggle('draw-with-all', Boolean(inkOn && !this.sPenOnly));
+      this.canvas?.classList.toggle('has-lasso-selection', Boolean(this.selectedStrokeIndices?.length > 0));
     }
 
     wakeQuickPill() {
@@ -610,12 +656,48 @@
     }
 
     isSPenSideButtonPressed(e) {
+      if (window.PaperInkLasso?.isSPenSideButtonPressed) {
+        return window.PaperInkLasso.isSPenSideButtonPressed(e);
+      }
       if (!e || e.pointerType !== 'pen') return false;
       if (e.button === 5 || e.button === 2) return true;
       if (typeof e.buttons === 'number' && ((e.buttons & 32) !== 0 || (e.buttons & 2) !== 0)) {
         return true;
       }
       return false;
+    }
+
+    toggleBarrelEraserTool(announce = true) {
+      const now = Date.now();
+      if (now - this._lastBarrelToggleAt < 220) return;
+      this._lastBarrelToggleAt = now;
+      const nextTool = this.tool === 'eraser' ? (this.lastNonEraserTool || 'fountain') : 'eraser';
+      this.selectTool(nextTool, false);
+      if (announce) {
+        this.toast?.(
+          nextTool === 'eraser'
+            ? 'S Pen → Đã chuyển sang Tẩy'
+            : `S Pen → Quay lại ${TOOL_META[nextTool]?.label || 'Bút'}`
+        );
+      }
+    }
+
+    processBarrelButtonTransition(e, erasedAny = false) {
+      if (!e || e.pointerType !== 'pen' || this.spenMode !== 'ink') return false;
+      const pressed = this.isSPenSideButtonPressed(e);
+      const res = window.PaperInkLasso?.stepBarrelState?.(this._barrelState, {
+        pressed,
+        now: Date.now(),
+        drawingActive: Boolean(this.drawing && this._gestureIsEraser),
+        erasedAny: Boolean(erasedAny || this.erasedDuringGesture),
+        holdThresholdMs: 560,
+      });
+      if (!res) return pressed;
+      this._barrelState = res.state;
+      if (res.action === 'toggle-eraser') {
+        this.toggleBarrelEraserTool(true);
+      }
+      return pressed;
     }
 
     updateEraserCursor(e, forceHide = false) {
@@ -717,11 +799,14 @@
         pencil: 'Chì',
         highlighter: 'Dạ quang',
         eraser: 'Tẩy',
+        lasso: 'Lasso',
       };
 
       if (dotEl) {
         dotEl.style.background = isEraser
           ? 'repeating-linear-gradient(45deg,#888 0 3px,#eee 3px 6px)'
+          : this.tool === 'lasso'
+          ? 'conic-gradient(from 45deg, var(--accent) 0 50%, var(--md-primary-container) 50%)'
           : this.color === 'auto'
           ? 'linear-gradient(135deg,#1d1d1f 50%,#e4dfd5 50%)'
           : this.color;
@@ -739,6 +824,68 @@
       }
     }
 
+    saveCurrentBookPenPrefs() {
+      if (!this.bookId) return;
+      this.toolPrefs[this.tool] = {
+        width: this.width,
+        opacity: this.opacity,
+        color: this.color,
+      };
+      const rawSnapshot = {
+        tool: this.tool,
+        lastNonEraserTool: this.lastNonEraserTool,
+        color: this.color,
+        width: this.width,
+        opacity: this.opacity,
+        activePaletteId: this.activePaletteId,
+        straightHighlighter: this.straightHighlighter,
+        eraserMode: this.eraserMode,
+        eraserSize: this.eraserSize,
+        toolPrefs: structuredClone(this.toolPrefs),
+        updatedAt: Date.now(),
+      };
+      const snapshot = window.PaperInkLasso?.sanitizeBookPenPrefs
+        ? window.PaperInkLasso.sanitizeBookPenPrefs(rawSnapshot)
+        : rawSnapshot;
+      try {
+        const cacheRaw = localStorage.getItem('paperink_book_pen_prefs_v1');
+        const cache = cacheRaw ? JSON.parse(cacheRaw) : {};
+        cache[this.bookId] = snapshot;
+        localStorage.setItem('paperink_book_pen_prefs_v1', JSON.stringify(cache));
+      } catch (_) {}
+      this.onSaveBookPenPrefs?.(this.bookId, snapshot);
+    }
+
+    applyBookPenPrefs(bookId) {
+      if (!bookId) return;
+      let raw = this.getBookPenPrefs?.(bookId) || null;
+      if (!raw) {
+        try {
+          const cacheRaw = localStorage.getItem('paperink_book_pen_prefs_v1');
+          const cache = cacheRaw ? JSON.parse(cacheRaw) : null;
+          if (cache && cache[bookId]) raw = cache[bookId];
+        } catch (_) {}
+      }
+      const prefs = window.PaperInkLasso?.sanitizeBookPenPrefs
+        ? window.PaperInkLasso.sanitizeBookPenPrefs(raw)
+        : raw;
+      if (!prefs) return;
+
+      this.tool = prefs.tool === 'lasso' ? (prefs.lastNonEraserTool || 'fountain') : this.normalizeTool(prefs.tool);
+      this.lastNonEraserTool = prefs.lastNonEraserTool || 'fountain';
+      this.color = prefs.color || 'auto';
+      this.width = prefs.width ?? 2.4;
+      this.opacity = prefs.opacity ?? 0.96;
+      this.activePaletteId = prefs.activePaletteId || 'essential';
+      this.straightHighlighter = Boolean(prefs.straightHighlighter);
+      this.eraserMode = prefs.eraserMode === 'area' ? 'area' : 'stroke';
+      this.eraserSize = prefs.eraserSize || 18;
+      if (prefs.toolPrefs && typeof prefs.toolPrefs === 'object') {
+        this.toolPrefs = structuredClone(prefs.toolPrefs);
+      }
+      this._loadedPrefBookId = bookId;
+    }
+
     setActive(flag) {
       this.active = Boolean(flag);
       if (this.active && this.spenMode === 'text') {
@@ -747,7 +894,10 @@
           localStorage.setItem('paperink_spen_mode', 'ink');
         } catch (_) {}
       }
-      if (!this.active) this.setDetailOpen(false);
+      if (!this.active) {
+        this.setDetailOpen(false);
+        this.clearLassoSelection(false);
+      }
       this.syncSPenModeClasses();
       this.syncCanvasPointerClasses();
       this.toolbar?.classList.toggle('open', this.active);
@@ -782,7 +932,10 @@
         this.setDetailOpen(!this.detailOpen);
         return;
       }
-      if (this.tool !== 'eraser') {
+      if (norm !== 'lasso' && this.selectedStrokeIndices?.length) {
+        this.clearLassoSelection(true);
+      }
+      if (this.tool !== 'eraser' && this.tool !== 'lasso') {
         this.lastNonEraserTool = this.tool;
       }
       // Save current tool state
@@ -792,7 +945,7 @@
         color: this.color,
       };
       this.tool = norm;
-      if (norm !== 'eraser') {
+      if (norm !== 'eraser' && norm !== 'lasso') {
         this.lastNonEraserTool = norm;
       }
       const pref = this.toolPrefs[norm] || TOOL_META[norm];
@@ -800,19 +953,25 @@
       this.opacity = pref.opacity ?? TOOL_META[norm].defaultOpacity;
       if (norm === 'highlighter') {
         this.color = pref.color && pref.color !== 'auto' ? pref.color : '#FDD835';
-      } else if (norm !== 'eraser' && pref.color) {
+      } else if (norm !== 'eraser' && norm !== 'lasso' && pref.color) {
         this.color = pref.color;
       }
+      this.saveCurrentBookPenPrefs();
       this.syncToolbarUI();
     }
 
     loadPage({ bookId, pageKey, strokes, meta }) {
+      const switchedBook = bookId && bookId !== this._loadedPrefBookId;
       this.bookId = bookId;
       this.pageKey = pageKey;
       this.pageMeta = meta || null;
       this.strokes = Array.isArray(strokes) ? structuredClone(strokes) : [];
       this.undoStack = [];
       this.redoStack = [];
+      this.clearLassoSelection(false);
+      if (switchedBook) {
+        this.applyBookPenPrefs(bookId);
+      }
       this.resizeCanvas();
       this.updateStageClearance();
       this.redraw();
@@ -823,10 +982,12 @@
       this.setActive(false);
       this.setPenInRange(false);
       this.updateEraserCursor(null, true);
+      this.clearLassoSelection(false);
       this.penHovering = false;
       this.penDown = false;
       this.bookId = null;
       this.pageKey = null;
+      this._loadedPrefBookId = null;
       this.strokes = [];
       this.undoStack = [];
       this.redoStack = [];
@@ -853,6 +1014,220 @@
       this.dpr = dpr;
     }
 
+    clearLassoSelection(shouldRedraw = true) {
+      this.lassoPath = null;
+      this.selectedStrokeIndices = [];
+      this.lassoSelectionBox = null;
+      this.lassoSelectionAngle = 0;
+      this.lassoInteraction = null;
+      this.selectionBar?.classList.add('hidden');
+      this.syncCanvasPointerClasses();
+      if (shouldRedraw) this.redraw();
+    }
+
+    selectAllStrokes() {
+      if (!this.strokes.length) {
+        this.toast?.('Trang này chưa có nét viết nào để chọn');
+        return;
+      }
+      if (this.tool !== 'lasso') this.selectTool('lasso', false);
+      this.selectedStrokeIndices = this.strokes.map((_, idx) => idx);
+      this.lassoSelectionAngle = 0;
+      this.updateLassoSelectionBox();
+      this.redraw();
+    }
+
+    updateLassoSelectionBox() {
+      if (!this.selectedStrokeIndices?.length || !window.PaperInkLasso) {
+        this.lassoSelectionBox = null;
+        this.selectionBar?.classList.add('hidden');
+        this.syncCanvasPointerClasses();
+        return;
+      }
+      const W = this.cssW || this.stage?.clientWidth || 1;
+      const H = this.cssH || this.stage?.clientHeight || 1;
+      this.lassoSelectionBox = window.PaperInkLasso.getStrokesBoundingBoxPx(
+        this.strokes,
+        W,
+        H,
+        this.selectedStrokeIndices,
+        10
+      );
+      this.syncCanvasPointerClasses();
+      this.positionSelectionBar();
+    }
+
+    positionSelectionBar() {
+      const bar = this.selectionBar || document.getElementById('ink-selection-bar');
+      if (!bar) return;
+      this.selectionBar = bar;
+      if (!this.lassoSelectionBox || !this.selectedStrokeIndices?.length) {
+        bar.classList.add('hidden');
+        return;
+      }
+      const countEl = document.getElementById('lasso-sel-count');
+      if (countEl) {
+        const deg = Math.round(((this.lassoSelectionAngle || 0) * 180) / Math.PI);
+        countEl.textContent = Math.abs(deg) >= 1
+          ? `${this.selectedStrokeIndices.length} nét · ${deg}°`
+          : `${this.selectedStrokeIndices.length} nét`;
+      }
+      bar.classList.remove('hidden');
+      const W = this.cssW || this.stage?.clientWidth || 360;
+      const H = this.cssH || this.stage?.clientHeight || 640;
+      const barW = Math.min(W - 16, bar.offsetWidth || 230);
+      const barH = bar.offsetHeight || 36;
+      const box = this.lassoSelectionBox;
+      let left = Math.round(box.cx - barW * 0.5);
+      left = Math.max(8, Math.min(W - barW - 8, left));
+      const handles = window.PaperInkLasso?.computeSelectionHandlesPx?.(box, this.lassoSelectionAngle || 0);
+      const allYs = handles
+        ? [handles.nw.y, handles.ne.y, handles.se.y, handles.sw.y, handles.rotate.y]
+        : [box.minY - 28, box.maxY];
+      const visualMinY = Math.min(...allYs);
+      const visualMaxY = Math.max(...allYs);
+      // Prefer placing bar cleanly below all rotated handles, or above highest handle if near bottom
+      let top = Math.round(visualMaxY + 20);
+      if (top + barH > H - 10) {
+        top = Math.max(8, Math.round(visualMinY - 20 - barH));
+      }
+      bar.style.left = `${left}px`;
+      bar.style.top = `${top}px`;
+    }
+
+    deleteSelectedStrokes() {
+      if (!this.selectedStrokeIndices?.length) return;
+      this.pushUndoSnapshot();
+      const selSet = new Set(this.selectedStrokeIndices);
+      this.strokes = this.strokes.filter((_, idx) => !selSet.has(idx));
+      this.clearLassoSelection(false);
+      this.redraw();
+      this.persist();
+      this.toast?.('Đã xóa các nét bút đã chọn');
+    }
+
+    duplicateSelectedStrokes() {
+      if (!this.selectedStrokeIndices?.length || !window.PaperInkLasso) return;
+      this.pushUndoSnapshot();
+      const W = this.cssW || 360;
+      const H = this.cssH || 640;
+      const box = this.lassoSelectionBox || window.PaperInkLasso.getStrokesBoundingBoxPx(this.strokes, W, H, this.selectedStrokeIndices);
+      const newIndices = [];
+      for (const idx of this.selectedStrokeIndices) {
+        const orig = this.strokes[idx];
+        if (!orig) continue;
+        const copy = window.PaperInkLasso.transformStrokePx(
+          { ...structuredClone(orig), id: uid('s') },
+          { cx: box.cx, cy: box.cy, dx: 20, dy: 20, scaleX: 1, scaleY: 1, angleRad: 0, W, H }
+        );
+        newIndices.push(this.strokes.length);
+        this.strokes.push(copy);
+      }
+      this.selectedStrokeIndices = newIndices;
+      this.lassoSelectionAngle = 0;
+      this.updateLassoSelectionBox();
+      this.redraw();
+      this.persist();
+      this.toast?.('Đã nhân đôi các nét đã chọn');
+    }
+
+    drawLassoOverlay(ctx) {
+      const W = this.cssW || 1;
+      const H = this.cssH || 1;
+      // 1. Freehand Lasso loop being drawn
+      if (this.lassoPath && this.lassoPath.length >= 2) {
+        ctx.save();
+        ctx.strokeStyle = '#6750A4';
+        ctx.fillStyle = 'rgba(103, 80, 164, 0.10)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.moveTo(this.lassoPath[0][0], this.lassoPath[0][1]);
+        for (let i = 1; i < this.lassoPath.length; i++) {
+          ctx.lineTo(this.lassoPath[i][0], this.lassoPath[i][1]);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 2. Bounding box + resize corner handles + top rotation knob
+      if (this.selectedStrokeIndices?.length > 0 && this.lassoSelectionBox && window.PaperInkLasso) {
+        const box = this.lassoSelectionBox;
+        const angle = this.lassoSelectionAngle || 0;
+        const handles = window.PaperInkLasso.computeSelectionHandlesPx(box, angle, 28);
+
+        ctx.save();
+        ctx.translate(box.cx, box.cy);
+        ctx.rotate(angle);
+        const hw = box.width * 0.5;
+        const hh = box.height * 0.5;
+
+        // Soft tint over selected region
+        ctx.fillStyle = 'rgba(103, 80, 164, 0.06)';
+        ctx.fillRect(-hw, -hh, box.width, box.height);
+
+        // Dashed M3 Primary bounding outline
+        ctx.strokeStyle = '#6750A4';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([5, 4]);
+        ctx.strokeRect(-hw, -hh, box.width, box.height);
+
+        // Stem line up to rotation knob
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(0, -hh);
+        ctx.lineTo(0, -hh - 28);
+        ctx.stroke();
+        ctx.restore();
+
+        // Draw corner resize handles & rotation handle
+        const drawKnob = (pt, r, isRotate) => {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+          ctx.fillStyle = isRotate ? '#6750A4' : '#FFFFFF';
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = isRotate ? '#FFFFFF' : '#6750A4';
+          ctx.stroke();
+          if (isRotate) {
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, 2.2, 0, Math.PI * 2);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fill();
+          }
+          ctx.restore();
+        };
+
+        for (const k of ['nw', 'ne', 'se', 'sw']) {
+          drawKnob(handles[k], 6.5, false);
+        }
+        drawKnob(handles.rotate, 8.5, true);
+
+        // Live degree readout pill during active rotate gesture
+        if (this.lassoInteraction?.mode === 'rotate') {
+          const deg = Math.round((angle * 180) / Math.PI);
+          ctx.save();
+          const label = `${deg}°`;
+          const rx = Math.max(24, Math.min(W - 44, handles.rotate.x + 18));
+          const ry = Math.max(16, Math.min(H - 16, handles.rotate.y - 4));
+          ctx.fillStyle = 'rgba(29, 27, 32, 0.88)';
+          ctx.beginPath();
+          ctx.roundRect?.(rx, ry - 11, 38, 22, 11);
+          if (!ctx.roundRect) ctx.rect(rx, ry - 11, 38, 22);
+          ctx.fill();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = '600 11px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(label, rx + 19, ry);
+          ctx.restore();
+        }
+      }
+    }
+
     redraw() {
       if (!this.ctx || !this.canvas) return;
       const ctx = this.ctx;
@@ -866,6 +1241,7 @@
       if (this.currentStroke) {
         this.drawStroke(ctx, this.currentStroke, this.cssW || 1, this.cssH || 1);
       }
+      this.drawLassoOverlay(ctx);
       ctx.restore();
     }
 
@@ -1173,6 +1549,7 @@
     }
 
     undo() {
+      this.clearLassoSelection(false);
       if (this.undoStack.length > 0) {
         this.redoStack.push(structuredClone(this.strokes));
         this.strokes = this.undoStack.pop();
@@ -1188,6 +1565,7 @@
     }
 
     redo() {
+      this.clearLassoSelection(false);
       if (!this.redoStack.length) return;
       this.undoStack.push(structuredClone(this.strokes));
       this.strokes = this.redoStack.pop();
@@ -1197,6 +1575,7 @@
 
     clearPage() {
       if (!this.strokes.length) return;
+      this.clearLassoSelection(false);
       this.pushUndoSnapshot();
       this.strokes = [];
       this.redraw();
@@ -1413,6 +1792,25 @@
         return;
       }
 
+      if (this.tool === 'lasso') {
+        ctx.strokeStyle = '#6750A4';
+        ctx.fillStyle = 'rgba(103, 80, 164, 0.08)';
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.ellipse(w / 2, h / 2, w * 0.36, h * 0.32, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--ink') || '#1D1B20';
+        ctx.font = '500 12px Roboto, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('Khoanh vùng nét viết · Kéo · Phóng to/Thu nhỏ · Xoay', w / 2, h / 2);
+        ctx.restore();
+        return;
+      }
+
       // Generate organic Samsung Notes S-wave with variable S Pen pressure!
       const pts = [];
       const steps = 42;
@@ -1445,6 +1843,7 @@
     syncToolbarUI() {
       const effectiveTool = this.barrelEraserActive ? 'eraser' : this.tool;
       const isEraser = effectiveTool === 'eraser';
+      const isLasso = effectiveTool === 'lasso';
       const isHighlighter = effectiveTool === 'highlighter';
 
       document.querySelectorAll('.pen-tool-btn').forEach((btn) => {
@@ -1454,20 +1853,21 @@
       const titleEl = document.getElementById('pen-detail-title');
       if (titleEl) {
         titleEl.textContent = this.barrelEraserActive
-          ? 'Tẩy (Đang giữ nút S Pen)'
+          ? 'Tẩy (Đang ấn nút S Pen)'
           : TOOL_META[this.tool]?.label || 'Bút S Pen';
       }
 
       const swatchDot = document.getElementById('pen-expand-dot');
       if (swatchDot) {
-        swatchDot.style.background =
-          this.color === 'auto'
-            ? 'linear-gradient(135deg,#1d1d1f 50%,#e4dfd5 50%)'
-            : this.color;
+        swatchDot.style.background = isLasso
+          ? 'conic-gradient(from 45deg, var(--accent) 0 50%, var(--md-primary-container) 50%)'
+          : this.color === 'auto'
+          ? 'linear-gradient(135deg,#1d1d1f 50%,#e4dfd5 50%)'
+          : this.color;
       }
       const expandLbl = document.getElementById('pen-expand-val');
       if (expandLbl) {
-        expandLbl.textContent = isEraser ? `${this.eraserSize}px` : `${Number(this.width).toFixed(1)}`;
+        expandLbl.textContent = isEraser ? `${this.eraserSize}px` : isLasso ? 'Lasso' : `${Number(this.width).toFixed(1)}`;
       }
 
       // Size & Opacity sliders
@@ -1493,10 +1893,14 @@
       });
 
       // Toggle tool-specific rows
-      document.getElementById('pen-stroke-controls')?.classList.toggle('hidden', isEraser);
+      document.getElementById('pen-stroke-controls')?.classList.toggle('hidden', isEraser || isLasso);
       document.getElementById('pen-eraser-controls')?.classList.toggle('hidden', !isEraser);
+      document.getElementById('pen-lasso-controls')?.classList.toggle('hidden', !isLasso);
       document.getElementById('pen-highlighter-row')?.classList.toggle('hidden', !isHighlighter);
-      document.getElementById('pen-colors-section')?.classList.toggle('hidden', isEraser);
+      document.getElementById('pen-colors-section')?.classList.toggle('hidden', isEraser || isLasso);
+
+      const delLassoBtn = document.getElementById('pen-lasso-delete-sel');
+      if (delLassoBtn) delLassoBtn.disabled = !this.selectedStrokeIndices?.length;
 
       const straightChk = document.getElementById('pen-straight-hl');
       if (straightChk) straightChk.checked = Boolean(this.straightHighlighter);
@@ -1567,19 +1971,30 @@
       document.addEventListener('pointerenter', detectGlobalPen, { capture: true, passive: true });
       document.addEventListener('pointerdown', detectGlobalPen, { capture: true, passive: true });
 
-      // Suppress browser/OS context menu when pressing S Pen side barrel button or writing ink!
-      this.stage.addEventListener(
-        'contextmenu',
-        (e) => {
-          if (this.barrelEraserActive || (this.spenMode === 'ink' && (this.penHovering || this.penDown || this.drawing))) {
-            e.preventDefault();
-            e.stopPropagation();
+      // Suppress browser/OS context menu & actively toggle S Pen eraser when pressing S Pen side barrel button!
+      const handlePenContextMenu = (e) => {
+        if (!this.bookId || this.spenMode !== 'ink') return;
+        const penRecent = e.pointerType === 'pen' || this.penHovering || this.penDown || Date.now() - this.lastPenEventAt < 800;
+        if (this.barrelEraserActive || penRecent) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!this.drawing && !this.erasedDuringGesture) {
+            this.toggleBarrelEraserTool(true);
           }
-        },
-        { capture: true }
-      );
+        }
+      };
+      this.stage.addEventListener('contextmenu', handlePenContextMenu, { capture: true });
+      document.addEventListener('contextmenu', (e) => {
+        if (this.bookId && this.spenMode === 'ink' && (e.pointerType === 'pen' || this.penHovering || Date.now() - this.lastPenEventAt < 500)) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!this.drawing && !this.erasedDuringGesture) {
+            this.toggleBarrelEraserTool(true);
+          }
+        }
+      }, { capture: true });
 
-      // Wacom EMR S Pen Hover & Side-Button Eraser Detection (Galaxy S25 Ultra & Galaxy Book5 360)
+      // Wacom EMR S Pen Hover & Side-Button Active Eraser Detection (Galaxy S25 Ultra & Galaxy Book5 360)
       const onStagePenHover = (e) => {
         if (!this.bookId || e.pointerType !== 'pen') return;
         this.penHovering = true;
@@ -1594,6 +2009,7 @@
           this.updateEraserCursor(null, true);
           return;
         }
+        this.processBarrelButtonTransition(e, false);
         this.setPenInRange(true);
         this.updateEraserCursor(e, false);
         this.onPenDetected?.();
@@ -1608,6 +2024,16 @@
           }
         },
         { capture: true }
+      );
+      document.addEventListener(
+        'pointermove',
+        (e) => {
+          if (this.bookId && e.pointerType === 'pen' && !this.drawing && this.spenMode === 'ink') {
+            this.lastPenEventAt = Date.now();
+            this.processBarrelButtonTransition(e, false);
+          }
+        },
+        { capture: true, passive: true }
       );
       this.stage.addEventListener(
         'pointerleave',
@@ -1644,7 +2070,18 @@
         if (!e.touches || e.touches.length < 2) this.multiTouchPinching = false;
       }, { passive: true });
 
-      // Capture-phase Seamless S Pen Writing (Zero-Mode: write anytime, finger still turns pages!)
+      const getStageCssCoords = (ev) => {
+        const rect = this.stage.getBoundingClientRect();
+        const scaleX = rect.width / Math.max(1, this.stage.clientWidth || rect.width);
+        const scaleY = rect.height / Math.max(1, this.stage.clientHeight || rect.height);
+        const px = (ev.clientX - rect.left) / Math.max(0.2, scaleX);
+        const py = (ev.clientY - rect.top) / Math.max(0.2, scaleY);
+        const nx = Math.max(0, Math.min(1, (ev.clientX - rect.left) / Math.max(1, rect.width)));
+        const ny = Math.max(0, Math.min(1, (ev.clientY - rect.top) / Math.max(1, rect.height)));
+        return { rect, px, py, nx, ny };
+      };
+
+      // Capture-phase Seamless S Pen Writing & Lasso Manipulation
       this.stage.addEventListener(
         'pointerdown',
         (e) => {
@@ -1675,13 +2112,21 @@
           e.stopPropagation();
 
           this.resizeCanvas();
-          const rect = this.stage.getBoundingClientRect();
-          const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
-          const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
+          const { px, py, nx, ny } = getStageCssCoords(e);
           const pressure =
             e.pointerType === 'pen' && typeof e.pressure === 'number' && e.pressure > 0
               ? e.pressure
               : 0.52;
+
+          // Samsung S Pen hover barrel button click (button 5/2 with 0 nib pressure): actively toggle Eraser immediately!
+          const sideEraser = this.isSPenSideButtonPressed(e);
+          if (e.pointerType === 'pen' && sideEraser && e.pressure === 0) {
+            this.processBarrelButtonTransition(e, false);
+            this.penDown = false;
+            this.updateEraserCursor(e, false);
+            this.toggleBarrelEraserTool(true);
+            return;
+          }
 
           this.drawing = true;
           this.activePointerId = e.pointerId;
@@ -1698,7 +2143,50 @@
             this.stage.setPointerCapture?.(e.pointerId);
           } catch (_) {}
 
-          const sideEraser = this.isSPenSideButtonPressed(e);
+          if (sideEraser) {
+            this.processBarrelButtonTransition(e, false);
+          }
+
+          // Check if tapping on active Lasso selection box/handles first!
+          if (!sideEraser && this.tool !== 'eraser' && this.selectedStrokeIndices?.length > 0 && this.lassoSelectionBox && window.PaperInkLasso) {
+            const hitMode = window.PaperInkLasso.hitTestSelectionHandle(
+              px,
+              py,
+              this.lassoSelectionBox,
+              this.lassoSelectionAngle,
+              22
+            );
+            if (hitMode) {
+              const origBox = { ...this.lassoSelectionBox };
+              const origStrokes = {};
+              for (const idx of this.selectedStrokeIndices) {
+                if (this.strokes[idx]) origStrokes[idx] = structuredClone(this.strokes[idx]);
+              }
+              this.lassoInteraction = {
+                mode: hitMode,
+                startPx: px,
+                startPy: py,
+                origBox,
+                origAngle: this.lassoSelectionAngle || 0,
+                origStrokes,
+                startPointerAngle: Math.atan2(py - origBox.cy, px - origBox.cx),
+                didMutate: false,
+              };
+              return;
+            }
+            if (this.tool === 'lasso') {
+              // Tapped outside selection in Lasso tool -> start fresh loop
+              this.clearLassoSelection(false);
+            }
+          }
+
+          // Start drawing a Lasso selection loop
+          if (!sideEraser && this.tool === 'lasso') {
+            this.lassoPath = [[px, py]];
+            this.redraw();
+            return;
+          }
+
           const isEraser = this.tool === 'eraser' || sideEraser;
           this._gestureIsEraser = isEraser;
           this.updateEraserCursor(e, false);
@@ -1725,26 +2213,161 @@
 
       const handleMove = (e) => {
         if (!this.drawing || e.pointerId !== this.activePointerId) return;
+        const { rect, px, py } = getStageCssCoords(e);
+        const W = this.cssW || 1;
+        const H = this.cssH || 1;
+
         if (e.pointerType === 'pen') {
           this.lastPenEventAt = Date.now();
-          // Also allow pressing S Pen side button mid-stroke to immediately switch into Eraser!
-          if (!this._gestureIsEraser && this.isSPenSideButtonPressed(e)) {
+          if (!this._gestureIsEraser && !this.lassoInteraction && this.tool !== 'lasso' && this.isSPenSideButtonPressed(e)) {
             clearTimeout(this._straightenHoldTimer);
             if (this.currentStroke) {
-              // Discard the partial stroke started right as button was pressed
               this.currentStroke = null;
               if (this.undoStack.length) this.undoStack.pop();
               this.redraw();
             }
             this._gestureIsEraser = true;
             this._preEraseSnapshot = structuredClone(this.strokes);
+            this.processBarrelButtonTransition(e, false);
           }
           this.updateEraserCursor(e, false);
         }
         e.preventDefault();
         e.stopPropagation();
 
-        const rect = this.stage.getBoundingClientRect();
+        // 1. Active Lasso Transform Interaction (Move / Corner Resize / Rotate)
+        if (this.lassoInteraction && window.PaperInkLasso) {
+          const inter = this.lassoInteraction;
+          const distMoved = Math.hypot(px - inter.startPx, py - inter.startPy);
+          if (!inter.didMutate && distMoved > 2) {
+            // Snapshot undo before first actual movement/transform!
+            const preSnapshot = structuredClone(this.strokes);
+            for (const [idxStr, sObj] of Object.entries(inter.origStrokes)) {
+              preSnapshot[Number(idxStr)] = structuredClone(sObj);
+            }
+            this.pushUndoSnapshot(preSnapshot);
+            inter.didMutate = true;
+          }
+
+          if (inter.mode === 'move') {
+            let dx = px - inter.startPx;
+            let dy = py - inter.startPy;
+            // Clamp so bounding box stays inside canvas
+            dx = Math.max(-inter.origBox.minX + 4, Math.min(W - inter.origBox.maxX - 4, dx));
+            dy = Math.max(-inter.origBox.minY + 4, Math.min(H - inter.origBox.maxY - 4, dy));
+            for (const [idxStr, origS] of Object.entries(inter.origStrokes)) {
+              this.strokes[Number(idxStr)] = window.PaperInkLasso.transformStrokePx(origS, {
+                cx: inter.origBox.cx,
+                cy: inter.origBox.cy,
+                dx,
+                dy,
+                scaleX: 1,
+                scaleY: 1,
+                angleRad: 0,
+                W,
+                H,
+              });
+            }
+            this.lassoSelectionBox = {
+              ...inter.origBox,
+              minX: inter.origBox.minX + dx,
+              maxX: inter.origBox.maxX + dx,
+              minY: inter.origBox.minY + dy,
+              maxY: inter.origBox.maxY + dy,
+              cx: inter.origBox.cx + dx,
+              cy: inter.origBox.cy + dy,
+            };
+          } else if (inter.mode === 'rotate') {
+            const curPointerAngle = Math.atan2(py - inter.origBox.cy, px - inter.origBox.cx);
+            const deltaAngle = curPointerAngle - inter.startPointerAngle;
+            for (const [idxStr, origS] of Object.entries(inter.origStrokes)) {
+              this.strokes[Number(idxStr)] = window.PaperInkLasso.transformStrokePx(origS, {
+                cx: inter.origBox.cx,
+                cy: inter.origBox.cy,
+                dx: 0,
+                dy: 0,
+                scaleX: 1,
+                scaleY: 1,
+                angleRad: deltaAngle,
+                W,
+                H,
+              });
+            }
+            this.lassoSelectionAngle = inter.origAngle + deltaAngle;
+          } else if (['nw', 'ne', 'se', 'sw'].includes(inter.mode)) {
+            const corner = inter.mode;
+            const oppMap = { nw: 'se', ne: 'sw', se: 'nw', sw: 'ne' };
+            const signMap = {
+              nw: { sx: -1, sy: -1 },
+              ne: { sx: 1, sy: -1 },
+              se: { sx: 1, sy: 1 },
+              sw: { sx: -1, sy: 1 },
+            };
+            const handlesOrig = window.PaperInkLasso.computeSelectionHandlesPx(inter.origBox, inter.origAngle);
+            const opp = handlesOrig[oppMap[corner]];
+            const sign = signMap[corner];
+            const cos = Math.cos(inter.origAngle);
+            const sin = Math.sin(inter.origAngle);
+            const vx = px - opp.x;
+            const vy = py - opp.y;
+            const localX = vx * cos + vy * sin;
+            const localY = -vx * sin + vy * cos;
+
+            const newW = Math.max(24, localX * sign.sx);
+            const newH = Math.max(24, localY * sign.sy);
+            const scaleX = newW / Math.max(24, inter.origBox.width);
+            const scaleY = newH / Math.max(24, inter.origBox.height);
+
+            const newCx = opp.x + sign.sx * (newW * 0.5) * cos - sign.sy * (newH * 0.5) * sin;
+            const newCy = opp.y + sign.sx * (newW * 0.5) * sin + sign.sy * (newH * 0.5) * cos;
+
+            for (const [idxStr, origS] of Object.entries(inter.origStrokes)) {
+              const rotatedLocalPts = origS.points.map((pt) => {
+                const ox = pt[0] * W - inter.origBox.cx;
+                const oy = pt[1] * H - inter.origBox.cy;
+                const lx = (ox * cos + oy * sin) * scaleX;
+                const ly = (-ox * sin + oy * cos) * scaleY;
+                const fx = newCx + lx * cos - ly * sin;
+                const fy = newCy + lx * sin + ly * cos;
+                return [
+                  Number(Math.max(0.001, Math.min(0.999, fx / W)).toFixed(4)),
+                  Number(Math.max(0.001, Math.min(0.999, fy / H)).toFixed(4)),
+                  pt[2] ?? 0.52,
+                ];
+              });
+              const avgScale = Math.sqrt(Math.max(0.04, Math.abs(scaleX * scaleY)));
+              this.strokes[Number(idxStr)] = {
+                ...origS,
+                width: Number(Math.max(0.7, Math.min(22, (Number(origS.width) || 2.4) * avgScale)).toFixed(2)),
+                points: rotatedLocalPts,
+              };
+            }
+            this.lassoSelectionBox = {
+              minX: newCx - newW * 0.5,
+              minY: newCy - newH * 0.5,
+              maxX: newCx + newW * 0.5,
+              maxY: newCy + newH * 0.5,
+              cx: newCx,
+              cy: newCy,
+              width: newW,
+              height: newH,
+            };
+          }
+          this.positionSelectionBar();
+          this.redraw();
+          return;
+        }
+
+        // 2. Active Lasso Freehand Loop Drawing
+        if (this.lassoPath) {
+          const last = this.lassoPath[this.lassoPath.length - 1];
+          if (Math.hypot(px - last[0], py - last[1]) >= 3) {
+            this.lassoPath.push([px, py]);
+            this.redraw();
+          }
+          return;
+        }
+
         const coalesced = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : null;
         const events = coalesced && coalesced.length > 0 ? coalesced : [e];
         for (const ev of events) {
@@ -1779,7 +2402,6 @@
           }
 
           // 2. Draw-and-Hold Straightener Detection for Freehand Highlighter!
-          // When drawing highlighter and holding S Pen steady (~340ms) before lifting -> snap straight along text line!
           if (this.currentStroke.tool === 'highlighter') {
             const start = pts[0];
             const totalDistPx = Math.hypot((nx - start[0]) * rect.width, (ny - start[1]) * rect.height);
@@ -1819,10 +2441,12 @@
         this._preEraseSnapshot = null;
         const wasEraser = this._gestureIsEraser;
         this._gestureIsEraser = false;
+        this.lastAnyStrokeEndAt = Date.now();
 
         if (wasPen) {
           this.lastPenEventAt = Date.now();
           this.lastPenStrokeEndAt = Date.now();
+          this.processBarrelButtonTransition(e, this.erasedDuringGesture);
           this.setPenInRange(this.isPenHoverFresh());
           this.updateEraserCursor(e, !this.isSPenSideButtonPressed(e) && this.tool !== 'eraser');
           this.wakeQuickPill();
@@ -1836,10 +2460,52 @@
           this.canvas.releasePointerCapture?.(e.pointerId);
         } catch (_) {}
 
+        // Finalize Lasso Transform
+        if (this.lassoInteraction) {
+          const mutated = Boolean(this.lassoInteraction.didMutate);
+          this.lassoInteraction = null;
+          if (mutated) {
+            this.positionSelectionBar();
+            this.redraw();
+            this.persist();
+          }
+          return;
+        }
+
+        // Finalize Lasso Polygon Selection
+        if (this.lassoPath) {
+          const poly = this.lassoPath;
+          this.lassoPath = null;
+          if (poly.length >= 3 && window.PaperInkLasso) {
+            const W = this.cssW || 1;
+            const H = this.cssH || 1;
+            const hits = [];
+            for (let i = 0; i < this.strokes.length; i++) {
+              if (window.PaperInkLasso.strokeIntersectsPolygon(this.strokes[i], poly, W, H)) {
+                hits.push(i);
+              }
+            }
+            this.selectedStrokeIndices = hits;
+            this.lassoSelectionAngle = 0;
+            this.updateLassoSelectionBox();
+            this.redraw();
+            this.syncToolbarUI();
+            if (!hits.length && this.strokes.length > 0) {
+              this.toast?.('Chưa khoanh trúng nét bút nào — hãy khoanh vòng quanh nét chữ');
+            }
+          } else {
+            this.clearLassoSelection(true);
+          }
+          return;
+        }
+
         if (wasEraser) {
           if (this.erasedDuringGesture) {
             this.persist();
             this.syncToolbarUI();
+          } else if (wasPen && this.isSPenSideButtonPressed(e)) {
+            // Side button tap without touching/erasing -> actively switch to Eraser!
+            this.toggleBarrelEraserTool(true);
           }
           return;
         }
@@ -1861,6 +2527,30 @@
       window.addEventListener('pointermove', handleMove);
       window.addEventListener('pointerup', handleUp);
 
+      // Lasso Floating Selection Action Bar buttons & Detail Panel Lasso Buttons
+      document.getElementById('lasso-dup-btn')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.duplicateSelectedStrokes();
+      });
+      document.getElementById('lasso-del-btn')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.deleteSelectedStrokes();
+      });
+      document.getElementById('lasso-done-btn')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.clearLassoSelection(true);
+        this.syncToolbarUI();
+      });
+      document.getElementById('pen-lasso-select-all')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.setDetailOpen(false);
+        this.selectAllStrokes();
+      });
+      document.getElementById('pen-lasso-delete-sel')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.deleteSelectedStrokes();
+      });
+
       // 2-Mode S Pen Switcher buttons (in both Quick Pill and Pen Toolbar)
       document.addEventListener('click', (e) => {
         const modeBtn = e.target.closest('[data-spen-mode]');
@@ -1877,9 +2567,12 @@
         if (this.detailOpen && this.activePaletteId === 'spectrum') {
           this.setDetailOpen(false);
         } else {
-          if (this.tool === 'eraser') this.selectTool(this.lastNonEraserTool || 'fountain', false);
+          if (this.tool === 'eraser' || this.tool === 'lasso') {
+            this.selectTool(this.lastNonEraserTool || 'fountain', false);
+          }
           this.activePaletteId = 'spectrum';
           this.setDetailOpen(true);
+          this.saveCurrentBookPenPrefs();
           this.syncToolbarUI();
         }
       });
@@ -1913,14 +2606,18 @@
         const colorBtn = e.target.closest('.pen-color-dot[data-pencolor]');
         if (colorBtn) {
           this.color = colorBtn.dataset.pencolor || 'auto';
-          if (this.tool === 'eraser') this.selectTool('fountain', false);
+          if (this.tool === 'eraser' || this.tool === 'lasso') {
+            this.selectTool(this.lastNonEraserTool || 'fountain', false);
+          }
           this.toolPrefs[this.tool] = { width: this.width, opacity: this.opacity, color: this.color };
+          this.saveCurrentBookPenPrefs();
           this.syncToolbarUI();
           return;
         }
         const palTab = e.target.closest('[data-pen-palette]');
         if (palTab) {
           this.activePaletteId = palTab.dataset.penPalette || 'essential';
+          this.saveCurrentBookPenPrefs();
           this.syncToolbarUI();
           return;
         }
@@ -1928,12 +2625,14 @@
         if (sizeBtn) {
           this.width = parseFloat(sizeBtn.dataset.pensize) || 2.4;
           this.toolPrefs[this.tool] = { width: this.width, opacity: this.opacity, color: this.color };
+          this.saveCurrentBookPenPrefs();
           this.syncToolbarUI();
           return;
         }
         const erMode = e.target.closest('[data-eraser-mode]');
         if (erMode) {
           this.eraserMode = erMode.dataset.eraserMode === 'area' ? 'area' : 'stroke';
+          this.saveCurrentBookPenPrefs();
           this.syncToolbarUI();
           return;
         }
@@ -1942,10 +2641,11 @@
           const fav = this.favorites.find((f) => f.id === favApply.dataset.favApply);
           if (fav) {
             this.tool = this.normalizeTool(fav.tool);
-            if (this.tool !== 'eraser') this.lastNonEraserTool = this.tool;
+            if (this.tool !== 'eraser' && this.tool !== 'lasso') this.lastNonEraserTool = this.tool;
             this.color = fav.color;
             this.width = fav.width;
             this.opacity = fav.opacity ?? TOOL_META[this.tool].defaultOpacity;
+            this.saveCurrentBookPenPrefs();
             this.syncToolbarUI();
           }
           return;
@@ -1959,7 +2659,7 @@
           return;
         }
         if (e.target.closest('#pen-fav-add-btn')) {
-          if (this.tool === 'eraser') {
+          if (this.tool === 'eraser' || this.tool === 'lasso') {
             this.toast?.('Chọn một loại bút trước khi lưu yêu thích');
             return;
           }
@@ -1990,29 +2690,36 @@
       document.getElementById('pen-width-slider')?.addEventListener('input', (e) => {
         this.width = parseFloat(e.target.value) || 2.4;
         this.toolPrefs[this.tool] = { width: this.width, opacity: this.opacity, color: this.color };
+        this.saveCurrentBookPenPrefs();
         this.syncToolbarUI();
       });
 
       document.getElementById('pen-opacity-slider')?.addEventListener('input', (e) => {
         this.opacity = Math.max(0.15, Math.min(1, parseInt(e.target.value, 10) / 100));
         this.toolPrefs[this.tool] = { width: this.width, opacity: this.opacity, color: this.color };
+        this.saveCurrentBookPenPrefs();
         this.syncToolbarUI();
       });
 
       document.getElementById('pen-straight-hl')?.addEventListener('change', (e) => {
         this.straightHighlighter = Boolean(e.target.checked);
+        this.saveCurrentBookPenPrefs();
         this.syncToolbarUI();
       });
 
       document.getElementById('pen-eraser-size')?.addEventListener('input', (e) => {
         this.eraserSize = parseInt(e.target.value, 10) || 18;
+        this.saveCurrentBookPenPrefs();
         this.syncToolbarUI();
       });
 
       document.getElementById('pen-custom-color')?.addEventListener('input', (e) => {
         this.color = e.target.value;
-        if (this.tool === 'eraser') this.selectTool('fountain', false);
+        if (this.tool === 'eraser' || this.tool === 'lasso') {
+          this.selectTool(this.lastNonEraserTool || 'fountain', false);
+        }
         this.toolPrefs[this.tool] = { width: this.width, opacity: this.opacity, color: this.color };
+        this.saveCurrentBookPenPrefs();
         this.syncToolbarUI();
       });
 
