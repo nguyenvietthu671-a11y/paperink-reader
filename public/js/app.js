@@ -1249,8 +1249,15 @@
       }
     }
 
+    flushLocalStateNow() {
+      clearTimeout(this.localWriteTimer);
+      this.localWriteTimer = null;
+      this._pendingLocalWrite = false;
+      return window.PaperInkDB.setKV('state', this.state).catch(() => {});
+    }
+
     async flushSyncNow(silent = true) {
-      window.PaperInkDB.setKV('state', this.state).catch(() => {});
+      this.flushLocalStateNow();
       if (this.isOnlineToServer) {
         try {
           const res = await fetch(this.apiUrl('/api/state/sync'), {
@@ -1273,8 +1280,18 @@
       this.p2p?.broadcastState(this.state);
     }
 
-    scheduleSync() {
-      window.PaperInkDB.setKV('state', this.state).catch(() => {});
+    scheduleSync({ immediate = false } = {}) {
+      if (immediate) {
+        this.flushLocalStateNow();
+      } else {
+        this._pendingLocalWrite = true;
+        clearTimeout(this.localWriteTimer);
+        this.localWriteTimer = setTimeout(() => {
+          this.localWriteTimer = null;
+          this._pendingLocalWrite = false;
+          window.PaperInkDB.setKV('state', this.state).catch(() => {});
+        }, 320);
+      }
       if (this.isOnlineToServer) {
         clearTimeout(this.syncTimer);
         this.syncTimer = setTimeout(async () => {
@@ -1449,6 +1466,9 @@
 
     // ---- S Pen Ink Canvas Persistence ----
     loadInkForPage(bookId, pageKey, meta) {
+      if (this._pendingLocalWrite) {
+        this.flushLocalStateNow();
+      }
       const saved = this.state.inkNotes?.[bookId]?.[pageKey];
       this.inkCanvas?.loadPage({
         bookId,
@@ -8625,6 +8645,10 @@
             this.refreshFromServer(true);
           }
         }
+      });
+      window.addEventListener('pagehide', () => {
+        if (this.reader.epub) this.reader.persistProgress();
+        this.flushLocalStateNow();
       });
       // Periodic 30s bidirectional sync heartbeat while tab is active
       setInterval(() => {

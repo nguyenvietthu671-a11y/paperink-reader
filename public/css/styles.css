@@ -1162,6 +1162,8 @@ html[data-theme='amoled'] #warmth-overlay {
 
 .wooden-shelf-tier {
   position: relative;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 280px;
 }
 
 .wooden-shelf-tier.drop-target .plank-lip {
@@ -1210,8 +1212,6 @@ html[data-theme='amoled'] #warmth-overlay {
   display: flex;
   align-items: stretch;
   transition: transform 240ms var(--ease-apple);
-  /* Crisp realistic contact shadow grounding book directly onto the wood plank */
-  filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.22)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.16));
 }
 
 .shelf-book:hover .shelf-book-stand {
@@ -1226,6 +1226,7 @@ html[data-theme='amoled'] #warmth-overlay {
   overflow: hidden;
   background: var(--surface-solid);
   border: 0.5px solid rgba(0, 0, 0, 0.14);
+  box-shadow: 0 8px 14px rgba(0, 0, 0, 0.18), 0 2px 4px rgba(0, 0, 0, 0.12);
 }
 
 /* Subtle realistic hardcover spine crease */
@@ -1271,9 +1272,7 @@ html[data-theme='amoled'] #warmth-overlay {
   height: 28px;
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(19, 19, 20, 0.74);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(19, 19, 20, 0.84);
   color: #ffffff;
   display: inline-flex;
   align-items: center;
@@ -1368,16 +1367,12 @@ html[data-theme='amoled'] #warmth-overlay {
 .cover-corner-btn.saved {
   width: 19px;
   height: 19px;
-  background: rgba(20, 20, 22, 0.62);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(20, 20, 22, 0.78);
   color: #ffffff;
 }
 
 .cover-corner-btn.hover-only {
-  background: rgba(20, 20, 22, 0.66);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(20, 20, 22, 0.82);
   color: #ffffff;
   opacity: 0;
 }
@@ -1514,8 +1509,7 @@ html[data-theme='amoled'] #warmth-overlay {
   height: 18px;
   width: 98%;
   margin: 0 auto;
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0.16) 0%, rgba(0, 0, 0, 0.05) 45%, transparent 100%);
-  filter: blur(2px);
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.14) 0%, rgba(0, 0, 0, 0.04) 52%, transparent 100%);
 }
 
 /* Natural Scandinavian White Oak (Smooth Horizontal Woodgrain!) */
@@ -1675,6 +1669,7 @@ html[data-theme='amoled'] .shelf-theme-slate {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  contain: layout style;
 }
 
 .book-cover-wrap {
@@ -1770,9 +1765,7 @@ html[data-theme='amoled'] .shelf-theme-slate {
 .books-list {
   display: flex;
   flex-direction: column;
-  background: var(--glass-card-bg);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  background: var(--md-surface-container-low, var(--glass-card-bg));
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   overflow: hidden;
@@ -3614,7 +3607,8 @@ html[data-theme='amoled'] .page-curl-overlay::before {
 }
 
 /* ==================== SAMSUNG NOTES-STYLE S PEN CANVAS & TOOLBAR ==================== */
-.ink-canvas {
+.ink-canvas,
+.ink-live-canvas {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -3624,8 +3618,14 @@ html[data-theme='amoled'] .page-curl-overlay::before {
   mix-blend-mode: multiply;
 }
 
+.ink-live-canvas {
+  z-index: 11;
+}
+
 html[data-theme='dark'] .ink-canvas,
-html[data-theme='amoled'] .ink-canvas {
+html[data-theme='amoled'] .ink-canvas,
+html[data-theme='dark'] .ink-live-canvas,
+html[data-theme='amoled'] .ink-live-canvas {
   mix-blend-mode: normal;
 }
 
@@ -5553,9 +5553,7 @@ html[data-theme='amoled'] .curl-stage.dir-prev .curl-flap-back {
   height: 24px;
   border-radius: 50%;
   border: 2px solid rgba(255, 255, 255, 0.92);
-  background: rgba(0, 0, 0, 0.34);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: rgba(0, 0, 0, 0.48);
   color: transparent;
   display: inline-flex;
   align-items: center;
@@ -8181,7 +8179,8 @@ html[data-theme="amoled"][data-m3-seed="terracotta"] {
 }
 
 /* ==================== PAGE-TURN ATTACHED S PEN INK LAYERS (3D CURL & SLIDE) ==================== */
-.reader-stage.page-turning-active > .ink-canvas {
+.reader-stage.page-turning-active > .ink-canvas,
+.reader-stage.page-turning-active > .ink-live-canvas {
   opacity: 0 !important;
   transition: none !important;
 }
