@@ -516,6 +516,74 @@ async function main() {
         return;
       }
 
+      // API: Reclassify All Books & Series (drops stale auto guesses, preserves manual overrides & reading progress)
+      if (req.method === 'POST' && pathname === '/api/library/reclassify-all') {
+        const resReclass = await library.reclassifyAllBooks();
+        const junkGrRe = /\b(collection|anthology|complete works|box\s*set|omnibus)\b/i;
+        let purgedCache = 0;
+        if (goodreads?.cache?.books) {
+          for (const [ck, val] of Object.entries(goodreads.cache.books)) {
+            if (!val) continue;
+            const descHead = String(val.description || '').slice(0, 180);
+            if (junkGrRe.test(String(val.title || '')) || /the\s+agatha\s+christie\s+collection/i.test(descHead)) {
+              delete goodreads.cache.books[ck];
+              purgedCache++;
+            }
+          }
+          if (purgedCache > 0) goodreads.saveCache().catch(() => {});
+        }
+
+        // Update non-manual bookMetaOverrides so desktop & mobile clients immediately inherit accurate genres/series
+        const ovMap = stateStore.state.bookMetaOverrides || {};
+        let updatedOverrides = 0;
+        const metadataMod = require('./public/js/metadata-enricher');
+        for (const b of resReclass.books) {
+          const ov = ovMap[b.id];
+          if (!ov || ov.manual) continue;
+          ov.series = b.series || '';
+          ov.seriesIndex = b.series ? (b.seriesIndex ?? null) : null;
+          ov.genres = Array.isArray(b.genres) && b.genres.length ? b.genres : ['Classic & Literary Fiction'];
+          ov.tags = Array.isArray(b.tags) ? b.tags : [];
+          ov.updatedAt = Date.now();
+          updatedOverrides++;
+        }
+        // Also re-analyze any override-only (e.g. demo/offline-synced) book entries that are not in server files
+        for (const [id, ov] of Object.entries(ovMap)) {
+          if (!ov || ov.manual || library.getBook(id)) continue;
+          const prevG = JSON.stringify(ov.genres || []);
+          const prevT = JSON.stringify(ov.tags || []);
+          const re = metadataMod.analyzeBookMetadata({
+            title: ov.title || (id === 'demo_scandal_in_bohemia' ? 'A Scandal in Bohemia' : ''),
+            author: ov.author || (id === 'demo_scandal_in_bohemia' ? 'Arthur Conan Doyle' : ''),
+            description: ov.description || '',
+            series: metadataMod.cleanSeriesName ? metadataMod.cleanSeriesName(ov.series || '', ov.author || '') : ov.series || '',
+            seriesIndex: ov.seriesIndex ?? null,
+            subjects: Array.isArray(ov.genres) ? ov.genres.map(metadataMod.canonicalizeGenreName) : [],
+            language: (ov.tags || []).includes('Tiếng Việt') ? 'vi' : '',
+          });
+          ov.series = re.series || '';
+          ov.seriesIndex = ov.series ? (re.seriesIndex ?? null) : null;
+          ov.genres = re.genres;
+          ov.tags = re.tags;
+          if (prevG !== JSON.stringify(ov.genres) || prevT !== JSON.stringify(ov.tags)) {
+            ov.updatedAt = Date.now();
+            updatedOverrides++;
+          }
+        }
+        if (updatedOverrides > 0) {
+          stateStore.state.updatedAt = Date.now();
+          await stateStore.flush().catch(() => {});
+          cloudSync.syncPush().catch(() => {});
+        }
+        sendJson(res, 200, {
+          ...resReclass,
+          purgedCache,
+          updatedOverrides,
+          state: stateStore.getState(),
+        });
+        return;
+      }
+
       // API: Upload EPUB directly into PC Online library folder (with strict anti-duplicate check!)
       if (req.method === 'POST' && pathname === '/api/books/upload') {
         const rawHeaderName =

@@ -2600,7 +2600,30 @@
         merged.autoTaggedAt = ov.updatedAt || 0;
       }
 
-      // Guard: never let Series name equal the Author's name (unless user explicitly saved it manually)
+      // Canonicalize & dedupe genres so Goodreads/legacy overrides never split duplicate shelves
+      if (Array.isArray(merged.genres) && merged.genres.length && metaMod?.canonicalizeGenreName) {
+        const seenG = new Set();
+        const canonGenres = [];
+        for (const g of merged.genres) {
+          const cg = metaMod.canonicalizeGenreName(g);
+          if (!cg) continue;
+          const k = cg.toLowerCase();
+          if (!seenG.has(k)) {
+            seenG.add(k);
+            canonGenres.push(cg);
+          }
+        }
+        if (canonGenres.length) merged.genres = canonGenres.slice(0, 3);
+      }
+
+      // Normalize legacy blanket healing tag on classic/literary books
+      if (Array.isArray(merged.tags) && merged.tags.includes('Văn học · Chữa lành')) {
+        merged.tags = merged.tags
+          .map((t) => (t === 'Văn học · Chữa lành' ? 'Văn học' : t))
+          .filter((t, i, arr) => t && arr.indexOf(t) === i);
+      }
+
+      // Guard: never let Series name equal the Author's name or junk terms (unless user explicitly saved it manually)
       if (!manualOverride && merged.series && metaMod) {
         if (typeof metaMod.cleanSeriesName === 'function') {
           merged.series = metaMod.cleanSeriesName(merged.series, merged.author);
@@ -5765,6 +5788,146 @@
       return { classifiedCount, seriesCount: seriesSeen.size, numberedSeriesBooks };
     }
 
+    /**
+     * Reclassifies ALL non-manual books & series across server + local offline library
+     * using the latest canonical genre rules, author priors, junk-series guards, and
+     * sibling prefix clustering. Never touches manual overrides, progress, notes, or reviews.
+     */
+    async reclassifyEntireLibrary() {
+      const metaMod = window.PaperInkMetadata;
+      const allBooksStart = this.getMergedBooks();
+      this.openLibraryProgressModal({
+        title: 'Phân loại lại sách & bộ truyện',
+        subtitle: 'Giữ nguyên ghi chú S Pen, tiến độ đọc và nhãn chỉnh tay',
+        stage: 2,
+        percent: 10,
+        indeterminate: false,
+        statusText: `Đang chuẩn hóa ${allBooksStart.length} đầu sách…`,
+        currentFile: '',
+        added: 0,
+        classified: 0,
+        skipped: 0,
+        total: allBooksStart.length,
+        done: false,
+      });
+
+      // Step 1: Server-side full reclassify if online
+      if (this.serverOnline && navigator.onLine !== false) {
+        try {
+          const res = await fetch(this.apiUrl('/api/library/reclassify-all'), { method: 'POST' });
+          if (res.ok) {
+            const data = await res.json();
+            if (Array.isArray(data.books)) this.serverBooks = data.books;
+            if (data.state?.bookMetaOverrides) {
+              for (const [id, svOv] of Object.entries(data.state.bookMetaOverrides)) {
+                if (!this.state.bookMetaOverrides[id]?.manual) {
+                  this.state.bookMetaOverrides[id] = svOv;
+                }
+              }
+            }
+          }
+        } catch (_) {}
+      }
+
+      // Step 2: Fresh local re-analysis across entire merged catalog (handles offline/demo/synced books too)
+      const catalog = this.getMergedBooks();
+      if (!this.state.bookMetaOverrides) this.state.bookMetaOverrides = {};
+      let updatedCount = 0;
+
+      for (let i = 0; i < catalog.length; i++) {
+        const b = catalog[i];
+        const ov = this.state.bookMetaOverrides[b.id];
+        if (!ov?.manual && metaMod?.analyzeBookMetadata) {
+          const cleanS = metaMod.cleanSeriesName ? metaMod.cleanSeriesName(b.series || '', b.author) : b.series || '';
+          const analyzed = metaMod.analyzeBookMetadata({
+            title: b.title,
+            author: b.author,
+            fileName: b.fileName || '',
+            description: b.description || '',
+            series: cleanS,
+            seriesIndex: cleanS ? (b.seriesIndex ?? null) : null,
+            subjects: [],
+            language: b.language || '',
+            size: b.size || 0,
+          });
+          b.author = analyzed.author || b.author || 'Unknown Author';
+          b.series = analyzed.series || '';
+          b.seriesIndex = b.series ? (analyzed.seriesIndex ?? null) : null;
+          b.genres = Array.isArray(analyzed.genres) && analyzed.genres.length ? analyzed.genres : ['Classic & Literary Fiction'];
+          b.tags = Array.isArray(analyzed.tags) ? analyzed.tags : [];
+        }
+        const pct = 18 + Math.round(((i + 1) / Math.max(1, catalog.length)) * 58);
+        this.updateLibraryProgressModal({
+          statusText: `Đang phân loại lại (${i + 1}/${catalog.length})`,
+          currentFile: b.title || b.fileName || '',
+          classified: i + 1,
+          percent: Math.min(76, pct),
+        });
+        if (i % 6 === 5) await new Promise((r) => setTimeout(r, 0));
+      }
+
+      // Step 3: Catalog-wide sibling series clustering, genre consensus, and mandatory #1..#N numbering
+      if (metaMod?.unifyLibraryCatalog) {
+        metaMod.unifyLibraryCatalog(catalog);
+      }
+
+      const seriesSet = new Set();
+      let numberedBooks = 0;
+      for (const b of catalog) {
+        if (!b || !b.id) continue;
+        if (b.series) {
+          seriesSet.add(b.series.toLowerCase());
+          if (b.seriesIndex != null) numberedBooks++;
+        }
+        const prevOv = this.state.bookMetaOverrides[b.id];
+        if (prevOv?.manual) continue;
+        const nextOv = {
+          ...(prevOv || {}),
+          author: b.author || 'Unknown Author',
+          series: b.series || '',
+          seriesIndex: b.series ? (b.seriesIndex ?? null) : null,
+          genres: Array.isArray(b.genres) && b.genres.length ? b.genres : ['Classic & Literary Fiction'],
+          tags: Array.isArray(b.tags) ? b.tags : [],
+          description: b.description || prevOv?.description || '',
+          goodreadsRating: prevOv?.goodreadsRating || b.goodreadsRating || null,
+          goodreadsUrl: prevOv?.goodreadsUrl || b.goodreadsUrl || null,
+          descSource: prevOv?.descSource || b.descSource || null,
+          updatedAt: Date.now(),
+        };
+        const changed =
+          !prevOv ||
+          prevOv.series !== nextOv.series ||
+          prevOv.seriesIndex !== nextOv.seriesIndex ||
+          JSON.stringify(prevOv.genres || []) !== JSON.stringify(nextOv.genres) ||
+          JSON.stringify(prevOv.tags || []) !== JSON.stringify(nextOv.tags);
+        if (changed) updatedCount++;
+        this.state.bookMetaOverrides[b.id] = nextOv;
+        if (this.offlineMap.has(b.id)) {
+          await this.persistMetaOverrideToOffline(b.id, nextOv);
+        }
+      }
+
+      this.scheduleSync();
+      this.renderCurrentRoute();
+
+      const summaryNote = `Đã phân loại lại ${catalog.length} sách (${updatedCount} cuốn được chuẩn hóa) · ${seriesSet.size} bộ truyện · ${numberedBooks} quyển đã đánh số tập.`;
+      this.updateLibraryProgressModal({
+        done: true,
+        stage: 2,
+        percent: 100,
+        indeterminate: false,
+        title: 'Hoàn tất phân loại lại thư viện',
+        subtitle: 'Đã đồng bộ thể loại chuẩn & số thứ tự tập cho toàn bộ bộ truyện',
+        statusText: `Hoàn tất! ${catalog.length}/${catalog.length} sách đã được chuẩn hóa`,
+        currentFile: '',
+        classified: catalog.length,
+        added: 0,
+        skipped: 0,
+        summaryNote,
+      });
+      return { total: catalog.length, updatedCount, seriesCount: seriesSet.size, numberedBooks };
+    }
+
     async importLocalEpubFiles(files, { silentSummary = false, reuseModal = false, deferClassify = false } = {}) {
       if (!files || !files.length) return { addedCount: 0, addedBooks: [], skippedDuplicates: 0 };
       const validFiles = Array.from(files).filter((f) => /\.epub$/i.test(f.name));
@@ -8038,6 +8201,10 @@
           if (name) this.syncLinkedFolderUI(name);
         })
         .catch(() => {});
+      document.getElementById('more-reclassify-btn')?.addEventListener('click', () => {
+        this.closeAllSheets();
+        this.reclassifyEntireLibrary();
+      });
       document.getElementById('more-goodreads-enrich-btn')?.addEventListener('click', () => {
         this.closeAllSheets();
         this.runBatchGoodreadsEnrich();

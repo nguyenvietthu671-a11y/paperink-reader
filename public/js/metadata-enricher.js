@@ -276,11 +276,18 @@
     }
     if (!s || s.length < 2 || s.length > 68 || /^\d+$/.test(s)) return '';
     if (
-      /^(edition|first edition|version|unabridged|abridged|illustrated|annotated|retail|epub|pdf|kindle|z-lib|z-library|oceanofpdf|calibre|none|novel|a novel|a thriller|a mystery|short story|tập|quyển|phần|book|vol\.?|volume|part|bestseller|new york times|standalone)$/i.test(
+      /^(edition|first edition|special edition|anniversary edition|collector'?s edition|limited edition|revised edition|version|unabridged|abridged|illustrated|annotated|retail|epub|pdf|kindle|ebook|audiobook|paperback|hardcover|z-lib|z-library|oceanofpdf|calibre|none|unknown|author|various|novel|a novel|a thriller|a mystery|short story|short stories|stories|selected stories|collected stories|complete works|complete collection|collection|anthology|omnibus|box\s*set|boxed\s*set|bundle|sample|preview|bonus|guide|study guide|summary|companion|reader'?s guide|fiction|nonfiction|non-fiction|mystery|thriller|romance|fantasy|horror|classic|classics|literature|history|biography|memoir|tập|quyển|phần|cuốn|book|vol\.?|volume|part|bestseller|new york times|standalone|stand-alone)$/i.test(
         s
       )
     ) {
       return '';
+    }
+    if (/\b(?:complete\s+works|collected\s+stories|selected\s+stories|short\s+stories\s+of|box\s*set|boxed\s*set|omnibus|study\s+guide|reader'?s\s+guide|series\s+guide|conversation\s+starters)\b/i.test(s)) {
+      return '';
+    }
+    if (/\bcollection$/i.test(s) && author) {
+      const aLast = String(author).trim().split(/\s+/).pop();
+      if (aLast && aLast.length >= 3 && s.toLowerCase().includes(aLast.toLowerCase())) return '';
     }
     if (/award|finalist|prize|isbn|publisher|penguin|harpercollins|random house|simon\s*&\s*schuster/i.test(s)) {
       return '';
@@ -376,13 +383,15 @@
       while ((match = groupRe.exec(source)) !== null) {
         const inner = match[2].trim();
         const m = inner.match(
-          /^(.{2,60}?)(?:[,:\-\s]+)(?:#|book\s+|bk\.?\s*|vol\.?\s*|volume\s+|part\s+|tập\s+|quyển\s+|phần\s+|no\.?\s*)?(\d+(?:\.\d+)?)$/i
+          /^(.{2,60}?)(?:[,:\-\s]+)(?:#|book\s+|bk\.?\s*|vol\.?\s*|volume\s+|part\s+|tập\s+|tap\s+|quyển\s+|quyen\s+|cuốn\s+|cuon\s+|phần\s+|phan\s+|no\.?\s*)?(\d+(?:\.\d+)?|[ivxl]{1,5})$/i
         );
         if (m) {
           const cand = cleanSeriesName(m[1], author);
-          const idx = parseFloat(m[2]);
-          const hasExplicitWord = /(?:#|book|bk|vol|part|tập|quyển|phần)\s*\d/i.test(inner);
-          if (cand && !Number.isNaN(idx) && idx >= 0 && (idx < 500 || hasExplicitWord) && !(idx >= 1800 && idx <= 2099 && !hasExplicitWord)) {
+          const hasExplicitWord = /(?:#|book|bk|vol|volume|part|tập|tap|quyển|quyen|cuốn|cuon|phần|phan|no\.)\s*(?:\d|[ivxl])/i.test(inner);
+          const isRoman = /^[ivxl]{1,5}$/i.test(m[2]);
+          if (isRoman && !hasExplicitWord) continue;
+          const idx = parseNumberWord(m[2]);
+          if (cand && idx != null && !Number.isNaN(idx) && idx >= 0 && (idx < 500 || hasExplicitWord) && !(idx >= 1800 && idx <= 2099 && !hasExplicitWord)) {
             series = cand;
             seriesIndex = idx;
             if (stripFromTitle) {
@@ -399,14 +408,29 @@
     const cleanedFileSource = stripNoiseFromFile(fileName);
     tryParen(cleanedFileSource.split(' -- ')[0], false);
 
+    // Pattern: "Series #1 - Title" or "Series #2: Title" (unparenthesized leading hash)
+    if (!series && cleanTitle) {
+      const leadHashRe = /^([A-Z0-9][\w\s'&.-]{2,44}?)\s+#(\d+(?:\.\d+)?)\s*[:\-–—]\s*(.{2,80})$/;
+      const mHash = cleanTitle.match(leadHashRe);
+      if (mHash) {
+        const cand = cleanSeriesName(mHash[1], author);
+        const idx = parseFloat(mHash[2]);
+        if (cand && !Number.isNaN(idx) && idx >= 0 && idx < 500) {
+          series = cand;
+          seriesIndex = idx;
+          cleanTitle = mHash[3].trim();
+        }
+      }
+    }
+
     // Pattern: "Outsiders Sequence 2: The Other" or "[Series] Book 3: Title"
     if (!series && cleanTitle) {
-      const prefixSeqRe = /^([A-Z][\w\s'&.-]{2,44}?\s+(?:Sequence|Chronicles?|Trilogy|Saga|Cycle|Files))\s+#?(\d+(?:\.\d+)?)\s*[:\-–—]\s*(.{2,80})$/i;
+      const prefixSeqRe = /^([A-Z][\w\s'&.-]{2,44}?\s+(?:Sequence|Chronicles?|Trilogy|Saga|Cycle|Files))\s+#?(\d+(?:\.\d+)?|[ivxl]{1,5})\s*[:\-–—]\s*(.{2,80})$/i;
       const mPref = cleanTitle.match(prefixSeqRe);
       if (mPref) {
         const cand = cleanSeriesName(mPref[1], author);
-        const idx = parseFloat(mPref[2]);
-        if (cand && !Number.isNaN(idx) && idx < 500) {
+        const idx = parseNumberWord(mPref[2]);
+        if (cand && idx != null && !Number.isNaN(idx) && idx < 500) {
           series = cand;
           seriesIndex = idx;
           cleanTitle = mPref[3].trim();
@@ -414,19 +438,48 @@
       }
     }
 
-    // Pattern: "Title: Series Name, Book 4" or "Title _ Gabriel Allon Series, Book 4" or "Title - Detective Erika Foster 5"
+    // Pattern: "Title: Series Name, Book 4" / "Title - Series #1" / "Title - Series, Phần II"
     if (!series && cleanTitle) {
       const colonSubRe =
-        /^(.{2,60}?)\s*(?:[:•—–]|_|\s-\s)\s*([A-Z][\w\s'&.-]{2,48}?)(?:[,:\s]+)(?:series[,:\s]+)?(?:#|book\s+|bk\.?\s*|vol\.?\s*|tập\s+|quyển\s+)(\d+(?:\.\d+)?)\b/i;
+        /^(.{2,60}?)\s*(?:[:•—–]|_|\s-\s)\s*([A-Z0-9À-Ỹ][\wÀ-ỹ\s'&.-]{1,48}?)(?:[,:\s]+)(?:series[,:\s]+)?(?:#|book\s+|bk\.?\s*|vol\.?\s*|volume\s+|part\s+|tập\s+|tap\s+|quyển\s+|quyen\s+|cuốn\s+|cuon\s+|phần\s+|phan\s+)(\d+(?:\.\d+)?|[ivxl]{1,5})\b/i;
       const mSub = cleanTitle.match(colonSubRe);
       if (mSub) {
         const cand = cleanSeriesName(mSub[2], author);
-        const idx = parseFloat(mSub[3]);
-        if (cand && !Number.isNaN(idx) && idx < 500) {
+        const idx = parseNumberWord(mSub[3]);
+        if (cand && idx != null && !Number.isNaN(idx) && idx < 500) {
           series = cand;
           seriesIndex = idx;
           const stripped = mSub[1].replace(/\s*#\d+(?:\.\d+)?\s*$/, '').trim();
           if (stripped.length >= 2) cleanTitle = stripped;
+        }
+      }
+    }
+
+    // Pattern: "Title: Book One of the First Law" / "Dune: Book 1 of the Dune Chronicles" (directly in title!)
+    if (!series && cleanTitle) {
+      const titleOfPatterns = [
+        {
+          re: /\s*[:\-–—_]\s*(?:book|volume|vol\.?|novel|novella|part)\s+(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|prequel|[ivxl]{1,5}|\d+(?:\.\d+)?)\s+(?:of|in)\s+(?:the\s+)?([A-Z0-9][A-Za-z0-9'\s&-]{2,48}?)(?:\s+(?:series|trilogy|saga|quartet|cycle|sequence))?\s*$/i,
+          idxGroup: 1,
+          serGroup: 2,
+        },
+        {
+          re: /\s*[\(\[]\s*(?:book|volume|vol\.?|part)\s+(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|prequel|[ivxl]{1,5}|\d+(?:\.\d+)?)\s+(?:of|in)\s+(?:the\s+)?([A-Z0-9][A-Za-z0-9'\s&-]{2,48}?)(?:\s+(?:series|trilogy|saga|quartet|cycle|sequence))?\s*[\)\]]\s*$/i,
+          idxGroup: 1,
+          serGroup: 2,
+        },
+      ];
+      for (const p of titleOfPatterns) {
+        const mt = cleanTitle.match(p.re);
+        if (mt) {
+          const cand = cleanSeriesName(mt[p.serGroup], author);
+          if (cand) {
+            series = cand;
+            seriesIndex = parseNumberWord(mt[p.idxGroup]);
+            const stripped = cleanTitle.slice(0, mt.index).replace(/\s+/g, ' ').trim();
+            if (stripped.length >= 2) cleanTitle = stripped;
+            break;
+          }
         }
       }
     }
@@ -459,7 +512,7 @@
 
     // Pattern: "Đấu Phá Thương Khung - Tập 3" / "Title - Quyển 2" / "Title - Cuốn 4" / "Vol. III" (only when prefix is NOT the author!)
     if (!series && cleanTitle) {
-      const viRe = /^(.{2,55}?)\s*[-–—:,]?\s*(?:tập|quyển|phần|cuốn|book|vol\.?|volume|part|no\.?)\s*(\d+(?:\.\d+)?|[ivxl]+)\b/i;
+      const viRe = /^(.{2,55}?)\s*[-–—:,]?\s*(?:tập|tap|quyển|quyen|phần|phan|cuốn|cuon|book|vol\.?|volume|part|no\.?)\s*(\d+(?:\.\d+)?|[ivxl]+)\b/i;
       const m = cleanTitle.match(viRe);
       if (m) {
         const cand = cleanSeriesName(m[1], author);
@@ -475,12 +528,12 @@
     if (!series && description) {
       const descPatterns = [
         {
-          re: /\b(?:book|volume|novel|novella|installment|part)\s+(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|prequel|\d+(?:\.\d+)?)\s+(?:of|in)\s+(?:the\s+)?(?:[a-z]+[- ][a-z]+\s+)?([A-Z0-9][A-Za-z0-9'\s&-]{2,48}?)\s+(?:series|trilogy|saga|quartet|cycle|sequence)\b/i,
+          re: /\b(?:book|volume|novel|novella|installment|part)\s+(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|prequel|[ivxl]{1,5}|\d+(?:\.\d+)?)\s+(?:of|in)\s+(?:the\s+)?(?:[a-z]+[- ][a-z]+\s+)?([A-Z0-9][A-Za-z0-9'\s&-]{2,48}?)\s+(?:series|trilogy|saga|quartet|cycle|sequence)\b/i,
           idxGroup: 1,
           serGroup: 2,
         },
         {
-          re: /\b(?:book|volume|novel|novella|installment|part)\s+(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|prequel|\d+(?:\.\d+)?)\s+(?:of|in)\s+(?:the\s+)?([A-Z0-9][A-Za-z0-9'\s&-]{2,48}?\s+chronicles?)\b/i,
+          re: /\b(?:book|volume|novel|novella|installment|part)\s+(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|prequel|[ivxl]{1,5}|\d+(?:\.\d+)?)\s+(?:of|in)\s+(?:the\s+)?([A-Z0-9][A-Za-z0-9'\s&-]{2,48}?\s+chronicles?)\b/i,
           idxGroup: 1,
           serGroup: 2,
         },
@@ -711,12 +764,91 @@
     };
   }
 
-  // Bilingual Genre & Smart Tag Taxonomy Rules (Precision-guarded against thriller blurb metaphors)
+  // Canonical Genre Alias Map (unifies Goodreads, Open Library, Google Books, legacy overrides & Vietnamese labels)
+  const GENRE_CANONICAL_MAP = {
+    'science fiction': 'Sci-Fi',
+    'sci-fi': 'Sci-Fi',
+    'sci fi': 'Sci-Fi',
+    'sf': 'Sci-Fi',
+    'history': 'History & Society',
+    'history & society': 'History & Society',
+    'history & social': 'History & Society',
+    'social science': 'History & Society',
+    'self-help': 'Self-Help & Productivity',
+    'self help': 'Self-Help & Productivity',
+    'self-help & psychology': 'Self-Help & Productivity',
+    'self-help & productivity': 'Self-Help & Productivity',
+    'personal development': 'Self-Help & Productivity',
+    'philosophy': 'Psychology & Philosophy',
+    'psychology': 'Psychology & Philosophy',
+    'psychology & philosophy': 'Psychology & Philosophy',
+    'business': 'Business & Finance',
+    'business & economics': 'Business & Finance',
+    'business & finance': 'Business & Finance',
+    'economics': 'Business & Finance',
+    'finance': 'Business & Finance',
+    'science': 'Science & Tech',
+    'science & technology': 'Science & Tech',
+    'science & tech': 'Science & Tech',
+    'technology': 'Science & Tech',
+    'literary fiction': 'Classic & Literary Fiction',
+    'contemporary fiction': 'Classic & Literary Fiction',
+    'contemporary': 'Classic & Literary Fiction',
+    'classic & literary fiction': 'Classic & Literary Fiction',
+    'classic literature': 'Classic Literature',
+    'classics': 'Classic Literature',
+    'classic': 'Classic Literature',
+    'crime & detective': 'Mystery & Detective',
+    'crime': 'Mystery & Detective',
+    'mystery': 'Mystery & Detective',
+    'mystery & detective': 'Mystery & Detective',
+    'mystery & suspense': 'Mystery & Detective',
+    'detective': 'Mystery & Detective',
+    'espionage & thriller': 'Thriller & Suspense',
+    'thriller': 'Thriller & Suspense',
+    'thriller & suspense': 'Thriller & Suspense',
+    'suspense': 'Thriller & Suspense',
+    'fantasy & magical': 'Fantasy',
+    'fantasy': 'Fantasy',
+    'romance': 'Romance',
+    'horror': 'Horror',
+    'historical fiction': 'Historical Fiction',
+    'historical': 'Historical Fiction',
+    'biography': 'Biography & Memoir',
+    'memoir': 'Biography & Memoir',
+    'biography & memoir': 'Biography & Memoir',
+    'light novel': 'Light Novel & Manga',
+    'manga': 'Light Novel & Manga',
+    'light novel & manga': 'Light Novel & Manga',
+    'adventure': 'Adventure & Action',
+    'action & adventure': 'Adventure & Action',
+    'adventure & action': 'Adventure & Action',
+    'essays': 'Essays & Travel',
+    'travel': 'Essays & Travel',
+    'essays & travel': 'Essays & Travel',
+    'children': 'Children & Middle Grade',
+    "children's": 'Children & Middle Grade',
+    'middle grade': 'Children & Middle Grade',
+    'children & middle grade': 'Children & Middle Grade',
+    'young adult': 'Young Adult',
+    'ya': 'Young Adult',
+    'general fiction': 'General Fiction',
+  };
+
+  function canonicalizeGenreName(name) {
+    const raw = decodeEntities(String(name || '')).replace(/\s+/g, ' ').trim();
+    if (!raw) return '';
+    const lower = raw.toLowerCase();
+    if (GENRE_CANONICAL_MAP[lower]) return GENRE_CANONICAL_MAP[lower];
+    return raw;
+  }
+
+  // Bilingual Genre & Smart Tag Taxonomy Rules (Precision-guarded against thriller/classic blurb false positives)
   const GENRE_RULES = [
     {
       genre: 'Mystery & Detective',
       tag: 'Trinh thám',
-      re: /\b(detective|murder|killer|homicide|police|inspector|crime|fbi|forensic|whodunit|sherlock|poirot|sleuth|investigation|mystery|mysteries|private investigator|cold case|serial killer|suspect)\b|trinh thám|án mạng|phá án|vụ án|kỳ án|thám tử|hung thủ|tội phạm/i,
+      re: /\b(detective|murder|killer|homicide|police|inspector|crime|fbi|forensic|whodunit|sherlock|poirot|miss marple|sleuth|investigation|mystery|mysteries|private investigator|cold case|serial killer|suspect)\b|trinh thám|án mạng|phá án|vụ án|kỳ án|thám tử|hung thủ|tội phạm/i,
     },
     {
       genre: 'Thriller & Suspense',
@@ -726,17 +858,18 @@
     {
       genre: 'Sci-Fi',
       tag: 'Khoa học VT',
-      re: /\b(sci-fi|science fiction|cyberpunk|dystopia|dystopian|post-apocalyptic|apocalyptic|space opera|spaceship|interstellar|galaxy|alien|aliens|mars|android|time travel|quantum|speculative fiction)\b|khoa học viễn tưởng|viễn tưởng|vũ trụ|hành tinh|hậu tận thế|tương lai/i,
+      re: /\b(sci-fi|science fiction|cyberpunk|dystopia|dystopian|post-apocalyptic|apocalyptic|space opera|spaceship|interstellar|galaxy|alien|aliens|mars|android|time travel|speculative fiction)\b|khoa học viễn tưởng|viễn tưởng|vũ trụ|hành tinh|hậu tận thế/i,
     },
     {
       genre: 'Fantasy',
       tag: 'Kỳ ảo',
-      re: /\b(fantasy|magical realism|magic|dragon|dragons|witch|witches|wizard|sorcerer|spell|elf|elves|fae|faerie|vampire|werewolf|necromancer|fairytale retelling|mythological|mythology)\b|kỳ ảo|ma thuật|phép thuật|rồng|vương quốc|tiên hiệp|kiếm hiệp|huyền huyễn|dị giới|tu tiên|tu chân|đấu khí|thương khung|xuyên không|trùng sinh/i,
+      re: /\b(fantasy|magical realism|magic system|ancient magic|dark magic|spellcraft|dragon|dragons|witch|witches|wizard|sorcerer|sorceress|spell|elf|elves|fae|faerie|vampire|werewolf|necromancer|fairytale retelling|mythological|mythology)\b|kỳ ảo|ma thuật|phép thuật|rồng|vương quốc|tiên hiệp|kiếm hiệp|huyền huyễn|dị giới|tu tiên|tu chân|đấu khí|thương khung|xuyên không|trùng sinh/i,
+      excludeIf: /\bmagic\s+of\s+(?:love|life|music|cinema|friendship|words|books|reading|cooking|storytelling|christmas|the\s+moment)\b/i,
     },
     {
       genre: 'Romance',
       tag: 'Tình cảm',
-      re: /\b(romance|romantic comedy|rom-com|love story|soulmate|enemies to lovers|second chance romance|contemporary romance|small town romance)\b|ngôn tình|tình cảm|lãng mạn|chuyện tình/i,
+      re: /\b(romance|romantic comedy|rom-com|love story|soulmate|enemies to lovers|second chance romance|contemporary romance|small town romance|historical romance)\b|ngôn tình|tình cảm|lãng mạn|chuyện tình/i,
     },
     {
       genre: 'Horror',
@@ -746,22 +879,28 @@
     {
       genre: 'Historical Fiction',
       tag: 'Lịch sử',
-      re: /\b(historical fiction|historical mystery|tudor|victorian|medieval|world war|wwii|wwi|16th century|17th century|18th century|19th century|regency|ancient rome|samurai|blitzkrieg|nazi)\b|tiểu thuyết lịch sử|lịch sử|triều đại|cổ đại/i,
+      re: /\b(historical fiction|historical mystery|tudor|medieval|world war|wwii|wwi|16th century|17th century|18th century|regency|ancient rome|samurai|blitzkrieg|nazi|civil war)\b|tiểu thuyết lịch sử|triều đại|cổ đại/i,
+      excludeIf: /\b(sherlock\s+holmes|hercule\s+poirot|miss\s+marple|arthur\s+conan\s+doyle|agatha\s+christie)\b/i,
+    },
+    {
+      genre: 'Classic Literature',
+      tag: 'Kinh điển',
+      re: /\b(classic literature|classic novel|classics|gutenberg|world classic|literary masterpiece|dostoevsky|tolstoy|austen|dickens|shakespeare|hemingway|orwell|kafka|hugo|f\.?\s*scott\s*fitzgerald|bront[eë])\b|kinh điển|văn học cổ điển|kiệt tác văn học/i,
     },
     {
       genre: 'Classic & Literary Fiction',
-      tag: 'Văn học · Chữa lành',
-      re: /\b(classic literature|classics|literary fiction|contemporary fiction|healing fiction|bookshop|pastry shop|convenience store|mind laundry|gutenberg|masterpiece|dostoevsky|tolstoy|austen|dickens|shakespeare|hemingway|orwell|kafka|murakami)\b|kinh điển|văn học cổ điển|kiệt tác|văn học đương đại|chữa lành/i,
+      tag: 'Văn học',
+      re: /\b(literary fiction|contemporary fiction|healing fiction|bookshop|pastry shop|convenience store|mind laundry|murakami)\b|văn học đương đại|văn học nhật bản|chữa lành/i,
     },
     {
       genre: 'Business & Finance',
       tag: 'Kinh doanh',
-      re: /\b(business\s*&\s*economics|corporate finance|investing|stock market|entrepreneur|entrepreneurship|venture capital|macroeconomics|microeconomics|marketing strategy|business management)\b|kinh doanh|tài chính|đầu tư|khởi nghiệp|kinh tế học|quản trị doanh nghiệp/i,
+      re: /\b(business\s*&\s*economics|corporate finance|investing|stock market|entrepreneur|entrepreneurship|venture capital|macroeconomics|microeconomics|marketing strategy|business management|business strategy)\b|kinh doanh|tài chính|đầu tư|khởi nghiệp|kinh tế học|quản trị doanh nghiệp/i,
     },
     {
       genre: 'Self-Help & Productivity',
       tag: 'Phát triển bản thân',
-      re: /\b(self-help|self help|personal growth|habit formation|atomic habits|productivity|mindfulness|time management|self-improvement)\b|kỹ năng sống|phát triển bản thân|rèn luyện thói quen|hiệu suất|tự lực/i,
+      re: /\b(self-help|self help|personal growth|personal development|habit formation|atomic habits|productivity|mindfulness|time management|self-improvement)\b|kỹ năng sống|phát triển bản thân|rèn luyện thói quen|hiệu suất|tự lực/i,
     },
     {
       genre: 'Psychology & Philosophy',
@@ -772,8 +911,8 @@
     {
       genre: 'History & Society',
       tag: 'Xã hội · Khảo cứu',
-      re: /\b(social science|sociology|feminism|feminist|cultural studies|gender studies|anthropology|political science|social analysis|secret history|asexuality)\b|xã hội học|khảo cứu|văn hóa|nữ quyền|lịch sử xã hội/i,
-      excludeIf: /\b(thriller|serial killer|detective|fantasy|magic)\b/i,
+      re: /\b(social science|sociology|feminism|feminist|cultural studies|gender studies|anthropology|political science|social analysis|asexuality)\b|xã hội học|khảo cứu|văn hóa|nữ quyền|lịch sử xã hội/i,
+      excludeIf: /\b(thriller|serial killer|detective|fantasy|magic system|murder)\b/i,
     },
     {
       genre: 'Science & Tech',
@@ -793,8 +932,8 @@
     {
       genre: 'Adventure & Action',
       tag: 'Phiêu lưu',
-      re: /\b(adventure|expedition|treasure hunt|lost city|archaeolog|explorer|survival|quest|pirate|shipwreck|jungle|escape|heist)\b|phiêu lưu|thám hiểm|kho báu|sinh tồn|hành động/i,
-      excludeIf: /\b(business|self-help|investing|macroeconomics)\b/i,
+      re: /\b(action[- ]adventure|expedition|treasure hunt|lost city|archaeolog|explorer|wilderness survival|desert island|pirate|shipwreck|jungle|daring heist)\b|phiêu lưu|thám hiểm|kho báu|sinh tồn/i,
+      excludeIf: /\b(business|self-help|investing|macroeconomics|agatha christie collection)\b/i,
     },
     {
       genre: 'Essays & Travel',
@@ -815,17 +954,21 @@
 
   // Author & Series Priors for fast accurate classification even when EPUB lacks OPF subjects/blurb
   const AUTHOR_GENRE_PRIORS = [
-    { re: /\b(agatha christie|arthur conan doyle|keigo higashino|higashino keigo|robert galbraith|michael connelly|harlan coben|richard osman|anthony horowitz|tana french|louise penny|elizabeth george|val mcdermid|robert bryndza|angela marsons|c\.?\s*j\.?\s*sansom)\b/i, genre: 'Mystery & Detective', tag: 'Trinh thám' },
-    { re: /\b(lee child|david baldacci|daniel silva|james patterson|freida mcfadden|gillian flynn|paula hawkins|john grisham|brad thor|mark greaney|vince flynn|s\.?\s*a\.?\s*cosby|alice feeney|lisa jewell|ruth ware|kimberly belle)\b/i, genre: 'Thriller & Suspense', tag: 'Giật gân' },
-    { re: /\b(isaac asimov|frank herbert|arthur c\.?\s*clarke|philip k\.?\s*dick|liu cixin|andy weir|blake crouch|pierce brown|octavia butler|ursula k\.?\s*le guin|neal stephenson|dan simmons)\b/i, genre: 'Sci-Fi', tag: 'Khoa học VT' },
-    { re: /\b(j\.?\s*k\.?\s*rowling|j\.?\s*r\.?\s*r\.?\s*tolkien|brandon sanderson|george r\.?\s*r\.?\s*martin|patrick rothfuss|sarah j\.?\s*maas|rebecca yarros|robin hobb|joe abercrombie|kim dung|cổ long|thiên tàm thổ đậu|đường gia tam thiếu|mặc hương đồng khứu)\b/i, genre: 'Fantasy', tag: 'Kỳ ảo' },
-    { re: /\b(stephen king|clive barker|shirley jackson|paul tremblay|grady hendrix|darcy coates|h\.?\s*p\.?\s*lovecraft|junji ito)\b/i, genre: 'Horror', tag: 'Kinh dị' },
-    { re: /\b(colleen hoover|emily henry|ali hazelwood|abby jimenez|laurie gilmore|nicholas sparks|jojo moyes)\b/i, genre: 'Romance', tag: 'Tình cảm' },
-    { re: /\b(nguyễn nhật ánh|john green|suzanne collins|rick riordan|leigh bardugo|holly black)\b/i, genre: 'Young Adult', tag: 'Tuổi mới lớn' },
-    { re: /\b(james clear|cal newport|dale carnegie|stephen covey|charles duhigg|mark manson|ryan holiday)\b/i, genre: 'Self-Help & Productivity', tag: 'Phát triển bản thân' },
-    { re: /\b(yuval noah harari|malcolm gladwell|jared diamond|bill bryson|walter isaacson)\b/i, genre: 'History & Society', tag: 'Xã hội · Khảo cứu' },
-    { re: /\b(daniel kahneman|viktor frankl|marcus aurelius|epictetus|seneca|friedrich nietzsche|carl jung|sigmund freud)\b/i, genre: 'Psychology & Philosophy', tag: 'Tâm lý · Triết học' },
-    { re: /\b(haruki murakami|fyodor dostoevsky|leo tolstoy|jane austen|charles dickens|george orwell|franz kafka|toshikazu kawaguchi|hwang bo-reum|kim ji-yun|nguyen nhat anh)\b/i, genre: 'Classic & Literary Fiction', tag: 'Văn học · Chữa lành' },
+    { re: /\b(agatha christie|arthur conan doyle|sherlock holmes|hercule poirot|keigo higashino|higashino keigo|minato kanae|robert galbraith|michael connelly|harlan coben|richard osman|anthony horowitz|tana french|louise penny|elizabeth george|val mcdermid|robert bryndza|angela marsons|c\.?\s*j\.?\s*sansom|stieg larsson|jo nesb[oø]|raymond chandler|dashiell hammett|edogawa ranpo|seishi yokomizo|đông dã khuê ngô|lôi mễ|tử kim trần)\b/i, genre: 'Mystery & Detective', tag: 'Trinh thám' },
+    { re: /\b(lee child|jack reacher|david baldacci|daniel silva|gabriel allon|james patterson|alex cross|freida mcfadden|gillian flynn|paula hawkins|john grisham|brad thor|mark greaney|vince flynn|s\.?\s*a\.?\s*cosby|alice feeney|lisa jewell|ruth ware|kimberly belle|dan brown|robert langdon|tom clancy|frederick forsyth|john le carr[eé]|karin slaughter|shari lapena|j\.?\s*d\.?\s*barker|m\.?\s*w\.?\s*craven)\b/i, genre: 'Thriller & Suspense', tag: 'Giật gân' },
+    { re: /\b(isaac asimov|frank herbert|arthur c\.?\s*clarke|philip k\.?\s*dick|liu cixin|lưu từ hân|andy weir|blake crouch|pierce brown|octavia butler|ursula k\.?\s*le guin|neal stephenson|dan simmons|christopher ruocchio|sun eater|michael crichton|margaret atwood|ted chiang|adrian tchaikovsky|martha wells)\b/i, genre: 'Sci-Fi', tag: 'Khoa học VT' },
+    { re: /\b(j\.?\s*k\.?\s*rowling|harry potter|j\.?\s*r\.?\s*r\.?\s*tolkien|brandon sanderson|george r\.?\s*r\.?\s*martin|patrick rothfuss|sarah j\.?\s*maas|rebecca yarros|robin hobb|joe abercrombie|robert jordan|terry pratchett|neil gaiman|r\.?\s*f\.?\s*kuang|v\.?\s*e\.?\s*schwab|leigh bardugo|kim dung|cổ long|ôn thụy an|thiên tàm thổ đậu|đường gia tam thiếu|mặc hương đồng khứu|nhĩ căn|ngã cật tây hồng thị|thần đông)\b/i, genre: 'Fantasy', tag: 'Kỳ ảo' },
+    { re: /\b(stephen king|clive barker|shirley jackson|paul tremblay|grady hendrix|darcy coates|h\.?\s*p\.?\s*lovecraft|junji ito|otsuichi)\b/i, genre: 'Horror', tag: 'Kinh dị' },
+    { re: /\b(colleen hoover|emily henry|ali hazelwood|abby jimenez|laurie gilmore|nicholas sparks|jojo moyes|nora roberts|taylor jenkins reid|cố mạn|tân di ổ|điệp chi linh|đồng hoa|phỉ ngã tư tồn)\b/i, genre: 'Romance', tag: 'Tình cảm' },
+    { re: /\b(nguyễn nhật ánh|nguyen nhat anh|john green|suzanne collins|rick riordan|holly black|cửu nguyệt hi)\b/i, genre: 'Young Adult', tag: 'Tuổi mới lớn' },
+    { re: /\b(roald dahl|tô hoài|enid blyton|e\.?\s*b\.?\s*white|antoine de saint-exup[eé]ry)\b/i, genre: 'Children & Middle Grade', tag: 'Thiếu nhi' },
+    { re: /\b(james clear|cal newport|dale carnegie|stephen covey|charles duhigg|mark manson|ryan holiday|rosie nguyễn|napoleon hill|robin sharma|bodo sch[aä]fer)\b/i, genre: 'Self-Help & Productivity', tag: 'Phát triển bản thân' },
+    { re: /\b(morgan housel|benjamin graham|peter lynch|robert kiyosaki|nassim nicholas taleb|ray dalio|peter thiel|eric ries)\b/i, genre: 'Business & Finance', tag: 'Kinh doanh' },
+    { re: /\b(yuval noah harari|malcolm gladwell|jared diamond|bill bryson|walter isaacson|đặng hoàng giang|erik larson|anne applebaum)\b/i, genre: 'History & Society', tag: 'Xã hội · Khảo cứu' },
+    { re: /\b(daniel kahneman|viktor frankl|marcus aurelius|epictetus|seneca|friedrich nietzsche|carl jung|sigmund freud|alain de botton|thích nhất hạnh|thich nhat hanh)\b/i, genre: 'Psychology & Philosophy', tag: 'Tâm lý · Triết học' },
+    { re: /\b(carl sagan|stephen hawking|richard dawkins|neil degrasse tyson|brian greene|siddhartha mukherjee|richard feynman)\b/i, genre: 'Science & Tech', tag: 'Khoa học · Công nghệ' },
+    { re: /\b(fyodor dostoevsky|leo tolstoy|jane austen|charles dickens|george orwell|franz kafka|victor hugo|ernest hemingway|f\.?\s*scott fitzgerald|albert camus|nam cao|vũ trọng phụng|thạch lam|ngô tất tố|bảo ninh)\b/i, genre: 'Classic Literature', tag: 'Kinh điển' },
+    { re: /\b(haruki murakami|kazuo ishiguro|elena ferrante|fredrik backman|paulo coelho|gabriel garc[ií]a m[aá]rquez|madeline miller|jodi picoult|kristin hannah|nguyễn ngọc tư|toshikazu kawaguchi|hwang bo-reum|kim ji-yun|ocean vuong)\b/i, genre: 'Classic & Literary Fiction', tag: 'Văn học' },
   ];
 
   // Comprehensive Multi-Paragraph Literary Genre Descriptions (Bilingual / Vietnamese)
@@ -976,9 +1119,9 @@
       /\b(fiction|general|ebooks?|calibre|novel|books?|nonfiction|non-fiction|literature|general fiction|protected daisy|accessible book|in library|large type|open_syllabus|reading level|reviewed|award|bestseller|new york times|internet archive|overdrive|lending|translations? into|juvenile)\b|\(|\)|,\s*fiction$/i;
 
     const addGenre = (g) => {
-      const clean = decodeEntities(String(g || '')).trim();
+      const clean = canonicalizeGenreName(g);
       if (!clean || clean.length < 2 || clean.length > 44) return;
-      if (noisyRe.test(clean)) return;
+      if (noisyRe.test(clean) && !GENRE_CANONICAL_MAP[clean.toLowerCase()]) return;
       if (/^(FIC|NON|JUV|BIO|BUS|HIS|SCI)\d+/i.test(clean)) return;
       const key = clean.toLowerCase();
       if (!seenG.has(key)) {
@@ -1000,11 +1143,12 @@
     // Map legacy/fine-grained subjects cleanly to canonical genres
     const subGenreMap = [
       { re: /\b(private investigator|cozy mystery|police procedural|amateur sleuth|crime)\b/i, genre: 'Mystery & Detective', tag: 'Trinh thám' },
-      { re: /\b(domestic noir|psychological|espionage|action\s*&\s*adventure|tomb raiding)\b/i, genre: 'Thriller & Suspense', tag: 'Giật gân' },
+      { re: /\b(domestic noir|psychological thriller|espionage|legal thriller)\b/i, genre: 'Thriller & Suspense', tag: 'Giật gân' },
+      { re: /\b(action\s*&\s*adventure|tomb raiding)\b/i, genre: 'Adventure & Action', tag: 'Phiêu lưu' },
       { re: /\b(post-apocalyptic|dystopian|space opera|cyberpunk)\b/i, genre: 'Sci-Fi', tag: 'Khoa học VT' },
       { re: /\b(magical realism|fairytale|mythological|urban fantasy|epic fantasy)\b/i, genre: 'Fantasy', tag: 'Kỳ ảo' },
-      { re: /\b(literary|contemporary|baking|cuisine|cooking|food|bookshop|slice of life|humorous|satire)\b/i, genre: 'Classic & Literary Fiction', tag: 'Văn học · Chữa lành' },
-      { re: /\b(history\s*&\s*social|social|sociology|feminism|cultural|essay|politics)\b/i, genre: 'History & Society', tag: 'Xã hội · Khảo cứu' },
+      { re: /\b(literary|contemporary|baking|cuisine|cooking|food|bookshop|slice of life|humorous|satire)\b/i, genre: 'Classic & Literary Fiction', tag: 'Văn học' },
+      { re: /\b(history\s*&\s*social|social|sociology|feminism|cultural|politics)\b/i, genre: 'History & Society', tag: 'Xã hội · Khảo cứu' },
     ];
 
     const fullSubjectStr = list.join(' ; ');
@@ -1016,6 +1160,14 @@
       for (const part of parts) {
         if (/\b(new york times|bestseller|pulitzer|hugo award|nebula award|booker prize|nobel|award)\b/i.test(part)) {
           addTag('Nổi bật');
+        }
+        // Check exact canonical alias first (handles Goodreads & legacy names like "Science Fiction", "History", "Classic Literature")
+        const directCanon = GENRE_CANONICAL_MAP[part.toLowerCase()];
+        if (directCanon && directCanon !== 'General Fiction') {
+          addGenre(directCanon);
+          const matchedCanonRule = GENRE_RULES.find((r) => r.genre === directCanon);
+          if (matchedCanonRule) addTag(matchedCanonRule.tag);
+          continue;
         }
         let matchedRule = false;
         for (const rule of GENRE_RULES) {
@@ -1116,49 +1268,94 @@
       }
     }
 
-    // Slight suppression for Romance when Thriller/Mystery/Horror strongly dominate and Romance only got a weak blurb hit
+    // Slight suppression for weak blurb-only noise when Mystery/Thriller/Horror strongly dominate
     const strongCrime =
       (scoreMap.get('Thriller & Suspense') || 0) + (scoreMap.get('Mystery & Detective') || 0) + (scoreMap.get('Horror') || 0);
-    if (strongCrime >= 4 && (scoreMap.get('Romance') || 0) > 0 && (scoreMap.get('Romance') || 0) <= 2) {
-      scoreMap.delete('Romance');
+    if (strongCrime >= 4) {
+      for (const noisy of ['Romance', 'Adventure & Action', 'History & Society']) {
+        if ((scoreMap.get(noisy) || 0) > 0 && (scoreMap.get(noisy) || 0) <= 1.5) {
+          scoreMap.delete(noisy);
+        }
+      }
     }
 
-    const sortedGenres = Array.from(scoreMap.entries())
-      .filter(([, s]) => s >= 1)
-      .sort((a, b) => b[1] - a[1])
-      .map(([g]) => g);
+    // Avoid keeping both Classic Literature and Classic & Literary Fiction together
+    if (scoreMap.has('Classic Literature') && scoreMap.has('Classic & Literary Fiction')) {
+      if ((scoreMap.get('Classic Literature') || 0) >= (scoreMap.get('Classic & Literary Fiction') || 0)) {
+        scoreMap.delete('Classic & Literary Fiction');
+      } else {
+        scoreMap.delete('Classic Literature');
+      }
+    }
 
-    const genres = sortedGenres.slice(0, 3);
+    const sortedEntries = Array.from(scoreMap.entries())
+      .filter(([, s]) => s >= 1)
+      .sort((a, b) => b[1] - a[1]);
+
+    // Require stronger evidence (>= 1.5) for secondary genres when primary is already strong (>= 4)
+    const primaryScore = sortedEntries[0]?.[1] || 0;
+    const genres = sortedEntries
+      .filter(([, s], idx) => idx === 0 || (primaryScore >= 4 ? s >= 2 : s >= 1.5))
+      .map(([g]) => g)
+      .slice(0, 3);
 
     if (/\bpsychological\s+(?:thriller|suspense)\b|\bdomestic\s+noir\b/i.test(fullHay)) {
       pushT('Tâm lý tội phạm');
+    }
+
+    // Only apply 'Chữa lành' tag when cozy/healing keywords genuinely match
+    if (/\b(healing fiction|bookshop|pastry shop|convenience store|mind laundry|cozy|comfort read)\b|chữa lành|ấm áp|hiệu sách|tiệm bánh/i.test(fullHay)) {
+      pushT('Chữa lành');
     }
 
     if (genres.length === 0) {
       genres.push('Classic & Literary Fiction');
     }
 
+    // Keep only tags aligned with surviving genres (+ smart meta tags)
+    const validGenreTags = new Set(genres.map((g) => tagByGenre.get(g)).filter(Boolean));
+    const cleanedTags = [];
+    const seenClean = new Set();
+    const allKnownGenreTags = new Set(GENRE_RULES.map((r) => r.tag));
+    for (const t of tags) {
+      if (allKnownGenreTags.has(t) && !validGenreTags.has(t)) continue;
+      if (t === 'Văn học · Chữa lành') continue;
+      const k = t.toLowerCase();
+      if (!seenClean.has(k)) {
+        seenClean.add(k);
+        cleanedTags.push(t);
+      }
+    }
+
     // Ensure primary genre tag is placed prominently near the front
     const primaryTag = tagByGenre.get(genres[0]);
-    if (primaryTag && !seenT.has(primaryTag.toLowerCase())) {
-      tags.unshift(primaryTag);
-      seenT.add(primaryTag.toLowerCase());
+    if (primaryTag && !seenClean.has(primaryTag.toLowerCase())) {
+      cleanedTags.unshift(primaryTag);
+      seenClean.add(primaryTag.toLowerCase());
     }
+
+    const pushFinal = (t) => {
+      const k = String(t || '').toLowerCase();
+      if (t && !seenClean.has(k) && cleanedTags.length < 8) {
+        seenClean.add(k);
+        cleanedTags.push(t);
+      }
+    };
 
     // Add useful smart discovery tags
     const langTag = detectLanguageTag(language, title, description);
-    if (langTag) pushT(langTag);
+    if (langTag) pushFinal(langTag);
 
-    if (series) pushT('Theo bộ');
+    if (series) pushFinal('Theo bộ');
     if (/\b(bestseller|new york times|pulitzer|nobel|booker prize|hugo award|nebula award|award[- ]winning)\b|bán chạy|giải thưởng/i.test(fullHay)) {
-      pushT('Nổi bật');
+      pushFinal('Nổi bật');
     }
     if (size > 0) {
-      if (size < 280 * 1024) pushT('Đọc nhanh');
-      else if (size > 2.2 * 1024 * 1024) pushT('Trường thiên');
+      if (size < 280 * 1024) pushFinal('Đọc nhanh');
+      else if (size > 2.2 * 1024 * 1024) pushFinal('Trường thiên');
     }
 
-    return { genres: genres.slice(0, 3), tags: tags.slice(0, 6) };
+    return { genres: genres.slice(0, 3), tags: cleanedTags.slice(0, 6) };
   }
 
   function extractPubYearHint(book = {}) {
@@ -1262,6 +1459,28 @@
   function unifyLibraryCatalog(books) {
     if (!Array.isArray(books) || books.length === 0) return books;
 
+    // 0. Canonicalize & dedupe every book's genres (eliminates duplicate Goodreads vs client shelves)
+    for (const b of books) {
+      if (!b) continue;
+      if (Array.isArray(b.genres) && b.genres.length) {
+        const seenG = new Set();
+        const canonGenres = [];
+        for (const g of b.genres) {
+          const cg = canonicalizeGenreName(g);
+          if (!cg) continue;
+          const k = cg.toLowerCase();
+          if (!seenG.has(k)) {
+            seenG.add(k);
+            canonGenres.push(cg);
+          }
+        }
+        b.genres = canonGenres.length ? canonGenres.slice(0, 3) : ['General Fiction'];
+      }
+      if (Array.isArray(b.tags) && b.tags.length) {
+        b.tags = b.tags.map((t) => (t === 'Văn học · Chữa lành' ? 'Văn học' : t)).filter((t, i, arr) => t && arr.indexOf(t) === i);
+      }
+    }
+
     // 1. Author frequency & token-set unification
     const authorCounts = new Map();
     for (const b of books) {
@@ -1362,6 +1581,57 @@
       const aKey = (b.author || '').toLowerCase();
       const mapped = seriesRemap.get(`${aKey}::${b.series}`);
       if (mapped) b.series = mapped;
+    }
+
+    // 2B. Cross-catalog sibling series inference for ungrouped books by the same author
+    const authorPrefixMap = new Map(); // authorLower -> Map<prefixLower, { display, books: [] }>
+    const authorKnownSeries = new Map(); // authorLower -> Array<seriesName>
+    for (const b of books) {
+      const aKey = (b.author || '').toLowerCase();
+      if (!aKey || isUnknownAuthor(b.author)) continue;
+      if (b.series) {
+        if (!authorKnownSeries.has(aKey)) authorKnownSeries.set(aKey, []);
+        const list = authorKnownSeries.get(aKey);
+        if (!list.includes(b.series)) list.push(b.series);
+        continue;
+      }
+      const rawT = decodeEntities(String(b.title || '')).trim();
+      const mPref = rawT.match(/^([A-Z0-9À-Ỹ][\wÀ-ỹ\s'&.-]{3,38}?)\s*(?::|\s+-\s+)\s+\S.{2,}$/i);
+      if (mPref) {
+        const cleanedPref = cleanSeriesName(mPref[1], b.author);
+        if (cleanedPref && cleanedPref.length >= 4) {
+          if (!authorPrefixMap.has(aKey)) authorPrefixMap.set(aKey, new Map());
+          const pMap = authorPrefixMap.get(aKey);
+          const pKey = cleanedPref.toLowerCase();
+          if (!pMap.has(pKey)) pMap.set(pKey, { display: cleanedPref, books: [] });
+          pMap.get(pKey).books.push(b);
+        }
+      }
+    }
+    // 2B-i: Match ungrouped books whose title starts with an already-known series of the same author
+    for (const b of books) {
+      if (b.series) continue;
+      const aKey = (b.author || '').toLowerCase();
+      const known = authorKnownSeries.get(aKey);
+      if (!known || !known.length) continue;
+      const rawT = decodeEntities(String(b.title || '')).trim();
+      for (const sName of known) {
+        const esc = sName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        if (new RegExp(`^(?:the\\s+)?${esc}(?:\\s*[:\\-–—]|\\s+#?\\d+\\b)`, 'i').test(rawT)) {
+          b.series = sName;
+          break;
+        }
+      }
+    }
+    // 2B-ii: Cluster 2+ ungrouped books by same author sharing the exact same "Series: Title" prefix
+    for (const pMap of authorPrefixMap.values()) {
+      for (const group of pMap.values()) {
+        if (group.books.length >= 2) {
+          for (const b of group.books) {
+            if (!b.series) b.series = group.display;
+          }
+        }
+      }
     }
 
     // 3. Series-level genre consensus: propagate majority specific genre to generic/weak members in multi-book series
@@ -1738,13 +2008,16 @@
             language: base.language,
             size: book.size || 0,
           });
+          const canonGrGenres = Array.isArray(gr.genres)
+            ? gr.genres.map(canonicalizeGenreName).filter((g, i, arr) => g && g !== 'General Fiction' && arr.indexOf(g) === i)
+            : [];
           if (grDesc.length >= 60 || gr.goodreadsUrl) {
             return {
               title: base.title,
               author: grAuthor,
               series: grSeries,
               seriesIndex: grIdx,
-              genres: gr.genres?.length ? gr.genres : genres,
+              genres: canonGrGenres.length ? canonGrGenres : genres,
               tags,
               description: grDesc,
               goodreadsRating: gr.goodreadsRating || null,
@@ -2167,6 +2440,8 @@
     enrichSeriesOnline,
     getGenreTaxonomyDescription,
     GENRE_TAXONOMY_DESCRIPTIONS,
+    GENRE_CANONICAL_MAP,
+    canonicalizeGenreName,
     romanToInt,
     parseNumberWord,
     extractVolumeIndexHint,

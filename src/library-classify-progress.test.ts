@@ -154,4 +154,140 @@ test('progress popup modal, two-phase pipeline, NDJSON stream, and universal ser
 
   assert.match(serverJs, /\/api\/library\/auto-update-stream/);
   assert.match(serverJs, /deferScan/);
+  assert.match(serverJs, /\/api\/library\/reclassify-all/);
+  assert.match(html, /id="more-reclassify-btn"/);
+  assert.match(appJs, /reclassifyEntireLibrary/);
 });
+
+test('canonicalizeGenreName unifies Goodreads and legacy genre names without duplicates', () => {
+  const gr = require(path.join(rootDir, 'lib/goodreads.js'));
+  assert.equal(meta.canonicalizeGenreName('Science Fiction'), 'Sci-Fi');
+  assert.equal(meta.canonicalizeGenreName('History'), 'History & Society');
+  assert.equal(meta.canonicalizeGenreName('Self-Help & Psychology'), 'Self-Help & Productivity');
+  assert.equal(meta.canonicalizeGenreName('Philosophy'), 'Psychology & Philosophy');
+  assert.equal(meta.canonicalizeGenreName('Business & Economics'), 'Business & Finance');
+  assert.equal(meta.canonicalizeGenreName('Science & Technology'), 'Science & Tech');
+  assert.equal(meta.canonicalizeGenreName('Literary Fiction'), 'Classic & Literary Fiction');
+  assert.equal(meta.canonicalizeGenreName('Classic Literature'), 'Classic Literature');
+
+  // Every Goodreads mapped genre must already be canonical
+  for (const [, label] of gr.GOODREADS_GENRE_MAP) {
+    assert.equal(meta.canonicalizeGenreName(label), label, `Goodreads label "${label}" must be canonical`);
+  }
+  const mapped = gr.mapGoodreadsGenres(['Science Fiction', 'Sci-Fi', 'Business', 'History']);
+  assert.deepEqual(mapped, ['Sci-Fi', 'Business & Finance', 'History & Society']);
+});
+
+test('Sherlock Holmes & classic/literary books do not get false-positive healing or history tags', () => {
+  const holmes = meta.inferGenresAndTags({
+    title: 'A Scandal in Bohemia',
+    author: 'Arthur Conan Doyle',
+    series: 'Sherlock Holmes',
+    description: 'A classic Victorian detective mystery in London featuring Sherlock Holmes.',
+    subjects: ['Mystery & Detective', 'Classic Literature'],
+  });
+  assert.ok(holmes.genres.includes('Mystery & Detective'));
+  assert.ok(!holmes.genres.includes('Historical Fiction'), 'Victorian Sherlock Holmes should not be Historical Fiction');
+  assert.ok(!holmes.tags.includes('Văn học · Chữa lành'), 'Sherlock Holmes must never get healing tag');
+  assert.ok(!holmes.tags.includes('Lịch sử'), 'Sherlock Holmes must never get Lịch sử tag');
+  assert.ok(holmes.tags.includes('Kinh điển') || holmes.tags.includes('Trinh thám'));
+
+  const metaphor = meta.inferGenresAndTags({
+    title: 'A Quiet Afternoon',
+    author: 'Unknown Author',
+    description: 'A contemporary story about the magic of love and the magic of friendship in a small town.',
+  });
+  assert.ok(!metaphor.genres.includes('Fantasy'), 'Metaphorical "magic of love" must not trigger Fantasy');
+});
+
+test('cleanSeriesName rejects junk series names and extractSeriesFromText handles new patterns', () => {
+  for (const junk of [
+    'Collection',
+    'Anthology',
+    'Complete Works',
+    'Box Set',
+    'Omnibus',
+    'Paperback',
+    'Hardcover',
+    'Fiction',
+    'Mystery',
+    'Classics',
+    'Short Stories',
+    'Special Edition',
+  ]) {
+    assert.equal(meta.cleanSeriesName(junk, 'Agatha Christie'), '', `Should reject junk series "${junk}"`);
+  }
+  assert.equal(meta.cleanSeriesName('The Agatha Christie Collection', 'Agatha Christie'), '');
+
+  const firstLaw = meta.extractSeriesFromText('The Blade Itself: Book One of the First Law', '', '', 'Joe Abercrombie');
+  assert.equal(firstLaw.series, 'First Law');
+  assert.equal(firstLaw.seriesIndex, 1);
+
+  const reacher = meta.extractSeriesFromText('Jack Reacher #1 - Killing Floor', '', '', 'Lee Child');
+  assert.equal(reacher.series, 'Jack Reacher');
+  assert.equal(reacher.seriesIndex, 1);
+
+  const cuonRoman = meta.extractSeriesFromText('Bí Mật Đêm (Thám Tử K, Cuốn IV)', '', '', 'Author X');
+  assert.equal(cuonRoman.series, 'Thám Tử K');
+  assert.equal(cuonRoman.seriesIndex, 4);
+
+  const phanRoman = meta.extractSeriesFromText('Chiến Binh - Biên Niên Sử, Phần II', '', '', 'Author Y');
+  assert.equal(phanRoman.series, 'Biên Niên Sử');
+  assert.equal(phanRoman.seriesIndex, 2);
+});
+
+test('unifyLibraryCatalog clusters ungrouped sibling books by shared author prefix and canonicalizes genres', () => {
+  const catalog = [
+    {
+      id: 's1',
+      title: 'Stormlight Archive: The Way of Kings',
+      author: 'Brandon Sanderson',
+      series: '',
+      seriesIndex: null,
+      genres: ['Fantasy'],
+    },
+    {
+      id: 's2',
+      title: 'Stormlight Archive: Words of Radiance',
+      author: 'Brandon Sanderson',
+      series: '',
+      seriesIndex: null,
+      genres: ['Fantasy'],
+    },
+    {
+      id: 'sc1',
+      title: 'Dune',
+      author: 'Frank Herbert',
+      series: 'Dune',
+      seriesIndex: 1,
+      genres: ['Science Fiction', 'Sci-Fi'],
+    },
+  ];
+  meta.unifyLibraryCatalog(catalog);
+
+  assert.equal(catalog[0].series, 'Stormlight Archive');
+  assert.equal(catalog[1].series, 'Stormlight Archive');
+  assert.equal(typeof catalog[0].seriesIndex, 'number');
+  assert.equal(typeof catalog[1].seriesIndex, 'number');
+  assert.deepEqual(catalog[2].genres, ['Sci-Fi']);
+});
+
+test('Goodreads scoreCandidate rejects collections/anthologies and low-confidence wrong matches', () => {
+  const { GoodreadsService } = require(path.join(rootDir, 'lib/goodreads.js'));
+  const svc = new GoodreadsService('/tmp/paperink-gr-test');
+
+  const collScore = svc.scoreCandidate(
+    { bookId: '1', title: 'The Agatha Christie Collection', bookTitleBare: 'The Agatha Christie Collection', author: { name: 'Agatha Christie' }, ratingsCount: 50000 },
+    'Silent Harbor',
+    'Agatha Christie'
+  );
+  assert.ok(collScore < 0, `Collection must be rejected, got score ${collScore}`);
+
+  const exactScore = svc.scoreCandidate(
+    { bookId: '2', title: 'Murder on the Orient Express (Hercule Poirot, #10)', bookTitleBare: 'Murder on the Orient Express', author: { name: 'Agatha Christie' }, ratingsCount: 500000 },
+    'Murder on the Orient Express',
+    'Agatha Christie'
+  );
+  assert.ok(exactScore >= 50, `Exact match must pass threshold 50, got ${exactScore}`);
+});
+
