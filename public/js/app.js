@@ -2588,7 +2588,9 @@
       if (ov && typeof ov === 'object') {
         if (typeof ov.author === 'string' && ov.author.trim()) merged.author = ov.author.trim();
         if (typeof ov.series === 'string') merged.series = ov.series.trim();
-        if (ov.seriesIndex !== undefined) merged.seriesIndex = ov.seriesIndex;
+        if (ov.seriesIndex !== undefined && (ov.seriesIndex !== null || manualOverride || merged.seriesIndex == null)) {
+          merged.seriesIndex = ov.seriesIndex;
+        }
         if (Array.isArray(ov.genres) && ov.genres.length) merged.genres = ov.genres;
         if (Array.isArray(ov.tags)) merged.tags = ov.tags;
         if (typeof ov.description === 'string' && ov.description.trim()) merged.description = ov.description.trim();
@@ -3547,8 +3549,7 @@
       const cfg = this.state.shelfConfig;
       const cols = Math.max(1, this.computeShelfCols());
 
-      const showSeriesBadge =
-        this.route === 'series' || this.drilldown?.type === 'series' || this.sortBy === 'series';
+      const showSeriesBadge = true;
       const allLackSeriesIdx =
         this.drilldown?.type === 'series' && books.length > 0 && books.every((b) => b.seriesIndex == null);
       const indexFallbackMap = new Map();
@@ -3695,7 +3696,7 @@
               <div class="shelf-book-caption" data-open-book="${escHtml(b.id)}">
                 <div class="shelf-book-title" title="${escHtml(b.title)}">${escHtml(b.title)}</div>
                 <div class="shelf-book-author">${
-                  showSeriesBadge && dispIdx != null ? `Tập #${dispIdx} · ` : ''
+                  b.series && dispIdx != null ? `Tập #${dispIdx} · ` : showSeriesBadge && this.drilldown?.type === 'series' && dispIdx != null ? `Tập #${dispIdx} · ` : ''
                 }${escHtml(b.author)}</div>
                 ${
                   showRatingBar
@@ -3773,9 +3774,9 @@
       const isDl = this.downloadingIds.has(book.id);
       const offlineBtnTitle = book.isOffline ? 'Đã lưu Offline (chạm để gỡ)' : 'Lưu đọc Offline';
       const dispIdx = book.seriesIndex ?? fallbackIdx;
-      const hasSeriesBadge = Boolean(showSeriesBadge && dispIdx != null);
+      const hasSeriesBadge = Boolean((book.series || showSeriesBadge) && dispIdx != null);
       const idxBadge = hasSeriesBadge
-        ? `<span class="series-num-badge tabular" title="Quyển #${dispIdx}${book.series ? ` · ${escHtml(book.series)}` : ''}">#${dispIdx}</span>`
+        ? `<span class="series-num-badge tabular" title="${book.series ? `Bộ ${escHtml(book.series)} · ` : ''}Tập #${dispIdx}">#${dispIdx}</span>`
         : '';
 
       // Pure pristine cover: only a whisper-subtle corner badge if saved offline, or hover action on PC
@@ -3811,11 +3812,9 @@
       const pct = book.progress ? Math.round(book.progress.bookPercent || 0) : 0;
       const isDl = this.downloadingIds.has(book.id);
       const offlineBtnTitle = book.isOffline ? 'Đã lưu Offline (chạm để gỡ)' : 'Lưu đọc Offline';
-      const showSeriesBadge =
-        this.route === 'series' || this.drilldown?.type === 'series' || this.sortBy === 'series';
-      const hasSeriesBadge = Boolean(showSeriesBadge && book.seriesIndex != null);
+      const hasSeriesBadge = Boolean((book.series || this.drilldown?.type === 'series') && book.seriesIndex != null);
       const idxBadge = hasSeriesBadge
-        ? `<span class="series-num-badge tabular" title="Quyển #${book.seriesIndex}${book.series ? ` · ${escHtml(book.series)}` : ''}">#${book.seriesIndex}</span>`
+        ? `<span class="series-num-badge tabular" title="${book.series ? `Bộ ${escHtml(book.series)} · ` : ''}Tập #${book.seriesIndex}">#${book.seriesIndex}</span>`
         : '';
 
       const offlineIndicator = isDl
@@ -3853,9 +3852,7 @@
       const offlineIcon = isDl ? ICONS.spinner : book.isOffline ? ICONS.check : ICONS.download;
       const offlineBadge = book.isOffline ? `<span class="offline-pill">Offline</span>` : '';
       const isSel = this.selectedBookIds.has(book.id);
-      const showSeriesBadge =
-        this.route === 'series' || this.drilldown?.type === 'series' || this.sortBy === 'series';
-      const hasSeriesBadge = Boolean(showSeriesBadge && book.seriesIndex != null);
+      const hasSeriesBadge = Boolean((book.series || this.drilldown?.type === 'series') && book.seriesIndex != null);
 
       return `
         <article class="book-row ${isSel ? 'selected' : ''}" data-open-book="${escHtml(book.id)}" tabindex="0" role="button" aria-label="Mở sách ${escHtml(book.title)}">
@@ -5395,7 +5392,380 @@
       }
     }
 
-    async importLocalEpubFiles(files, { silentSummary = false } = {}) {
+    // ==================== IMPORT / UPDATE PROGRESS POPUP & TWO-PHASE PIPELINE ====================
+    _ensureLibProgressState() {
+      if (!this._libProgressState) {
+        this._libProgressState = {
+          active: false,
+          minimized: false,
+          done: false,
+          stage: 1,
+          title: 'Đang thêm sách vào thư viện',
+          subtitle: 'Ưu tiên thêm nhanh trước · Phân loại & đánh số tập ngay sau đó',
+          statusText: 'Đang chuẩn bị…',
+          currentFile: '',
+          percent: 0,
+          indeterminate: false,
+          added: 0,
+          skipped: 0,
+          classified: 0,
+          total: 0,
+          summaryNote: '',
+        };
+      }
+      return this._libProgressState;
+    }
+
+    _renderLibraryProgressModal() {
+      const st = this._ensureLibProgressState();
+      const backdrop = document.getElementById('library-progress-backdrop');
+      const modal = document.getElementById('library-progress-modal');
+      const pill = document.getElementById('library-progress-pill');
+
+      if (!modal || !backdrop) return;
+
+      const setTxt = (id, v) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = String(v);
+      };
+
+      setTxt('lib-prog-title', st.title);
+      setTxt('lib-prog-subtitle', st.subtitle);
+      setTxt('lib-prog-status-text', st.statusText);
+      const pctInt = Math.max(0, Math.min(100, Math.round(st.percent || 0)));
+      setTxt('lib-prog-pct', st.indeterminate ? '…' : `${pctInt}%`);
+
+      const fileEl = document.getElementById('lib-prog-current-file');
+      if (fileEl) {
+        fileEl.textContent = st.currentFile || (st.done ? 'Đã hoàn tất xử lý' : '—');
+        fileEl.title = st.currentFile || '';
+      }
+
+      const track = document.getElementById('lib-prog-track');
+      const fill = document.getElementById('lib-prog-fill');
+      if (track) {
+        track.classList.toggle('indeterminate', Boolean(st.indeterminate && !st.done));
+        track.classList.toggle('done', Boolean(st.done));
+        track.setAttribute('aria-valuenow', String(pctInt));
+      }
+      if (fill) {
+        fill.style.width = st.done ? '100%' : `${pctInt}%`;
+      }
+
+      const iconEl = document.getElementById('lib-prog-head-icon');
+      iconEl?.classList.toggle('done', Boolean(st.done));
+
+      const s1 = document.getElementById('lib-prog-stage-1');
+      const s2 = document.getElementById('lib-prog-stage-2');
+      if (s1 && s2) {
+        s1.classList.toggle('active', !st.done && st.stage === 1);
+        s1.classList.toggle('done', st.done || st.stage > 1);
+        s2.classList.toggle('active', !st.done && st.stage === 2);
+        s2.classList.toggle('done', Boolean(st.done));
+      }
+
+      setTxt('lib-prog-stat-added', st.added);
+      setTxt('lib-prog-stat-skipped', st.skipped);
+      setTxt('lib-prog-stat-classified', st.classified);
+      setTxt('lib-prog-stat-total', st.total);
+
+      const noteEl = document.getElementById('lib-prog-summary-note');
+      if (noteEl) {
+        if (st.summaryNote) {
+          noteEl.textContent = st.summaryNote;
+          noteEl.classList.remove('hidden');
+        } else {
+          noteEl.classList.add('hidden');
+        }
+      }
+
+      const bgBtn = document.getElementById('lib-prog-bg-btn');
+      const doneBtn = document.getElementById('lib-prog-done-btn');
+      bgBtn?.classList.toggle('hidden', Boolean(st.done));
+      doneBtn?.classList.toggle('hidden', !st.done);
+
+      if (st.active && !st.minimized) {
+        backdrop.classList.add('open');
+        modal.classList.add('open');
+        pill?.classList.add('hidden');
+      } else if (st.active && st.minimized) {
+        backdrop.classList.remove('open');
+        modal.classList.remove('open');
+        if (pill) {
+          pill.classList.remove('hidden');
+          pill.classList.toggle('done', Boolean(st.done));
+          setTxt('lib-prog-pill-label', st.done ? 'Hoàn tất cập nhật!' : st.statusText);
+          setTxt('lib-prog-pill-pct', st.done ? '100%' : st.indeterminate ? '…' : `${pctInt}%`);
+          const pf = document.getElementById('lib-prog-pill-fill');
+          if (pf) pf.style.width = st.done ? '100%' : `${st.indeterminate ? 40 : pctInt}%`;
+        }
+      } else {
+        backdrop.classList.remove('open');
+        modal.classList.remove('open');
+        pill?.classList.add('hidden');
+      }
+    }
+
+    openLibraryProgressModal(patch = {}) {
+      const st = this._ensureLibProgressState();
+      Object.assign(st, {
+        active: true,
+        minimized: false,
+        done: false,
+        stage: 1,
+        title: 'Đang thêm sách vào thư viện',
+        subtitle: 'Ưu tiên thêm nhanh trước · Phân loại & đánh số tập ngay sau đó',
+        statusText: 'Đang chuẩn bị…',
+        currentFile: '',
+        percent: 0,
+        indeterminate: false,
+        added: 0,
+        skipped: 0,
+        classified: 0,
+        total: 0,
+        summaryNote: '',
+        ...patch,
+      });
+      this._renderLibraryProgressModal();
+    }
+
+    updateLibraryProgressModal(patch = {}) {
+      const st = this._ensureLibProgressState();
+      Object.assign(st, patch);
+      this._renderLibraryProgressModal();
+    }
+
+    minimizeLibraryProgressModal() {
+      const st = this._ensureLibProgressState();
+      if (!st.active) return;
+      if (st.done) {
+        this.closeLibraryProgressModal();
+        return;
+      }
+      st.minimized = true;
+      this._renderLibraryProgressModal();
+    }
+
+    restoreLibraryProgressModal() {
+      const st = this._ensureLibProgressState();
+      if (!st.active) return;
+      st.minimized = false;
+      this._renderLibraryProgressModal();
+    }
+
+    closeLibraryProgressModal() {
+      const st = this._ensureLibProgressState();
+      st.active = false;
+      st.minimized = false;
+      this._renderLibraryProgressModal();
+    }
+
+    bindLibraryProgressEvents() {
+      if (this._libProgressBound) return;
+      this._libProgressBound = true;
+      document.getElementById('lib-prog-minimize-x')?.addEventListener('click', () => {
+        this.minimizeLibraryProgressModal();
+      });
+      document.getElementById('lib-prog-bg-btn')?.addEventListener('click', () => {
+        this.minimizeLibraryProgressModal();
+      });
+      document.getElementById('lib-prog-done-btn')?.addEventListener('click', () => {
+        this.closeLibraryProgressModal();
+      });
+      document.getElementById('library-progress-backdrop')?.addEventListener('click', () => {
+        this.minimizeLibraryProgressModal();
+      });
+      document.getElementById('library-progress-pill')?.addEventListener('click', () => {
+        this.restoreLibraryProgressModal();
+      });
+    }
+
+    /**
+     * Phase 2: Fast local classification (genre scoring + series detection + consensus + mandatory seriesIndex numbering)
+     * followed by non-blocking background online enrichment for metadata/blurbs/ratings.
+     */
+    async runPostImportClassificationPipeline(addedBooks = [], { updateModal = false, summaryPrefix = '', totalFiles = 0, skippedDuplicates = 0 } = {}) {
+      const metaMod = window.PaperInkMetadata;
+      const list = Array.isArray(addedBooks) ? addedBooks.filter((b) => b && b.id) : [];
+      if (!list.length) {
+        if (updateModal) {
+          this.updateLibraryProgressModal({
+            done: true,
+            stage: 2,
+            percent: 100,
+            indeterminate: false,
+            statusText: 'Hoàn tất cập nhật thư viện!',
+            currentFile: '',
+            summaryNote: summaryPrefix || 'Tất cả sách đã ở trên kệ.',
+          });
+        }
+        return { classifiedCount: 0, seriesCount: 0 };
+      }
+
+      if (updateModal) {
+        this.updateLibraryProgressModal({
+          stage: 2,
+          done: false,
+          indeterminate: false,
+          title: 'Đang phân loại & đánh số tập',
+          subtitle: 'Sách đã hiển thị trên kệ — bạn có thể ẩn chạy nền & đọc ngay',
+          statusText: `Giai đoạn 2/2: Phân loại thể loại & bộ truyện (0/${list.length})`,
+          percent: 62,
+          classified: 0,
+          added: list.length,
+          skipped: skippedDuplicates,
+          total: totalFiles || list.length + skippedDuplicates,
+        });
+      }
+
+      let classifiedCount = 0;
+      const touchedIds = new Set(list.map((b) => b.id));
+      if (!this.state.bookMetaOverrides) this.state.bookMetaOverrides = {};
+
+      // Pass 2A: Analyze each newly added book locally (fast & deterministic)
+      for (let i = 0; i < list.length; i++) {
+        const b = list[i];
+        if (metaMod?.analyzeBookMetadata) {
+          const analyzed = metaMod.analyzeBookMetadata({
+            title: b.title,
+            author: b.author,
+            fileName: b.fileName || '',
+            description: b.description || '',
+            series: b.series || '',
+            seriesIndex: b.seriesIndex ?? null,
+            subjects: Array.isArray(b.genres) ? b.genres : [],
+            language: b.language || '',
+            size: b.size || 0,
+          });
+          const existingOv = this.state.bookMetaOverrides[b.id] || {};
+          if (!existingOv.manual) {
+            const override = {
+              author: analyzed.author || b.author || 'Unknown Author',
+              series: analyzed.series || b.series || '',
+              seriesIndex: analyzed.seriesIndex ?? b.seriesIndex ?? null,
+              genres: Array.isArray(analyzed.genres) && analyzed.genres.length ? analyzed.genres : ['Classic & Literary Fiction'],
+              tags: Array.isArray(analyzed.tags) ? analyzed.tags : [],
+              description: analyzed.description || b.description || '',
+              goodreadsRating: existingOv.goodreadsRating || b.goodreadsRating || null,
+              goodreadsUrl: existingOv.goodreadsUrl || b.goodreadsUrl || null,
+              descSource: existingOv.descSource || b.descSource || null,
+              updatedAt: Date.now(),
+            };
+            this.state.bookMetaOverrides[b.id] = override;
+            await this.persistMetaOverrideToOffline(b.id, override);
+          }
+        }
+        classifiedCount++;
+        if (updateModal) {
+          const pct = 62 + Math.round((classifiedCount / list.length) * 32);
+          this.updateLibraryProgressModal({
+            statusText: `Giai đoạn 2/2: Phân loại & đánh số tập (${classifiedCount}/${list.length})`,
+            currentFile: b.title || b.fileName || '',
+            classified: classifiedCount,
+            percent: Math.min(94, pct),
+          });
+        }
+        if (i % 3 === 2) {
+          await new Promise((r) => setTimeout(r, 0));
+        }
+      }
+
+      // Pass 2B: Run catalog-wide unifyLibraryCatalog (series genre consensus + MANDATORY seriesIndex numbering!)
+      const merged = this.getMergedBooks();
+      if (metaMod?.unifyLibraryCatalog) {
+        metaMod.unifyLibraryCatalog(merged);
+      }
+
+      const seriesSeen = new Set();
+      for (const m of merged) {
+        if (!m || !m.id) continue;
+        if (m.series) seriesSeen.add(m.series.trim().toLowerCase());
+        const existingOv = this.state.bookMetaOverrides[m.id];
+        if (existingOv?.manual) continue;
+        if (touchedIds.has(m.id) || (m.series && m.seriesIndex != null)) {
+          const prevSeries = existingOv?.series || '';
+          const prevIdx = existingOv?.seriesIndex;
+          const prevGenre0 = existingOv?.genres?.[0] || '';
+          if (
+            touchedIds.has(m.id) ||
+            prevSeries !== (m.series || '') ||
+            prevIdx !== m.seriesIndex ||
+            prevGenre0 !== (m.genres?.[0] || '')
+          ) {
+            const nextOv = {
+              ...(existingOv || {}),
+              author: m.author || 'Unknown Author',
+              series: m.series || '',
+              seriesIndex: m.seriesIndex ?? null,
+              genres: Array.isArray(m.genres) && m.genres.length ? m.genres : ['Classic & Literary Fiction'],
+              tags: Array.isArray(m.tags) ? m.tags : [],
+              description: m.description || existingOv?.description || '',
+              updatedAt: Date.now(),
+            };
+            this.state.bookMetaOverrides[m.id] = nextOv;
+            if (this.offlineMap.has(m.id)) {
+              await this.persistMetaOverrideToOffline(m.id, nextOv);
+            }
+          }
+        }
+      }
+
+      this.scheduleSync();
+      this.renderCurrentRoute();
+
+      const numberedSeriesBooks = list
+        .map((b) => merged.find((m) => m.id === b.id) || b)
+        .filter((b) => b.series && b.seriesIndex != null).length;
+
+      const finalNote = [
+        summaryPrefix || `Đã thêm ${list.length} sách mới vào kệ`,
+        `Đã phân loại thể loại cho ${classifiedCount} cuốn`,
+        numberedSeriesBooks > 0 ? `đã đánh số tập (#1 → #N) cho ${numberedSeriesBooks} quyển thuộc bộ truyện` : '',
+        skippedDuplicates > 0 ? `bỏ qua ${skippedDuplicates} bản trùng` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ') + '.';
+
+      if (updateModal) {
+        this.updateLibraryProgressModal({
+          done: true,
+          stage: 2,
+          indeterminate: false,
+          title: 'Hoàn tất thêm & phân loại sách',
+          subtitle: 'Mọi sách trong bộ truyện đều đã được đánh số thứ tự tập',
+          statusText: `Hoàn tất! Đã xử lý ${list.length}/${list.length} sách mới`,
+          currentFile: '',
+          classified: classifiedCount,
+          added: list.length,
+          skipped: skippedDuplicates,
+          percent: 100,
+          summaryNote: finalNote,
+        });
+      }
+
+      // If user minimized the popup while running, toast completion & auto-hide pill after a moment
+      if (this._libProgressState?.minimized) {
+        this.toast(finalNote);
+        setTimeout(() => {
+          if (this._libProgressState?.done && this._libProgressState?.minimized) {
+            this.closeLibraryProgressModal();
+          }
+        }, 4200);
+      }
+
+      // Pass 2C: Non-blocking online enrichment for richer Goodreads descriptions/ratings/series
+      const needsOnline = list
+        .map((b) => merged.find((m) => m.id === b.id) || b)
+        .filter((b) => !b.description || b.description.length < 60 || !b.series || !b.goodreadsRating)
+        .slice(0, 15);
+      if (needsOnline.length > 0 && navigator.onLine !== false) {
+        this.autoEnrichNewBooks(needsOnline, { silent: true }).catch(() => {});
+      }
+
+      return { classifiedCount, seriesCount: seriesSeen.size, numberedSeriesBooks };
+    }
+
+    async importLocalEpubFiles(files, { silentSummary = false, reuseModal = false, deferClassify = false } = {}) {
       if (!files || !files.length) return { addedCount: 0, addedBooks: [], skippedDuplicates: 0 };
       const validFiles = Array.from(files).filter((f) => /\.epub$/i.test(f.name));
       if (!validFiles.length) {
@@ -5409,9 +5779,26 @@
         ? metaMod.buildCatalogDedupIndex(existingCatalog)
         : new Map();
 
+      const totalFiles = validFiles.length;
       let skippedDuplicates = 0;
 
-      // Pre-filter fast filename stem + exact byte size matches so already-existing books skip in 0ms!
+      if (!reuseModal) {
+        this.openLibraryProgressModal({
+          stage: 1,
+          title: 'Đang thêm sách vào thư viện',
+          subtitle: 'Giai đoạn 1: Thêm nhanh trước để bạn không phải chờ lâu',
+          statusText: `Đang kiểm tra ${totalFiles} tệp EPUB…`,
+          currentFile: '',
+          percent: 0,
+          indeterminate: false,
+          added: 0,
+          skipped: 0,
+          classified: 0,
+          total: totalFiles,
+        });
+      }
+
+      // Pre-filter fast filename stem matches so already-existing books skip in 0ms!
       const candidates = [];
       for (const file of validFiles) {
         if (metaMod?.normalizeEpubStem) {
@@ -5425,23 +5812,45 @@
       }
 
       if (candidates.length === 0) {
+        if (!reuseModal) {
+          this.updateLibraryProgressModal({
+            done: true,
+            stage: 1,
+            percent: 100,
+            added: 0,
+            skipped: skippedDuplicates,
+            total: totalFiles,
+            statusText: `Không có sách mới (${skippedDuplicates} bản trùng)`,
+            currentFile: '',
+            summaryNote: `Đã bỏ qua ${skippedDuplicates} cuốn EPUB trùng — Tất cả đã có sẵn trên kệ sách của bạn.`,
+          });
+        }
         if (!silentSummary) {
           this.toast(`Bỏ qua ${skippedDuplicates} cuốn EPUB trùng — Đã có sẵn trong thư viện!`);
         }
         return { addedCount: 0, addedBooks: [], skippedDuplicates };
       }
 
-      // When connected to PC Server: upload EPUBs straight into PC Online library pool (server also checks SHA-1 + Title/Author!)
+      const addedBooks = [];
+      let processed = skippedDuplicates;
+
+      // When connected to PC Server: upload EPUBs using ?deferScan=1 (Phase 1 fast single-file ingest!)
+      let offlineFallbackCandidates = [];
       if (this.isOnlineToServer) {
-        if (!silentSummary) {
-          this.toast(`Đang kiểm tra & cập nhật ${candidates.length} tệp EPUB…`);
-        }
-        let uploaded = 0;
         let lastBooks = null;
-        const uploadedBooks = [];
+        let uploadErrors = 0;
         for (const file of candidates) {
+          this.updateLibraryProgressModal({
+            stage: 1,
+            statusText: `Giai đoạn 1/2: Đang tải lên & thêm sách (${addedBooks.length}/${candidates.length} mới)`,
+            currentFile: file.name,
+            added: addedBooks.length,
+            skipped: skippedDuplicates,
+            total: totalFiles,
+            percent: Math.round((processed / totalFiles) * 60),
+          });
           try {
-            const res = await fetch(this.apiUrl('/api/books/upload'), {
+            const res = await fetch(this.apiUrl('/api/books/upload?deferScan=1'), {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/epub+zip',
@@ -5449,76 +5858,104 @@
               },
               body: file,
             });
-            if (!res.ok) continue;
-            const data = await res.json();
-            if (data.ok) {
-              if (Array.isArray(data.books)) lastBooks = data.books;
-              if (data.duplicate) {
-                skippedDuplicates++;
-                continue;
-              }
-              uploaded++;
-              if (data.book?.id) {
-                uploadedBooks.push(data.book);
-                if (this.state.hiddenBookIds?.[data.book.id]) {
-                  delete this.state.hiddenBookIds[data.book.id];
-                }
-                if (metaMod?.getBookDedupKeys) {
-                  for (const k of metaMod.getBookDedupKeys(data.book)) dedupIdx.set(k, data.book);
+            if (res.ok) {
+              const data = await res.json();
+              if (data.ok) {
+                if (Array.isArray(data.books)) lastBooks = data.books;
+                if (data.duplicate) {
+                  skippedDuplicates++;
+                } else if (data.book?.id) {
+                  addedBooks.push(data.book);
+                  if (this.state.hiddenBookIds?.[data.book.id]) {
+                    delete this.state.hiddenBookIds[data.book.id];
+                  }
+                  if (metaMod?.getBookDedupKeys) {
+                    for (const k of metaMod.getBookDedupKeys(data.book)) dedupIdx.set(k, data.book);
+                  }
                 }
               }
+            } else {
+              uploadErrors++;
+              offlineFallbackCandidates.push(file);
             }
           } catch (err) {
+            uploadErrors++;
+            offlineFallbackCandidates.push(file);
             console.error('Upload EPUB to PC Online error:', err);
           }
+          processed++;
+          this.updateLibraryProgressModal({
+            added: addedBooks.length,
+            skipped: skippedDuplicates,
+            percent: Math.round((processed / totalFiles) * 60),
+          });
         }
+
         if (lastBooks) {
           this.serverBooks = lastBooks;
           this.knownServerBookIds = new Set(lastBooks.map((b) => b.id));
           window.PaperInkDB.setKV('libraryCatalog', this.serverBooks).catch(() => {});
         }
-        if (uploaded > 0 || skippedDuplicates > 0) {
+        if (offlineFallbackCandidates.length === 0) {
           this.scheduleSync();
           this.renderCurrentRoute();
-          if (!silentSummary) {
-            if (uploaded > 0) {
-              this.toast(
-                `Đã thêm ${uploaded} sách mới vào thư viện${
-                  skippedDuplicates > 0 ? ` · Bỏ qua ${skippedDuplicates} bản trùng` : ''
-                }!`
-              );
-            } else {
-              this.toast(`Không có sách mới — Đã bỏ qua ${skippedDuplicates} bản trùng!`);
+
+          if (!deferClassify) {
+            if (addedBooks.length > 0) {
+              await this.runPostImportClassificationPipeline(addedBooks, {
+                updateModal: !reuseModal,
+                summaryPrefix: `Đã thêm ${addedBooks.length} sách mới vào kệ`,
+                totalFiles,
+                skippedDuplicates,
+              });
+            } else if (!reuseModal) {
+              this.updateLibraryProgressModal({
+                done: true,
+                stage: 1,
+                percent: 100,
+                added: 0,
+                skipped: skippedDuplicates,
+                total: totalFiles,
+                statusText: skippedDuplicates > 0 ? `Bỏ qua ${skippedDuplicates} bản trùng` : 'Không thêm được sách mới',
+                currentFile: '',
+                summaryNote:
+                  skippedDuplicates > 0
+                    ? `Không có sách mới — Đã bỏ qua ${skippedDuplicates} bản trùng có sẵn trên kệ.`
+                    : uploadErrors > 0
+                    ? `Có ${uploadErrors} tệp không tải lên được máy chủ.`
+                    : 'Không tìm thấy tệp EPUB hợp lệ.',
+              });
             }
           }
-          if (uploadedBooks.length) {
-            this.autoEnrichNewBooks(uploadedBooks, { silent: silentSummary });
-          }
-          return { addedCount: uploaded, addedBooks: uploadedBooks, skippedDuplicates };
+          return { addedCount: addedBooks.length, addedBooks, skippedDuplicates };
         }
+        // Reset processed progress for fallback local import of failed uploads
+        processed = Math.max(0, totalFiles - offlineFallbackCandidates.length);
       }
 
-      // Fallback when offline / standalone web: save ONLY non-duplicate EPUBs into local Offline IndexedDB!
-      let imported = 0;
-      const importedBooks = [];
-      for (const file of candidates) {
+      // Offline / Standalone Web (or fallback for failed server uploads) — Phase 1: parse ONLY basic EPUB info + cover & persist fast
+      const localCandidates = offlineFallbackCandidates.length > 0 ? offlineFallbackCandidates : candidates;
+      for (const file of localCandidates) {
+        this.updateLibraryProgressModal({
+          stage: 1,
+          statusText: `Giai đoạn 1/2: Đang thêm sách (${addedBooks.length}/${candidates.length} mới)`,
+          currentFile: file.name,
+          added: addedBooks.length,
+          skipped: skippedDuplicates,
+          total: totalFiles,
+          percent: Math.round((processed / totalFiles) * 60),
+        });
         let parsed = null;
         try {
           parsed = await window.PaperInkEpub.loadFromBlob(file, file.name);
-          const analyzed = metaMod?.analyzeBookMetadata
-            ? metaMod.analyzeBookMetadata({
-                ...parsed.meta,
-                fileName: file.name,
-                subjects: parsed.meta.genres,
-                size: file.size,
-              })
-            : parsed.meta;
+          const rawTitle = (parsed.meta?.title || '').trim() || file.name.replace(/\.epub$/i, '').replace(/[_]+/g, ' ');
+          const rawAuthor = (parsed.meta?.author || '').trim() || 'Unknown Author';
 
           const candObj = {
-            title: analyzed.title || parsed.meta.title || file.name.replace(/\.epub$/i, ''),
-            author: analyzed.author || parsed.meta.author || 'Unknown Author',
-            series: analyzed.series || parsed.meta.series || '',
-            seriesIndex: analyzed.seriesIndex ?? parsed.meta.seriesIndex ?? null,
+            title: rawTitle,
+            author: rawAuthor,
+            series: parsed.meta?.series || '',
+            seriesIndex: parsed.meta?.seriesIndex ?? null,
             fileName: file.name,
             size: file.size,
           };
@@ -5528,6 +5965,7 @@
             if (dup.duplicate) {
               skippedDuplicates++;
               parsed.destroy();
+              processed++;
               continue;
             }
           }
@@ -5543,10 +5981,10 @@
             author: candObj.author,
             series: candObj.series,
             seriesIndex: candObj.seriesIndex,
-            genres: Array.isArray(analyzed.genres) ? analyzed.genres : parsed.meta.genres || [],
-            tags: Array.isArray(analyzed.tags) ? analyzed.tags : parsed.meta.tags || [],
-            description: parsed.meta.description || '',
-            language: parsed.meta.language || 'en',
+            genres: Array.isArray(parsed.meta?.genres) ? parsed.meta.genres : [],
+            tags: [],
+            description: parsed.meta?.description || '',
+            language: parsed.meta?.language || 'en',
             fileName: file.name,
             size: file.size,
             savedAt: Date.now(),
@@ -5558,34 +5996,59 @@
           if (metaMod?.getBookDedupKeys) {
             for (const k of metaMod.getBookDedupKeys(rec)) dedupIdx.set(k, rec);
           }
-          importedBooks.push(rec);
+          addedBooks.push(rec);
           parsed.destroy();
-          imported++;
+
+          // Live incremental shelf render every 3 books so user immediately sees newly added books!
+          if (addedBooks.length === 1 || addedBooks.length % 3 === 0) {
+            await this.reloadOfflineMeta();
+            this.renderCurrentRoute();
+          }
         } catch (err) {
           parsed?.destroy?.();
           console.error('Import EPUB error:', err);
         }
+        processed++;
+        this.updateLibraryProgressModal({
+          added: addedBooks.length,
+          skipped: skippedDuplicates,
+          percent: Math.round((processed / totalFiles) * 60),
+        });
+        await new Promise((r) => setTimeout(r, 0));
       }
 
-      if (imported > 0) {
+      if (addedBooks.length > 0) {
         await this.reloadOfflineMeta();
         this.renderCurrentRoute();
-        if (!silentSummary) {
-          this.toast(
-            `Đã thêm ${imported} sách EPUB mới${
-              skippedDuplicates > 0 ? ` · Bỏ qua ${skippedDuplicates} bản trùng` : ''
-            }!`
-          );
-        }
-        this.autoEnrichNewBooks(importedBooks, { silent: silentSummary || imported > 1 });
-      } else if (!silentSummary) {
-        this.toast(
-          skippedDuplicates > 0
-            ? `Không có sách mới — Đã bỏ qua ${skippedDuplicates} bản trùng!`
-            : 'Vui lòng chọn tệp .epub hợp lệ'
-        );
       }
-      return { addedCount: imported, addedBooks: importedBooks, skippedDuplicates };
+
+      if (!deferClassify) {
+        if (addedBooks.length > 0) {
+          await this.runPostImportClassificationPipeline(addedBooks, {
+            updateModal: !reuseModal,
+            summaryPrefix: `Đã thêm ${addedBooks.length} sách mới vào kệ`,
+            totalFiles,
+            skippedDuplicates,
+          });
+        } else if (!reuseModal) {
+          this.updateLibraryProgressModal({
+            done: true,
+            stage: 1,
+            percent: 100,
+            added: 0,
+            skipped: skippedDuplicates,
+            total: totalFiles,
+            statusText: skippedDuplicates > 0 ? `Bỏ qua ${skippedDuplicates} bản trùng` : 'Không thêm được tệp EPUB nào',
+            currentFile: '',
+            summaryNote:
+              skippedDuplicates > 0
+                ? `Không có sách mới — Đã bỏ qua ${skippedDuplicates} bản trùng có sẵn trên kệ.`
+                : 'Vui lòng chọn tệp .epub hợp lệ.',
+          });
+        }
+      }
+
+      return { addedCount: addedBooks.length, addedBooks, skippedDuplicates };
     }
 
     async walkDirectoryHandleEpubs(dirHandle, maxDepth = 3, depth = 0) {
@@ -5644,13 +6107,30 @@
     }
 
     async runSmartEpubUpdate({ skipPickerPrompt = false } = {}) {
-      if (this._isRunningSmartUpdate) return;
+      if (this._isRunningSmartUpdate) {
+        this.restoreLibraryProgressModal();
+        return;
+      }
       this._isRunningSmartUpdate = true;
 
       const btn = document.getElementById('lib-update-btn');
       const lbl = document.getElementById('lib-update-label');
       btn?.classList.add('updating');
       if (lbl) lbl.textContent = 'Đang quét…';
+
+      this.openLibraryProgressModal({
+        stage: 1,
+        title: 'Đang cập nhật thư viện sách',
+        subtitle: 'Giai đoạn 1: Quét & thêm nhanh sách mới trước khi phân loại',
+        statusText: 'Đang quét các thư mục chứa sách EPUB…',
+        currentFile: '',
+        percent: 0,
+        indeterminate: true,
+        added: 0,
+        skipped: 0,
+        classified: 0,
+        total: 0,
+      });
 
       try {
         const prevSeriesSet = new Set(
@@ -5661,37 +6141,107 @@
 
         let totalAdded = 0;
         let totalSkipped = 0;
+        let totalScanned = 0;
+        const allAddedBooks = [];
         const allNewSeries = new Set();
         const allUpdatedSeries = new Set();
         let ranAnySource = false;
 
-        // 1. If connected to PC Server -> auto-scan PC folders (kindle + Downloads + Desktop + Documents)
+        // 1. If connected to PC Server -> stream live NDJSON progress from PC folders
         if (this.isOnlineToServer) {
           ranAnySource = true;
+          let streamHandled = false;
           try {
-            const res = await fetch(this.apiUrl('/api/library/auto-update'), {
+            const res = await fetch(this.apiUrl('/api/library/auto-update-stream'), {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({}),
             });
-            if (res.ok) {
-              const data = await res.json();
-              if (Array.isArray(data.books)) {
-                this.serverBooks = data.books;
-                this.knownServerBookIds = new Set(data.books.map((b) => b.id));
-                window.PaperInkDB.setKV('libraryCatalog', this.serverBooks).catch(() => {});
+            if (res.ok && res.body && typeof res.body.getReader === 'function') {
+              streamHandled = true;
+              const reader = res.body.getReader();
+              const decoder = new TextDecoder();
+              let buf = '';
+              while (true) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                buf += decoder.decode(value, { stream: true });
+                const lines = buf.split('\n');
+                buf = lines.pop() || '';
+                for (const line of lines) {
+                  if (!line.trim()) continue;
+                  let evt = null;
+                  try {
+                    evt = JSON.parse(line);
+                  } catch (_) {
+                    continue;
+                  }
+                  if (evt.type === 'progress') {
+                    const tot = evt.total || 0;
+                    const cur = evt.current || 0;
+                    const pct = tot > 0 ? Math.round((cur / tot) * 60) : 0;
+                    this.updateLibraryProgressModal({
+                      stage: 1,
+                      indeterminate: tot === 0 && evt.stage === 'scan',
+                      statusText:
+                        evt.stage === 'scan'
+                          ? 'Giai đoạn 1/2: Đang quét thư mục sách…'
+                          : evt.stage === 'index'
+                          ? 'Giai đoạn 1/2: Đang đưa sách mới lên kệ…'
+                          : `Giai đoạn 1/2: Kiểm tra & thêm sách (${cur}/${tot})`,
+                      currentFile: evt.fileName || '',
+                      added: evt.added || 0,
+                      skipped: evt.skipped || 0,
+                      total: tot,
+                      percent: pct,
+                    });
+                  } else if (evt.type === 'done') {
+                    if (Array.isArray(evt.books)) {
+                      this.serverBooks = evt.books;
+                      this.knownServerBookIds = new Set(evt.books.map((b) => b.id));
+                      window.PaperInkDB.setKV('libraryCatalog', this.serverBooks).catch(() => {});
+                    }
+                    totalAdded += evt.addedCount || 0;
+                    totalSkipped += evt.skippedDuplicates || 0;
+                    totalScanned += evt.count || 0;
+                    for (const b of evt.addedBooks || []) allAddedBooks.push(b);
+                    for (const s of evt.newSeriesNames || []) allNewSeries.add(s);
+                    for (const s of evt.updatedSeriesNames || []) allUpdatedSeries.add(s);
+                  }
+                }
               }
-              totalAdded += data.addedCount || 0;
-              totalSkipped += data.skippedDuplicates || 0;
-              for (const s of data.newSeriesNames || []) allNewSeries.add(s);
-              for (const s of data.updatedSeriesNames || []) allUpdatedSeries.add(s);
             }
           } catch (err) {
-            console.warn('[PaperInk AutoUpdate PC]', err);
+            console.warn('[PaperInk AutoUpdate Stream]', err);
+          }
+
+          if (!streamHandled) {
+            try {
+              const res = await fetch(this.apiUrl('/api/library/auto-update'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({}),
+              });
+              if (res.ok) {
+                const data = await res.json();
+                if (Array.isArray(data.books)) {
+                  this.serverBooks = data.books;
+                  this.knownServerBookIds = new Set(data.books.map((b) => b.id));
+                  window.PaperInkDB.setKV('libraryCatalog', this.serverBooks).catch(() => {});
+                }
+                totalAdded += data.addedCount || 0;
+                totalSkipped += data.skippedDuplicates || 0;
+                for (const b of data.addedBooks || []) allAddedBooks.push(b);
+                for (const s of data.newSeriesNames || []) allNewSeries.add(s);
+                for (const s of data.updatedSeriesNames || []) allUpdatedSeries.add(s);
+              }
+            } catch (err) {
+              console.warn('[PaperInk AutoUpdate PC]', err);
+            }
           }
         }
 
-        // 2. Also scan linked local device folder handle (if saved in IndexedDB on Phone/Tablet/Browser!)
+        // 2. Also scan linked local device folder handle (if saved in IndexedDB)
         let savedHandle = null;
         try {
           savedHandle = await window.PaperInkDB.getKV('deviceEpubDirHandle');
@@ -5707,10 +6257,16 @@
               ranAnySource = true;
               const localFiles = await this.walkDirectoryHandleEpubs(savedHandle, 3);
               if (localFiles.length > 0) {
-                const localRes = await this.importLocalEpubFiles(localFiles, { silentSummary: true });
+                totalScanned = Math.max(totalScanned, localFiles.length);
+                const localRes = await this.importLocalEpubFiles(localFiles, {
+                  silentSummary: true,
+                  reuseModal: true,
+                  deferClassify: true,
+                });
                 totalAdded += localRes.addedCount || 0;
                 totalSkipped += localRes.skippedDuplicates || 0;
                 for (const b of localRes.addedBooks || []) {
+                  allAddedBooks.push(b);
                   if (!b.series) continue;
                   const sk = b.series.trim().toLowerCase();
                   if (!prevSeriesSet.has(sk)) allNewSeries.add(b.series);
@@ -5722,7 +6278,7 @@
             console.warn('[PaperInk AutoUpdate LocalHandle]', err);
           }
         } else if (!this.isOnlineToServer && !skipPickerPrompt) {
-          // Offline standalone device with no folder linked yet -> prompt once to link device's EPUB folder!
+          this.closeLibraryProgressModal();
           this._isRunningSmartUpdate = false;
           btn?.classList.remove('updating');
           if (lbl) lbl.textContent = 'Update';
@@ -5733,17 +6289,39 @@
         if (ranAnySource) {
           this.updateSyncStatusUI();
           this.renderCurrentRoute();
+
           const seriesBits = [];
           if (allNewSeries.size > 0) seriesBits.push(`${allNewSeries.size} bộ mới`);
           if (allUpdatedSeries.size > 0) seriesBits.push(`bổ sung ${allUpdatedSeries.size} bộ đang có`);
           const seriesStr = seriesBits.length ? ` (${seriesBits.join(', ')})` : '';
-          const skipStr = totalSkipped > 0 ? ` · Đã bỏ qua ${totalSkipped} bản trùng` : '';
+          const skipStr = totalSkipped > 0 ? ` · bỏ qua ${totalSkipped} bản trùng` : '';
 
-          if (totalAdded > 0) {
-            this.toast(`Update xong: Đã thêm ${totalAdded} sách mới${seriesStr}${skipStr}!`);
+          if (allAddedBooks.length > 0) {
+            // Phase 2: Classify & assign series volume numbers AFTER books are already added & rendered!
+            await this.runPostImportClassificationPipeline(allAddedBooks, {
+              updateModal: true,
+              summaryPrefix: `Update xong: Đã thêm ${totalAdded} sách mới${seriesStr}`,
+              totalFiles: Math.max(totalScanned, totalAdded + totalSkipped),
+              skippedDuplicates: totalSkipped,
+            });
           } else {
-            this.toast(`Không có sách mới — Kệ đã đủ mọi bộ/quyển trên máy${skipStr}!`);
+            this.updateLibraryProgressModal({
+              done: true,
+              stage: 2,
+              indeterminate: false,
+              title: 'Thư viện đã được cập nhật',
+              subtitle: 'Mọi bộ truyện và đầu sách đều đã có sẵn trên kệ',
+              statusText: 'Không có sách mới để thêm',
+              currentFile: '',
+              added: 0,
+              skipped: totalSkipped,
+              total: Math.max(totalScanned, totalSkipped),
+              percent: 100,
+              summaryNote: `Kệ đã đủ mọi bộ/quyển trên máy${skipStr}.`,
+            });
           }
+        } else {
+          this.closeLibraryProgressModal();
         }
       } finally {
         this._isRunningSmartUpdate = false;
@@ -7159,7 +7737,10 @@
       const studioWasOpen = Boolean(document.getElementById('studio-sheet')?.classList.contains('open'));
       document
         .querySelectorAll('.sheet-panel.open, .sheet-backdrop.open, .modal-panel.open')
-        .forEach((el) => el.classList.remove('open'));
+        .forEach((el) => {
+          if (el.id === 'library-progress-modal' || el.id === 'library-progress-backdrop') return;
+          el.classList.remove('open');
+        });
       if (studioWasOpen) {
         this.applyBackgroundToDOM();
       }
@@ -7176,6 +7757,7 @@
 
     // ---- Event Binding ----
     bindUI() {
+      this.bindLibraryProgressEvents();
       // Bottom 5-tab bar
       document.querySelectorAll('.btab').forEach((btn) => {
         btn.addEventListener('click', () => this.setRoute(btn.dataset.route || 'shelf', null));

@@ -19,9 +19,19 @@ const PUBLIC_DIR = path.join(APP_DIR, 'public');
 const DATA_DIR = process.env.PAPERINK_DATA_DIR
   ? path.resolve(process.env.PAPERINK_DATA_DIR)
   : path.join(APP_DIR, 'data');
-const BOOKS_DIR = process.env.PAPERINK_BOOKS_DIR
+let BOOKS_DIR = process.env.PAPERINK_BOOKS_DIR
   ? path.resolve(process.env.PAPERINK_BOOKS_DIR)
   : path.resolve(APP_DIR, '..');
+if (!process.env.PAPERINK_BOOKS_DIR) {
+  try {
+    fs.accessSync(BOOKS_DIR, fs.constants.W_OK);
+  } catch (_) {
+    BOOKS_DIR = path.join(DATA_DIR, 'books');
+    try {
+      fs.mkdirSync(BOOKS_DIR, { recursive: true });
+    } catch (__) {}
+  }
+}
 
 const JSZIP_PATH = path.join(APP_DIR, 'node_modules', 'jszip', 'dist', 'jszip.min.js');
 
@@ -314,13 +324,13 @@ async function main() {
         return;
       }
 
-      // API: Smart 1-Click Auto-Update EPUBs from Machine (Adds ONLY new books/series, skips all duplicates!)
+      // API: Smart 1-Click Auto-Update EPUBs from Machine (Phase 1 fast add — classification runs in Phase 2!)
       if (req.method === 'POST' && pathname === '/api/library/auto-update') {
         const body = await readJsonBody(req).catch(() => ({}));
         const extraDirs = Array.isArray(body?.extraDirs) ? body.extraDirs : [];
+        const shouldEnrich = urlObj.searchParams.get('enrich') === '1';
         const updateRes = await library.autoUpdateFromMachine({ extraDirs });
 
-        // Unhide any newly added books if previously hidden, and trigger background Goodreads enrich for new items
         if (updateRes.addedCount > 0) {
           let stateChanged = false;
           for (const b of updateRes.addedBooks || []) {
@@ -331,13 +341,55 @@ async function main() {
           }
           if (stateChanged) stateStore.scheduleSave();
 
-          goodreads
-            .enrichLibraryAll(library, stateStore, { forceAllBooks: false })
-            .then(() => cloudSync.syncPush())
-            .catch(() => {});
+          if (shouldEnrich) {
+            goodreads
+              .enrichLibraryAll(library, stateStore, { forceAllBooks: false })
+              .then(() => cloudSync.syncPush())
+              .catch(() => {});
+          }
         }
 
         sendJson(res, 200, updateRes);
+        return;
+      }
+
+      // API: Streaming NDJSON Auto-Update with live per-file progress events
+      if (req.method === 'POST' && pathname === '/api/library/auto-update-stream') {
+        const body = await readJsonBody(req).catch(() => ({}));
+        const extraDirs = Array.isArray(body?.extraDirs) ? body.extraDirs : [];
+        res.writeHead(200, {
+          'Content-Type': 'application/x-ndjson; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive',
+          'X-Accel-Buffering': 'no',
+        });
+        const writeEvt = (obj) => {
+          if (res.writableEnded || res.destroyed) return;
+          try {
+            res.write(JSON.stringify(obj) + '\n');
+          } catch (_) {}
+        };
+        try {
+          const updateRes = await library.autoUpdateFromMachine({
+            extraDirs,
+            onProgress: (prog) => writeEvt({ type: 'progress', ...prog }),
+          });
+          if (updateRes.addedCount > 0) {
+            let stateChanged = false;
+            for (const b of updateRes.addedBooks || []) {
+              if (b?.id && stateStore.state.hiddenBookIds?.[b.id]) {
+                delete stateStore.state.hiddenBookIds[b.id];
+                stateChanged = true;
+              }
+            }
+            if (stateChanged) stateStore.scheduleSave();
+          }
+          writeEvt({ type: 'done', ...updateRes });
+        } catch (err) {
+          writeEvt({ type: 'error', error: err.message || 'Auto-update failed' });
+        } finally {
+          if (!res.writableEnded) res.end();
+        }
         return;
       }
 
@@ -478,58 +530,68 @@ async function main() {
         const tmpPath = path.join(DATA_DIR, `.upload_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.epub`);
         await fsp.writeFile(tmpPath, buf);
 
-        let dupInfo = { duplicate: false, matchedBook: null };
         try {
-          dupInfo = await library.checkCandidateDuplicate(tmpPath, safeName);
-        } catch (_) {}
+          let dupInfo = { duplicate: false, matchedBook: null };
+          try {
+            dupInfo = await library.checkCandidateDuplicate(tmpPath, safeName);
+          } catch (_) {}
 
-        if (dupInfo.duplicate) {
-          await fsp.unlink(tmpPath).catch(() => {});
-          const publicList = library.getPublicList();
-          const matchedPublic =
-            (dupInfo.matchedBook?.id && publicList.find((b) => b.id === dupInfo.matchedBook.id)) || null;
+          if (dupInfo.duplicate) {
+            const publicList = library.getPublicList();
+            const matchedPublic =
+              (dupInfo.matchedBook?.id && publicList.find((b) => b.id === dupInfo.matchedBook.id)) || null;
+            sendJson(res, 200, {
+              ok: true,
+              duplicate: true,
+              fileName: dupInfo.matchedBook?.fileName || safeName,
+              book: matchedPublic,
+              count: library.books.length,
+              books: publicList,
+            });
+            return;
+          }
+
+          await fsp.mkdir(BOOKS_DIR, { recursive: true }).catch(() => {});
+          let targetName = safeName;
+          let targetPath = path.join(BOOKS_DIR, targetName);
+          const parsedName = path.parse(safeName);
+
+          for (let suffix = 1; suffix <= 99; suffix++) {
+            try {
+              await fsp.stat(targetPath);
+              targetName = `${parsedName.name}_${suffix}${parsedName.ext}`;
+              targetPath = path.join(BOOKS_DIR, targetName);
+            } catch (_) {
+              break;
+            }
+          }
+
+          await fsp.rename(tmpPath, targetPath).catch(async () => {
+            await fsp.copyFile(tmpPath, targetPath);
+            await fsp.unlink(tmpPath).catch(() => {});
+          });
+
+          const deferScan = urlObj.searchParams.get('deferScan') === '1';
+          let uploadedBook = null;
+          if (deferScan && typeof library.addSingleFileFast === 'function') {
+            uploadedBook = await library.addSingleFileFast(targetPath, targetName);
+          } else {
+            await library.scan();
+            uploadedBook =
+              library.getPublicList().find((b) => b.fileName === targetName) || null;
+          }
           sendJson(res, 200, {
             ok: true,
-            duplicate: true,
-            fileName: dupInfo.matchedBook?.fileName || safeName,
-            book: matchedPublic,
+            duplicate: false,
+            fileName: targetName,
+            book: uploadedBook,
             count: library.books.length,
-            books: publicList,
+            books: library.getPublicList(),
           });
           return;
-        }
-
-        let targetName = safeName;
-        let targetPath = path.join(BOOKS_DIR, targetName);
-        const parsedName = path.parse(safeName);
-
-        for (let suffix = 1; suffix <= 99; suffix++) {
-          try {
-            await fsp.stat(targetPath);
-            targetName = `${parsedName.name}_${suffix}${parsedName.ext}`;
-            targetPath = path.join(BOOKS_DIR, targetName);
-          } catch (_) {
-            break;
-          }
-        }
-
-        await fsp.rename(tmpPath, targetPath).catch(async () => {
-          await fsp.copyFile(tmpPath, targetPath);
+        } finally {
           await fsp.unlink(tmpPath).catch(() => {});
-        });
-
-        await library.scan();
-        const uploadedBook =
-          library.getPublicList().find((b) => b.fileName === targetName) || null;
-        sendJson(res, 200, {
-          ok: true,
-          duplicate: false,
-          fileName: targetName,
-          book: uploadedBook,
-          count: library.books.length,
-          books: library.getPublicList(),
-        });
-        return;
+        }
       }
 
       // API: Book cover

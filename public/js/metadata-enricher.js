@@ -132,24 +132,52 @@
     return out.join(', ');
   }
 
+  function romanToInt(str) {
+    const s = String(str || '').trim().toUpperCase();
+    if (!s || !/^[IVXL]+$/.test(s)) return null;
+    const vals = { I: 1, V: 5, X: 10, L: 50 };
+    let total = 0;
+    for (let i = 0; i < s.length; i++) {
+      const cur = vals[s[i]];
+      const next = vals[s[i + 1]] || 0;
+      if (!cur) return null;
+      if (cur < next) total -= cur;
+      else total += cur;
+    }
+    return total > 0 && total <= 50 ? total : null;
+  }
+
   function parseNumberWord(token) {
     if (token == null) return null;
-    const s = String(token).trim().toLowerCase();
-    const num = parseFloat(s);
-    if (!Number.isNaN(num)) return num;
+    const s = String(token).trim().toLowerCase().replace(/(st|nd|rd|th)$/i, '');
+    if (!s) return null;
+    if (/^(prequel|prologue|tiền truyện)$/i.test(s)) return 0.5;
+    if (/^\d+(?:\.\d+)?$/.test(s)) {
+      const num = parseFloat(s);
+      return Number.isNaN(num) ? null : num;
+    }
     const map = {
-      one: 1, first: 1, i: 1, một: 1,
-      two: 2, second: 2, ii: 2, hai: 2,
-      three: 3, third: 3, iii: 3, ba: 3,
-      four: 4, fourth: 4, iv: 4, bốn: 4,
-      five: 5, fifth: 5, v: 5, năm: 5,
-      six: 6, sixth: 6, vi: 6, sáu: 6,
-      seven: 7, seventh: 7, vii: 7, bảy: 7,
-      eight: 8, eighth: 8, viii: 8, tám: 8,
-      nine: 9, ninth: 9, ix: 9, chín: 9,
-      ten: 10, tenth: 10, x: 10, mười: 10,
+      zero: 0, không: 0,
+      one: 1, first: 1, một: 1, nhất: 1,
+      two: 2, second: 2, hai: 2, nhì: 2,
+      three: 3, third: 3, ba: 3,
+      four: 4, fourth: 4, bốn: 4, tư: 4,
+      five: 5, fifth: 5, năm: 5, lăm: 5,
+      six: 6, sixth: 6, sáu: 6,
+      seven: 7, seventh: 7, bảy: 7,
+      eight: 8, eighth: 8, tám: 8,
+      nine: 9, ninth: 9, chín: 9,
+      ten: 10, tenth: 10, mười: 10,
+      eleven: 11, eleventh: 11,
+      twelve: 12, twelfth: 12,
+      thirteen: 13, thirteenth: 13,
+      fourteen: 14, fourteenth: 14,
+      fifteen: 15, fifteenth: 15,
+      sixteen: 16, seventeenth: 17, eighteen: 18, nineteen: 19, twenty: 20,
     };
-    return map[s] ?? null;
+    if (map[s] !== undefined) return map[s];
+    const roman = romanToInt(s);
+    return roman != null ? roman : null;
   }
 
   function normalizePersonTokens(str) {
@@ -267,6 +295,60 @@
     return s;
   }
 
+  function extractVolumeIndexHint(title = '', fileName = '', description = '') {
+    const cleanFile = decodeEntities(String(fileName || ''))
+      .replace(/\.epub$/i, '')
+      .replace(/#(\d+)_(\d+)\b/g, '#$1.$2')
+      .replace(/^_?OceanofPDF\.com_/i, '')
+      .replace(/\s*\((?:z-library|z-lib|1lib)[^)]*\)/gi, '')
+      .replace(/\s*--\s*Anna[’']?s Archive.*$/i, '')
+      .replace(/\s*\(\d\)(?=\s*\([^()]+\)\s*$|\s*$)/g, '')
+      .replace(/_/g, ' ')
+      .trim();
+    const primary = `${title || ''} ${cleanFile}`;
+
+    // 1. Explicit markers: #3, #0.5, Book 3, Book III, Vol. 2, Tập 03, Quyển 2, Cuốn 4, Part IV, No. 5, (3 of 5)
+    const patterns = [
+      /(?:#|\b(?:book|bk\.?|vol\.?|volume|part|tập|tap|quyển|quyen|cuốn|cuon|phần|phan|no\.?)\s*)(\d+(?:\.\d+)?)\b/i,
+      /\b(?:book|vol\.?|volume|part|tập|tap|quyển|quyen|cuốn|cuon|phần|phan)\s+([ivxl]{1,5}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười)\b/i,
+      /\((\d+(?:\.\d+)?)\s*(?:of|\/)\s*\d+\)/i,
+      /^\s*(\d{1,3}(?:\.\d+)?)\s*[-–—:.]\s+\S/,
+      /\b(?:prequel|prologue|tiền truyện|tien truyen)\b/i,
+    ];
+    for (const re of patterns) {
+      const m = primary.match(re);
+      if (!m) continue;
+      if (!m[1]) return 0.5;
+      const n = parseNumberWord(m[1]);
+      if (n != null && !Number.isNaN(n) && n >= 0 && n < 500 && !(n >= 1800 && n <= 2099)) {
+        return n;
+      }
+    }
+
+    // 2. Description markers: "book two of the...", "3rd novel in the..."
+    if (description) {
+      const descRe = [
+        /\b(?:book|volume|novel|novella|installment|part)\s+(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|prequel|\d+(?:\.\d+)?)\s+(?:of|in)\b/i,
+        /\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|\d+(?:st|nd|rd|th))\s+(?:book|novel|novella|installment|thriller|mystery|volume)\s+(?:in|of)\b/i,
+      ];
+      for (const re of descRe) {
+        const md = description.match(re);
+        if (md && md[1]) {
+          const n = parseNumberWord(md[1]);
+          if (n != null && !Number.isNaN(n) && n >= 0 && n < 500) return n;
+        }
+      }
+    }
+
+    // 3. Last resort: standalone trailing number (not a year) in title like "Sherlock Holmes 2"
+    const trail = String(title || '').match(/\s(\d{1,2}(?:\.\d+)?)\s*$/);
+    if (trail) {
+      const n = parseFloat(trail[1]);
+      if (!Number.isNaN(n) && n > 0 && n < 100) return n;
+    }
+    return null;
+  }
+
   function extractSeriesFromText(title = '', fileName = '', description = '', author = '') {
     let series = '';
     let seriesIndex = null;
@@ -375,14 +457,14 @@
       }
     }
 
-    // Pattern: "Đấu Phá Thương Khung - Tập 3" / "Title - Quyển 2" (only when prefix is NOT the author!)
+    // Pattern: "Đấu Phá Thương Khung - Tập 3" / "Title - Quyển 2" / "Title - Cuốn 4" / "Vol. III" (only when prefix is NOT the author!)
     if (!series && cleanTitle) {
-      const viRe = /^(.{2,55}?)\s*[-–—:,]?\s*(?:tập|quyển|phần|book|vol\.?)\s*(\d+(?:\.\d+)?)\b/i;
+      const viRe = /^(.{2,55}?)\s*[-–—:,]?\s*(?:tập|quyển|phần|cuốn|book|vol\.?|volume|part|no\.?)\s*(\d+(?:\.\d+)?|[ivxl]+)\b/i;
       const m = cleanTitle.match(viRe);
       if (m) {
         const cand = cleanSeriesName(m[1], author);
-        const idx = parseFloat(m[2]);
-        if (cand && !Number.isNaN(idx) && idx > 0 && idx < 500) {
+        const idx = parseNumberWord(m[2]);
+        if (cand && idx != null && !Number.isNaN(idx) && idx >= 0 && idx < 500) {
           series = cand;
           seriesIndex = idx;
         }
@@ -393,17 +475,17 @@
     if (!series && description) {
       const descPatterns = [
         {
-          re: /\b(?:book|volume|novel|novella|installment|part)\s+(one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(?:of|in)\s+(?:the\s+)?(?:[a-z]+[- ][a-z]+\s+)?([A-Z0-9][A-Za-z0-9'\s&-]{2,48}?)\s+(?:series|trilogy|saga|quartet|cycle|sequence)\b/i,
+          re: /\b(?:book|volume|novel|novella|installment|part)\s+(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|prequel|\d+(?:\.\d+)?)\s+(?:of|in)\s+(?:the\s+)?(?:[a-z]+[- ][a-z]+\s+)?([A-Z0-9][A-Za-z0-9'\s&-]{2,48}?)\s+(?:series|trilogy|saga|quartet|cycle|sequence)\b/i,
           idxGroup: 1,
           serGroup: 2,
         },
         {
-          re: /\b(?:book|volume|novel|novella|installment|part)\s+(one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(?:of|in)\s+(?:the\s+)?([A-Z0-9][A-Za-z0-9'\s&-]{2,48}?\s+chronicles?)\b/i,
+          re: /\b(?:book|volume|novel|novella|installment|part)\s+(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|prequel|\d+(?:\.\d+)?)\s+(?:of|in)\s+(?:the\s+)?([A-Z0-9][A-Za-z0-9'\s&-]{2,48}?\s+chronicles?)\b/i,
           idxGroup: 1,
           serGroup: 2,
         },
         {
-          re: /\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d+(?:st|nd|rd|th))\s+(?:(?:book|novel|novella|installment|thriller|mystery)\s+)?(?:in|of)\s+(?:the\s+)?(?:[a-z]+[- ][a-z]+\s+)?([A-Z0-9][A-Za-z0-9'\s&-]{2,48}?)\s+(?:series|trilogy|saga|sequence|mysteries|mystery|thriller)\b/i,
+          re: /\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|prequel|\d+(?:st|nd|rd|th))\s+(?:(?:book|novel|novella|installment|thriller|mystery)\s+)?(?:in|of)\s+(?:the\s+)?(?:[a-z]+[- ][a-z]+\s+)?([A-Z0-9][A-Za-z0-9'\s&-]{2,48}?)\s+(?:series|trilogy|saga|sequence|mysteries|mystery|thriller)\b/i,
           idxGroup: 1,
           serGroup: 2,
         },
@@ -422,15 +504,9 @@
       }
     }
 
-    // Index fallback from filename/title if series already known
+    // Index fallback from filename/title/description if series already known
     if (series && seriesIndex == null) {
-      const idxMatch = `${cleanedFileSource} ${title}`.match(
-        /(?:#|book\s+|bk\.?\s*|vol\.?\s*|tập\s+|quyển\s+)(\d+(?:\.\d+)?)\b/i
-      );
-      if (idxMatch) {
-        const n = parseFloat(idxMatch[1]);
-        if (!Number.isNaN(n) && n >= 0 && n < 500) seriesIndex = n;
-      }
+      seriesIndex = extractVolumeIndexHint(title, fileName, description);
     }
 
     // Clean leftover subtitle noise from title (e.g. ": A Novel", "_ A Novel", "(Previously Published As ...)")
@@ -715,10 +791,41 @@
       re: /\b(light novel|isekai|manga|anime|shonen|seinen|manhwa)\b|light novel|tiểu thuyết nhẹ|chuyển sinh/i,
     },
     {
+      genre: 'Adventure & Action',
+      tag: 'Phiêu lưu',
+      re: /\b(adventure|expedition|treasure hunt|lost city|archaeolog|explorer|survival|quest|pirate|shipwreck|jungle|escape|heist)\b|phiêu lưu|thám hiểm|kho báu|sinh tồn|hành động/i,
+      excludeIf: /\b(business|self-help|investing|macroeconomics)\b/i,
+    },
+    {
+      genre: 'Essays & Travel',
+      tag: 'Tản văn · Du ký',
+      re: /\b(essay|essays|travelogue|travel memoir|collected essays|reflections on)\b|tản văn|tùy bút|du ký|ghi chép du lịch/i,
+    },
+    {
+      genre: 'Children & Middle Grade',
+      tag: 'Thiếu nhi',
+      re: /\b(children'?s|middle grade|picture book|fairy tale|fable|bedtime story)\b|thiếu nhi|cổ tích|truyện trẻ em|đồng thoại/i,
+    },
+    {
       genre: 'Young Adult',
       tag: 'Tuổi mới lớn',
       re: /\b(young adult|ya fiction|juvenile fiction|teen\s*&\s*young adult|coming-of-age|coming of age)\b|tuổi mới lớn|văn học tuổi teen|thanh xuân vườn trường/i,
     },
+  ];
+
+  // Author & Series Priors for fast accurate classification even when EPUB lacks OPF subjects/blurb
+  const AUTHOR_GENRE_PRIORS = [
+    { re: /\b(agatha christie|arthur conan doyle|keigo higashino|higashino keigo|robert galbraith|michael connelly|harlan coben|richard osman|anthony horowitz|tana french|louise penny|elizabeth george|val mcdermid|robert bryndza|angela marsons|c\.?\s*j\.?\s*sansom)\b/i, genre: 'Mystery & Detective', tag: 'Trinh thám' },
+    { re: /\b(lee child|david baldacci|daniel silva|james patterson|freida mcfadden|gillian flynn|paula hawkins|john grisham|brad thor|mark greaney|vince flynn|s\.?\s*a\.?\s*cosby|alice feeney|lisa jewell|ruth ware|kimberly belle)\b/i, genre: 'Thriller & Suspense', tag: 'Giật gân' },
+    { re: /\b(isaac asimov|frank herbert|arthur c\.?\s*clarke|philip k\.?\s*dick|liu cixin|andy weir|blake crouch|pierce brown|octavia butler|ursula k\.?\s*le guin|neal stephenson|dan simmons)\b/i, genre: 'Sci-Fi', tag: 'Khoa học VT' },
+    { re: /\b(j\.?\s*k\.?\s*rowling|j\.?\s*r\.?\s*r\.?\s*tolkien|brandon sanderson|george r\.?\s*r\.?\s*martin|patrick rothfuss|sarah j\.?\s*maas|rebecca yarros|robin hobb|joe abercrombie|kim dung|cổ long|thiên tàm thổ đậu|đường gia tam thiếu|mặc hương đồng khứu)\b/i, genre: 'Fantasy', tag: 'Kỳ ảo' },
+    { re: /\b(stephen king|clive barker|shirley jackson|paul tremblay|grady hendrix|darcy coates|h\.?\s*p\.?\s*lovecraft|junji ito)\b/i, genre: 'Horror', tag: 'Kinh dị' },
+    { re: /\b(colleen hoover|emily henry|ali hazelwood|abby jimenez|laurie gilmore|nicholas sparks|jojo moyes)\b/i, genre: 'Romance', tag: 'Tình cảm' },
+    { re: /\b(nguyễn nhật ánh|john green|suzanne collins|rick riordan|leigh bardugo|holly black)\b/i, genre: 'Young Adult', tag: 'Tuổi mới lớn' },
+    { re: /\b(james clear|cal newport|dale carnegie|stephen covey|charles duhigg|mark manson|ryan holiday)\b/i, genre: 'Self-Help & Productivity', tag: 'Phát triển bản thân' },
+    { re: /\b(yuval noah harari|malcolm gladwell|jared diamond|bill bryson|walter isaacson)\b/i, genre: 'History & Society', tag: 'Xã hội · Khảo cứu' },
+    { re: /\b(daniel kahneman|viktor frankl|marcus aurelius|epictetus|seneca|friedrich nietzsche|carl jung|sigmund freud)\b/i, genre: 'Psychology & Philosophy', tag: 'Tâm lý · Triết học' },
+    { re: /\b(haruki murakami|fyodor dostoevsky|leo tolstoy|jane austen|charles dickens|george orwell|franz kafka|toshikazu kawaguchi|hwang bo-reum|kim ji-yun|nguyen nhat anh)\b/i, genre: 'Classic & Literary Fiction', tag: 'Văn học · Chữa lành' },
   ];
 
   // Comprehensive Multi-Paragraph Literary Genre Descriptions (Bilingual / Vietnamese)
@@ -757,6 +864,12 @@
       'Light Novel & Manga mang phong cách kể chuyện trẻ trung, giàu tính thị giác, nhịp điệu linh hoạt và trí tưởng tượng phóng khoáng đặc trưng của văn hóa đại chúng Nhật Bản – Á Đông. Từ những cuộc phiêu lưu chuyển sinh sang thế giới khác (Isekai), giả tưởng học đường cho tới trinh thám đời thường dí dỏm, thể loại này luôn tạo nên thế giới nhân vật sống động và giàu cá tính.\n\nSự kết hợp giữa cốt truyện lôi cuốn, hội thoại tự nhiên và cảm xúc trong trẻo giúp dòng sách này trở thành lựa chọn giải trí tuyệt vời sau những giờ làm việc căng thẳng.',
     'Young Adult':
       'Văn học Tuổi mới lớn (Young Adult / YA) khắc họa chân thực ngưỡng cửa trưởng thành đầy bão giông nhưng cũng rực rỡ ước mơ của tuổi trẻ — nơi những rung động đầu đời, tình bạn tri kỷ, nỗi chênh vênh định hình bản sắc cá nhân và lòng dũng cảm đối diện mất mát đan xen mãnh liệt.\n\nDù đặt trong bối cảnh hiện đại, học đường hay giả tưởng kịch tính, các tác phẩm YA luôn chạm tới trái tim người đọc ở mọi lứa tuổi nhờ sự chân thành, nồng nhiệt và khát vọng vươn tới ánh sáng.',
+    'Adventure & Action':
+      'Phiêu lưu & Hành động (Adventure & Action) đưa người đọc dấn thân vào những chuyến thám hiểm kỳ vĩ qua rừng rậm hoang sơ, đại dương sâu thẳm, thành phố cổ bị lãng quên hay những phi vụ chạy đua nghẹt thở. Nhịp truyện sôi nổi, bối cảnh rộng mở và tinh thần khám phá không giới hạn tạo nên sức lôi cuốn khó cưỡng.\n\nTừng thử thách sinh tồn, mật mã cổ đại và tình đồng đội gắn kết giúp người đọc trải nghiệm cảm giác hồi hộp, tự do và đầy năng lượng.',
+    'Essays & Travel':
+      'Tản văn & Du ký (Essays & Travel) ghi lại những chiêm nghiệm tinh tế về đời sống, văn hóa, ký ức và những vùng đất xa xôi qua lăng kính cá nhân giàu chất thơ của tác giả. Không bị ràng buộc bởi cốt truyện kịch tính, dòng sách này chinh phục độc giả bằng giọng văn chân thành, quan sát sắc sảo và nhịp điệu khoan thai.\n\nĐây là lựa chọn hoàn hảo cho những buổi tối yên tĩnh, giúp mở rộng tầm mắt về thế giới và lắng dịu tâm hồn.',
+    'Children & Middle Grade':
+      'Văn học Thiếu nhi & Đồng thoại (Children & Middle Grade) mở ra khu vườn trí tưởng tượng trong trẻo, hài hước và giàu tính nhân văn dành cho độc giả nhỏ tuổi lẫn những người lớn muốn tìm lại tuổi thơ. Qua những nhân vật đáng yêu, bài học về lòng tốt, sự dũng cảm và tình bạn luôn được truyền tải một cách tự nhiên, ấm áp.\n\nNhững câu chuyện nhẹ nhàng nhưng sâu sắc này bồi đắp niềm yêu thích đọc sách và sự đồng cảm từ những trang đầu đời.',
     'General Fiction':
       'Văn học Tổng hợp (General Fiction) bao gồm những câu chuyện đa sắc màu phản ánh muôn mặt đời sống xã hội, các mối quan hệ gia đình, tình bạn và hành trình nội tâm của con người hiện đại. Không bị giới hạn trong một khuôn mẫu thể loại cứng nhắc, mỗi cuốn sách mang một giọng điệu riêng biệt và giàu sức gợi.\n\nĐây là không gian dành cho những độc giả yêu thích sự tự do khám phá những miền cảm xúc mới mẻ qua từng trang viết.',
   };
@@ -779,6 +892,9 @@
     'Khoa học · Công nghệ': 'Science & Tech',
     'Tiểu sử · Hồi ký': 'Biography & Memoir',
     'Light Novel': 'Light Novel & Manga',
+    'Phiêu lưu': 'Adventure & Action',
+    'Tản văn · Du ký': 'Essays & Travel',
+    'Thiếu nhi': 'Children & Middle Grade',
     'Tuổi mới lớn': 'Young Adult',
   };
 
@@ -947,35 +1063,74 @@
 
   function inferGenresAndTags({ title = '', author = '', description = '', subjects = [], series = '', language = '', size = 0 }) {
     const fromSub = normalizeSubjectsToGenres(subjects, { strictCanonical: true });
-    const genres = [...fromSub.genres];
+    const scoreMap = new Map(); // genre -> score
+    const tagByGenre = new Map(); // genre -> canonical tag
     const tags = [...fromSub.tags];
-    const seenG = new Set(genres.map((g) => g.toLowerCase()));
     const seenT = new Set(tags.map((t) => t.toLowerCase()));
 
-    const pushG = (g) => {
-      const k = g.toLowerCase();
-      if (!seenG.has(k) && genres.length < 3) {
-        seenG.add(k);
-        genres.push(g);
-      }
+    for (const rule of GENRE_RULES) {
+      tagByGenre.set(rule.genre, rule.tag);
+    }
+
+    const addScore = (genre, pts, tag = '') => {
+      if (!genre || genre === 'General Fiction') return;
+      scoreMap.set(genre, (scoreMap.get(genre) || 0) + pts);
+      if (tag) pushT(tag);
     };
+
     const pushT = (t) => {
-      const k = t.toLowerCase();
-      if (t && !seenT.has(k) && tags.length < 6) {
+      const k = String(t || '').toLowerCase();
+      if (t && !seenT.has(k) && tags.length < 8) {
         seenT.add(k);
         tags.push(t);
       }
     };
 
-    const hay = `${title} ${author} ${series} ${description}`;
-    for (const rule of GENRE_RULES) {
-      if (rule.re.test(hay) && !(rule.excludeIf && rule.excludeIf.test(hay))) {
-        pushG(rule.genre);
-        pushT(rule.tag);
+    // Signal 1: Explicit OPF / API subjects (+4)
+    fromSub.genres.forEach((g, idx) => {
+      addScore(g, idx === 0 ? 5 : 4, tagByGenre.get(g) || '');
+    });
+
+    // Signal 2: Author / Series curated priors (+4)
+    const authorSeriesHay = `${author || ''} ${series || ''}`;
+    for (const prior of AUTHOR_GENRE_PRIORS) {
+      if (prior.re.test(authorSeriesHay)) {
+        addScore(prior.genre, 4, prior.tag);
       }
     }
 
-    if (/\bpsychological\s+(?:thriller|suspense)\b|\bdomestic\s+noir\b/i.test(hay)) {
+    // Signal 3 & 4: Title/Series match (+3) vs Description match (+1), respecting excludeIf
+    const titleSeriesHay = `${title || ''} ${series || ''}`;
+    const descHay = `${description || ''}`;
+    const fullHay = `${titleSeriesHay} ${author || ''} ${descHay}`;
+
+    for (const rule of GENRE_RULES) {
+      if (rule.excludeIf && rule.excludeIf.test(fullHay)) continue;
+      let matched = false;
+      if (rule.re.test(titleSeriesHay)) {
+        addScore(rule.genre, 3, rule.tag);
+        matched = true;
+      }
+      if (descHay && rule.re.test(descHay)) {
+        addScore(rule.genre, matched ? 1 : 1.5, rule.tag);
+      }
+    }
+
+    // Slight suppression for Romance when Thriller/Mystery/Horror strongly dominate and Romance only got a weak blurb hit
+    const strongCrime =
+      (scoreMap.get('Thriller & Suspense') || 0) + (scoreMap.get('Mystery & Detective') || 0) + (scoreMap.get('Horror') || 0);
+    if (strongCrime >= 4 && (scoreMap.get('Romance') || 0) > 0 && (scoreMap.get('Romance') || 0) <= 2) {
+      scoreMap.delete('Romance');
+    }
+
+    const sortedGenres = Array.from(scoreMap.entries())
+      .filter(([, s]) => s >= 1)
+      .sort((a, b) => b[1] - a[1])
+      .map(([g]) => g);
+
+    const genres = sortedGenres.slice(0, 3);
+
+    if (/\bpsychological\s+(?:thriller|suspense)\b|\bdomestic\s+noir\b/i.test(fullHay)) {
       pushT('Tâm lý tội phạm');
     }
 
@@ -983,12 +1138,19 @@
       genres.push('Classic & Literary Fiction');
     }
 
+    // Ensure primary genre tag is placed prominently near the front
+    const primaryTag = tagByGenre.get(genres[0]);
+    if (primaryTag && !seenT.has(primaryTag.toLowerCase())) {
+      tags.unshift(primaryTag);
+      seenT.add(primaryTag.toLowerCase());
+    }
+
     // Add useful smart discovery tags
     const langTag = detectLanguageTag(language, title, description);
     if (langTag) pushT(langTag);
 
     if (series) pushT('Theo bộ');
-    if (/\b(bestseller|new york times|pulitzer|nobel|booker prize|hugo award|nebula award|award[- ]winning)\b|bán chạy|giải thưởng/i.test(hay)) {
+    if (/\b(bestseller|new york times|pulitzer|nobel|booker prize|hugo award|nebula award|award[- ]winning)\b|bán chạy|giải thưởng/i.test(fullHay)) {
       pushT('Nổi bật');
     }
     if (size > 0) {
@@ -997,6 +1159,102 @@
     }
 
     return { genres: genres.slice(0, 3), tags: tags.slice(0, 6) };
+  }
+
+  function extractPubYearHint(book = {}) {
+    const hay = `${book.fileName || ''} ${book.title || ''} ${(book.description || '').slice(0, 320)}`;
+    const m = hay.match(/\b(19[5-9]\d|20[0-3]\d)\b/);
+    return m ? Number(m[1]) : 9999;
+  }
+
+  /**
+   * Guarantees EVERY book belonging to a series has a valid numeric `seriesIndex`.
+   * 1) Keeps existing valid numeric indices.
+   * 2) Recovers hints from title / filename / description (including Roman numerals, Vietnamese Tập/Quyển/Cuốn, prequels).
+   * 3) Deterministically assigns unused integers (1, 2, 3...) to any remaining unnumbered books in that series.
+   */
+  function assignSeriesVolumeNumbers(books) {
+    if (!Array.isArray(books) || books.length === 0) return books;
+
+    const groups = new Map(); // canonicalSeriesKey -> book[]
+    for (const b of books) {
+      if (!b || !b.series) continue;
+      const key = String(b.series)
+        .trim()
+        .toLowerCase()
+        .replace(/^(?:the|a|an)\s+/i, '')
+        .replace(/[’']/g, "'")
+        .replace(/\s+/g, ' ');
+      if (!key) continue;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(b);
+    }
+
+    for (const group of groups.values()) {
+      const usedNums = new Set();
+      const pending = [];
+
+      // Pass 1: preserve valid existing numeric seriesIndex
+      for (const b of group) {
+        const rawIdx = b.seriesIndex;
+        const num = rawIdx !== null && rawIdx !== undefined && rawIdx !== '' ? Number(rawIdx) : NaN;
+        if (Number.isFinite(num) && num >= 0) {
+          b.seriesIndex = num;
+          usedNums.add(num);
+        } else {
+          b.seriesIndex = null;
+          pending.push(b);
+        }
+      }
+
+      if (pending.length === 0) continue;
+
+      // Pass 2: recover volume hints from title, filename, description
+      const stillMissing = [];
+      for (const b of pending) {
+        const hint =
+          typeof extractVolumeIndexHint === 'function'
+            ? extractVolumeIndexHint(b.title || '', b.fileName || '', b.description || '')
+            : null;
+        if (hint !== null && Number.isFinite(hint) && hint >= 0 && !usedNums.has(hint)) {
+          b.seriesIndex = hint;
+          b.seriesIndexAuto = true;
+          usedNums.add(hint);
+        } else {
+          stillMissing.push(b);
+        }
+      }
+
+      if (stillMissing.length === 0) continue;
+
+      // Pass 3: deterministic ordering for remaining unnumbered books
+      stillMissing.sort((a, b) => {
+        const ya = extractPubYearHint(a);
+        const yb = extractPubYearHint(b);
+        if (ya !== yb) return ya - yb;
+        const fa = String(a.fileName || '');
+        const fb = String(b.fileName || '');
+        if (fa && fb) {
+          const fnCmp = fa.localeCompare(fb, undefined, { numeric: true, sensitivity: 'base' });
+          if (fnCmp !== 0) return fnCmp;
+        }
+        const ma = Number(a.mtimeMs || a.savedAt || 0);
+        const mb = Number(b.mtimeMs || b.savedAt || 0);
+        if (ma && mb && ma !== mb) return ma - mb;
+        return String(a.title || '').localeCompare(String(b.title || ''), undefined, { numeric: true, sensitivity: 'base' });
+      });
+
+      let nextInt = 1;
+      for (const b of stillMissing) {
+        while (usedNums.has(nextInt)) nextInt++;
+        b.seriesIndex = nextInt;
+        b.seriesIndexAuto = true;
+        usedNums.add(nextInt);
+        nextInt++;
+      }
+    }
+
+    return books;
   }
 
   // Cross-catalog intelligence: unify inverted 2-token author names ("Belle Kimberly" -> "Kimberly Belle")
@@ -1105,6 +1363,63 @@
       const mapped = seriesRemap.get(`${aKey}::${b.series}`);
       if (mapped) b.series = mapped;
     }
+
+    // 3. Series-level genre consensus: propagate majority specific genre to generic/weak members in multi-book series
+    const seriesBuckets = new Map();
+    for (const b of books) {
+      if (!b.series) continue;
+      const sKey = b.series.toLowerCase().replace(/^(?:the|a|an)\s+/i, '').trim();
+      if (!sKey) continue;
+      if (!seriesBuckets.has(sKey)) seriesBuckets.set(sKey, []);
+      seriesBuckets.get(sKey).push(b);
+    }
+
+    for (const members of seriesBuckets.values()) {
+      if (members.length < 2) continue;
+      const freq = new Map();
+      for (const m of members) {
+        const gs = Array.isArray(m.genres) ? m.genres : [];
+        for (const g of gs) {
+          if (!g || g === 'General Fiction') continue;
+          freq.set(g, (freq.get(g) || 0) + 1);
+        }
+      }
+      if (!freq.size) continue;
+      const ranked = Array.from(freq.entries()).sort((a, b) => b[1] - a[1]);
+      const [topGenre, topCount] = ranked[0];
+      const consensusGenres = ranked
+        .filter(([g, cnt]) => cnt >= Math.ceil(members.length * 0.5) && g !== 'General Fiction')
+        .map(([g]) => g)
+        .slice(0, 2);
+      if (!consensusGenres.length && topCount >= 2 && topGenre !== 'Classic & Literary Fiction') {
+        consensusGenres.push(topGenre);
+      }
+      if (!consensusGenres.length) continue;
+
+      for (const m of members) {
+        const cur = Array.isArray(m.genres) ? m.genres.filter(Boolean) : [];
+        const isGenericOnly =
+          cur.length === 0 ||
+          cur.every((g) => g === 'General Fiction') ||
+          (cur.length === 1 && cur[0] === 'Classic & Literary Fiction' && consensusGenres[0] !== 'Classic & Literary Fiction');
+        if (isGenericOnly) {
+          m.genres = [...consensusGenres];
+        } else {
+          // Ensure primary consensus genre appears if missing and list has room
+          const next = [...cur];
+          for (const cg of consensusGenres) {
+            if (next.length >= 3) break;
+            if (!next.some((x) => x.toLowerCase() === cg.toLowerCase())) {
+              next.push(cg);
+            }
+          }
+          m.genres = next;
+        }
+      }
+    }
+
+    // 4. Mandatory series volume numbering: EVERY book inside a series MUST receive a numeric seriesIndex!
+    assignSeriesVolumeNumbers(books);
 
     return books;
   }
@@ -1852,6 +2167,10 @@
     enrichSeriesOnline,
     getGenreTaxonomyDescription,
     GENRE_TAXONOMY_DESCRIPTIONS,
+    romanToInt,
+    parseNumberWord,
+    extractVolumeIndexHint,
+    assignSeriesVolumeNumbers,
     unifyLibraryCatalog,
     normalizeBookDedupTitle,
     normalizeBookDedupAuthor,
