@@ -214,6 +214,7 @@
       this.activeGenreInfoName = null;
       this.enrichingBookIds = new Set();
       this.enrichingSeriesKeys = new Set();
+      this.translatingDescKeys = new Set();
       this.knownServerBookIds = null;
 
       this.state = {
@@ -3214,6 +3215,299 @@
         .join('');
     }
 
+    groupAuthorWorks(authorBooks) {
+      const seriesMap = new Map();
+      const displayNames = new Map();
+      const standaloneBooks = [];
+      for (const b of authorBooks || []) {
+        if (this.isStandaloneBook(b)) {
+          standaloneBooks.push(b);
+          continue;
+        }
+        const key = this.canonicalSeriesKey(b.series);
+        if (!key) {
+          standaloneBooks.push(b);
+          continue;
+        }
+        if (!seriesMap.has(key)) {
+          seriesMap.set(key, []);
+          displayNames.set(key, b.series);
+        } else {
+          const prev = displayNames.get(key) || b.series;
+          if (/^the\s+/i.test(prev) && !/^the\s+/i.test(b.series)) {
+            displayNames.set(key, b.series);
+          }
+        }
+        seriesMap.get(key).push(b);
+      }
+      const seriesList = Array.from(seriesMap.entries())
+        .map(([key, books]) => {
+          books.sort((a, b) => (a.seriesIndex ?? 9999) - (b.seriesIndex ?? 9999));
+          return { key, name: displayNames.get(key) || key, books };
+        })
+        .sort((a, b) => b.books.length - a.books.length || a.name.localeCompare(b.name));
+      return { seriesList, standaloneBooks };
+    }
+
+    renderAuthorFoldersSection(scopedBooks) {
+      const sec = document.getElementById('author-folders-section');
+      if (!sec) return false;
+      const isAuthor = this.drilldown?.type === 'author';
+      const canShow =
+        isAuthor &&
+        !this.editStickersMode &&
+        !this.selectMode &&
+        !this.searchQuery &&
+        this.shelfFilter === 'all' &&
+        Array.isArray(scopedBooks) &&
+        scopedBooks.length > 0;
+      if (!canShow) {
+        sec.classList.add('hidden');
+        sec.innerHTML = '';
+        return false;
+      }
+
+      const { seriesList, standaloneBooks } = this.groupAuthorWorks(scopedBooks);
+      const shouldGroup = seriesList.length >= 2 || (seriesList.length >= 1 && standaloneBooks.length >= 1);
+      if (!shouldGroup) {
+        sec.classList.add('hidden');
+        sec.innerHTML = '';
+        return false;
+      }
+
+      const authorName = this.drilldown.value;
+      const metaMod = window.PaperInkMetadata;
+      const seriesCardsHtml = seriesList
+        .map((sg) => {
+          const covers = sg.books.slice(0, 3);
+          const fanHtml = covers
+            .map(
+              (b, idx) =>
+                `<div class="fan-cover fan-${idx}">${this.renderCoverMarkup(b)}${
+                  b.seriesIndex != null ? `<span class="fan-series-badge tabular">#${b.seriesIndex}</span>` : ''
+                }</div>`
+            )
+            .join('');
+          const prof = this.getSeriesProfile(sg.name, sg.books);
+          const gVi = (prof.genres || [])
+            .filter((g) => g && g !== 'General Fiction')
+            .slice(0, 2)
+            .map((g) => (metaMod?.getGenreLabelVi ? metaMod.getGenreLabelVi(g) : g))
+            .join(' · ');
+          const readCount = sg.books.filter((b) => (b.progress?.bookPercent || 0) >= 95).length;
+          const pct = Math.round((readCount / sg.books.length) * 100);
+          return `
+            <article class="author-folder-card glass-card"
+                     data-open-author-series="${escHtml(sg.name)}"
+                     data-author-name="${escHtml(authorName)}"
+                     tabindex="0"
+                     role="button"
+                     aria-label="Mở bộ truyện ${escHtml(sg.name)}">
+              <div class="collection-fan">${fanHtml}</div>
+              <div class="author-folder-meta">
+                <span class="author-folder-kicker">Bộ truyện · ${sg.books.length} tập</span>
+                <h3 class="author-folder-title">${escHtml(sg.name)}</h3>
+                ${gVi ? `<div class="author-folder-sub">${escHtml(gVi)}</div>` : ''}
+                <div class="col-series-prog">
+                  <div class="mini-bar"><div class="mini-bar-fill" style="width:${pct}%"></div></div>
+                  <span class="tabular">${readCount}/${sg.books.length}</span>
+                </div>
+              </div>
+            </article>
+          `;
+        })
+        .join('');
+
+      let standaloneHtml = '';
+      if (standaloneBooks.length > 0) {
+        const stCovers = standaloneBooks.slice(0, 3);
+        const stFan = stCovers
+          .map((b, idx) => `<div class="fan-cover fan-${idx}">${this.renderCoverMarkup(b)}</div>`)
+          .join('');
+        const stRead = standaloneBooks.filter((b) => (b.progress?.bookPercent || 0) >= 95).length;
+        const stPct = Math.round((stRead / standaloneBooks.length) * 100);
+        standaloneHtml = `
+          <article class="author-folder-card glass-card standalone-folder-card"
+                   data-open-author-standalone="${escHtml(authorName)}"
+                   tabindex="0"
+                   role="button"
+                   aria-label="Mở tác phẩm riêng của ${escHtml(authorName)}">
+            <div class="collection-fan">${stFan}</div>
+            <div class="author-folder-meta">
+              <span class="author-folder-kicker">Tác phẩm riêng · ${standaloneBooks.length} cuốn</span>
+              <h3 class="author-folder-title">Tác phẩm riêng</h3>
+              <div class="author-folder-sub">Truyện lẻ trọn vẹn trong một cuốn, không thuộc bộ truyện dài kỳ.</div>
+              <div class="col-series-prog">
+                <div class="mini-bar"><div class="mini-bar-fill" style="width:${stPct}%"></div></div>
+                <span class="tabular">${stRead}/${standaloneBooks.length}</span>
+              </div>
+            </div>
+          </article>
+        `;
+      }
+
+      sec.innerHTML = `
+        <div class="folders-section-head">
+          <span class="folders-kicker">Thư mục theo bộ truyện &amp; tác phẩm riêng</span>
+        </div>
+        <div class="author-folders-grid">
+          ${seriesCardsHtml}
+          ${standaloneHtml}
+        </div>
+      `;
+      sec.classList.remove('hidden');
+      return true;
+    }
+
+    async translateDescriptionToVi(text) {
+      const raw = String(text || '').trim();
+      const metaMod = window.PaperInkMetadata;
+      if (!raw || metaMod?.isMostlyVietnamese?.(raw)) return raw;
+
+      // 1. Prefer server-cached /api/translate endpoint when connected
+      if (this.isOnlineToServer) {
+        try {
+          const prefix = this.activeServerOrigin ? this.activeServerOrigin.replace(/\/+$/, '') : '';
+          const res = await fetch(`${prefix}/api/translate`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: raw, target: 'vi' }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data?.translated && data.translated.trim()) {
+              return data.translated.trim();
+            }
+          }
+        } catch (_) {}
+      }
+
+      // 2. Fallback direct client translation via Google Translate client=gtx
+      try {
+        const paragraphs = raw.split(/\n{2,}/);
+        const out = [];
+        for (const para of paragraphs) {
+          const trimmed = para.trim();
+          if (!trimmed) continue;
+          if (metaMod?.isMostlyVietnamese?.(trimmed)) {
+            out.push(trimmed);
+            continue;
+          }
+          const chunk = trimmed.slice(0, 1400);
+          const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=vi&dt=t&q=${encodeURIComponent(chunk)}`;
+          const res = await fetch(url);
+          if (!res.ok) {
+            out.push(trimmed);
+            continue;
+          }
+          const data = await res.json();
+          if (Array.isArray(data?.[0])) {
+            const tr = data[0]
+              .map((seg) => (Array.isArray(seg) && typeof seg[0] === 'string' ? seg[0] : ''))
+              .join('')
+              .trim();
+            out.push(tr || trimmed);
+          } else {
+            out.push(trimmed);
+          }
+        }
+        return out.join('\n\n').trim() || raw;
+      } catch (_) {
+        return raw;
+      }
+    }
+
+    async ensureVietnameseBookDesc(bookId) {
+      const metaMod = window.PaperInkMetadata;
+      const key = `book:${bookId}`;
+      if (!bookId || this.translatingDescKeys.has(key)) return;
+      const book = this.getMergedBooks().find((b) => b.id === bookId);
+      const ov = this.state.bookMetaOverrides?.[bookId];
+      if (!book || ov?.manual) return;
+      const desc = String(book.description || '').trim();
+      if (!desc || metaMod?.isMostlyVietnamese?.(desc)) return;
+
+      this.translatingDescKeys.add(key);
+      try {
+        const translated = await this.translateDescriptionToVi(desc);
+        if (translated && translated !== desc && !this.state.bookMetaOverrides?.[bookId]?.manual) {
+          if (!this.state.bookMetaOverrides) this.state.bookMetaOverrides = {};
+          const nextOv = {
+            ...(this.state.bookMetaOverrides[bookId] || {
+              author: book.author || 'Unknown Author',
+              series: book.series || '',
+              seriesIndex: book.seriesIndex ?? null,
+              genres: book.genres || ['Classic & Literary Fiction'],
+              tags: book.tags || [],
+              goodreadsRating: book.goodreadsRating || null,
+              goodreadsUrl: book.goodreadsUrl || null,
+            }),
+            description: translated,
+            updatedAt: Date.now(),
+          };
+          this.state.bookMetaOverrides[bookId] = nextOv;
+          await this.persistMetaOverrideToOffline(bookId, nextOv).catch(() => {});
+          this.scheduleSync();
+          if (
+            this.activeBookInfoId === bookId &&
+            document.getElementById('book-info-modal')?.classList.contains('open')
+          ) {
+            this.renderBookInfoModal(bookId);
+          }
+        }
+      } finally {
+        this.translatingDescKeys.delete(key);
+      }
+    }
+
+    async ensureVietnameseSeriesDesc(seriesName, booksArg = null) {
+      const metaMod = window.PaperInkMetadata;
+      const sKey = this.canonicalSeriesKey(seriesName);
+      const lockKey = `series:${sKey}`;
+      if (!sKey || this.translatingDescKeys.has(lockKey)) return;
+      if (this.state.seriesMeta?.[sKey]?.manual) return;
+
+      const books = Array.isArray(booksArg) ? booksArg : this.getBooksForSeries(seriesName);
+      const prof = this.getSeriesProfile(seriesName, books);
+      const desc = String(prof.description || '').trim();
+      if (!desc || metaMod?.isMostlyVietnamese?.(desc)) return;
+
+      this.translatingDescKeys.add(lockKey);
+      try {
+        const translated = await this.translateDescriptionToVi(desc);
+        if (translated && translated !== desc && !this.state.seriesMeta?.[sKey]?.manual) {
+          if (!this.state.seriesMeta) this.state.seriesMeta = {};
+          this.state.seriesMeta[sKey] = {
+            ...(this.state.seriesMeta[sKey] || {
+              name: seriesName,
+              author: prof.author || '',
+              subtitle: prof.subtitle || '',
+              seriesUrl: prof.seriesUrl || '',
+              genres: prof.genres || ['General Fiction'],
+              tags: prof.tags || ['Theo bộ'],
+              enrichedOnline: Boolean(prof.enrichedOnline),
+              manual: false,
+            }),
+            description: translated,
+            updatedAt: Date.now(),
+          };
+          this.scheduleSync();
+          if (this.drilldown?.type === 'series' && this.canonicalSeriesKey(this.drilldown.value) === sKey) {
+            this.renderSeriesShelfOverview(books);
+          }
+          if (
+            this.activeSeriesInfoName &&
+            this.canonicalSeriesKey(this.activeSeriesInfoName) === sKey &&
+            document.getElementById('book-info-modal')?.classList.contains('open')
+          ) {
+            this.renderSeriesInfoModal(this.activeSeriesInfoName);
+          }
+        }
+      } finally {
+        this.translatingDescKeys.delete(lockKey);
+      }
+    }
+
     renderCurrentRoute() {
       const pageShelf = document.getElementById('page-shelf');
       const pageCollections = document.getElementById('page-collections');
@@ -3258,6 +3552,10 @@
           scoped = all.filter((b) => (b.genres || []).includes(this.drilldown.value));
         } else if (this.drilldown.type === 'author') {
           scoped = all.filter((b) => (b.author || '') === this.drilldown.value);
+        } else if (this.drilldown.type === 'author-standalone') {
+          scoped = all.filter(
+            (b) => (b.author || '') === this.drilldown.value && this.isStandaloneBook(b)
+          );
         } else if (this.drilldown.type === 'series') {
           const targetKey = this.canonicalSeriesKey(this.drilldown.value);
           scoped = all.filter((b) => b.series && this.canonicalSeriesKey(b.series) === targetKey);
@@ -3269,14 +3567,29 @@
           scoped = all.filter((b) => idSet.has(b.id));
           if (folder) this.drilldown.label = folder.name;
         }
-        if (titleEl) titleEl.textContent = this.drilldown.label;
+        const metaModLabel = window.PaperInkMetadata;
+        if (titleEl) {
+          titleEl.textContent =
+            this.drilldown.type === 'genre' && metaModLabel?.getGenreLabelVi
+              ? metaModLabel.getGenreLabelVi(this.drilldown.label)
+              : this.drilldown.label;
+        }
         if (subEl) {
           if (this.drilldown.type === 'series') {
             const prof = this.getSeriesProfile(this.drilldown.value, scoped);
-            const gText = prof.genres?.slice(0, 2).join(' · ');
+            const gText = (prof.genres || [])
+              .slice(0, 2)
+              .map((g) => (metaModLabel?.getGenreLabelVi ? metaModLabel.getGenreLabelVi(g) : g))
+              .join(' · ');
             subEl.textContent = `${scoped.length} cuốn${gText ? ` · ${gText}` : ''}`;
-          } else if (this.drilldown.type === 'standalone') {
-            subEl.textContent = `${scoped.length} cuốn · Truyện lẻ không thuộc bộ truyện`;
+          } else if (this.drilldown.type === 'standalone' || this.drilldown.type === 'author-standalone') {
+            subEl.textContent = `${scoped.length} cuốn · Tác phẩm riêng không thuộc bộ truyện`;
+          } else if (this.drilldown.type === 'author') {
+            const aGroups = this.groupAuthorWorks(scoped);
+            const parts = [`${scoped.length} cuốn`];
+            if (aGroups.seriesList.length) parts.push(`${aGroups.seriesList.length} bộ truyện`);
+            if (aGroups.standaloneBooks.length) parts.push(`${aGroups.standaloneBooks.length} tác phẩm riêng`);
+            subEl.textContent = parts.join(' · ');
           } else {
             subEl.textContent = `${scoped.length} cuốn`;
           }
@@ -3296,6 +3609,9 @@
 
       // Render Series Goodreads Overview Card when inside a Series shelf
       this.renderSeriesShelfOverview(scoped);
+
+      // Render Author Series & Standalone Folders when inside a multi-series Author view
+      const authorFoldersShown = this.renderAuthorFoldersSection(scoped);
 
       const readingBooks = scoped
         .filter((b) => b.progress && b.progress.updatedAt)
@@ -3385,6 +3701,14 @@
       const container = document.getElementById('books-container');
       const loadMoreWrap = document.getElementById('load-more-wrap');
       if (!container) return;
+
+      if (authorFoldersShown) {
+        container.className = '';
+        container.innerHTML = '';
+        loadMoreWrap?.classList.add('hidden');
+        this.visibleShelfBookIds = scoped.map((b) => b.id);
+        return;
+      }
 
       this.visibleShelfBookIds = filtered.map((b) => b.id);
       if (this.selectMode) this.updateSelectUI();
@@ -3502,6 +3826,7 @@
       let genresHtml = '';
       let previewTitle = '';
 
+      const metaMod = window.PaperInkMetadata;
       if (isSeries) {
         const key = this.canonicalSeriesKey(targetName);
         if (key && !this.state.seriesMeta?.[key] && !this.enrichingSeriesKeys.has(key)) {
@@ -3509,9 +3834,12 @@
         }
         const profile = this.getSeriesProfile(targetName, scopedBooks);
         desc = (profile.description || '').trim();
+        if (desc && metaMod?.isMostlyVietnamese && !metaMod.isMostlyVietnamese(desc)) {
+          this.ensureVietnameseSeriesDesc(targetName, scopedBooks);
+        }
         genresHtml = (profile.genres || [])
           .slice(0, 2)
-          .map((g) => `<span class="col-genre-mini">${escHtml(g)}</span>`)
+          .map((g) => `<span class="col-genre-mini">${escHtml(metaMod?.getGenreLabelVi ? metaMod.getGenreLabelVi(g) : g)}</span>`)
           .join('');
         grBadge = profile.seriesUrl
           ? `<a class="goodreads-pill" href="${escHtml(profile.seriesUrl)}" target="_blank" rel="noopener noreferrer" title="Mở trang bộ truyện trên Goodreads">Goodreads${profile.subtitle ? ` · ${escHtml(profile.subtitle.split('•')[0].trim())}` : ''}</a>`
@@ -3522,7 +3850,7 @@
       } else if (isGenre) {
         desc = this.getGenreDescription(targetName, scopedBooks);
         grBadge = `<span class="goodreads-pill tabular">${scopedBooks.length} cuốn sách</span>`;
-        previewTitle = `Thể loại ${targetName}`;
+        previewTitle = `Thể loại ${metaMod?.getGenreLabelVi ? metaMod.getGenreLabelVi(targetName) : targetName}`;
       } else {
         desc = this.getStandaloneDescription(scopedBooks);
         grBadge = `<span class="goodreads-pill tabular">${scopedBooks.length} tác phẩm độc lập</span>`;
@@ -4493,11 +4821,21 @@
           const seriesGenres = type === 'series' ? (g.profile?.genres || []).slice(0, 2) : [];
           const seriesGenresHtml = seriesGenres.length
             ? `<div class="col-series-genres">${seriesGenres
-                .map((gn) => `<span class="col-genre-mini">${escHtml(gn)}</span>`)
+                .map((gn) => `<span class="col-genre-mini">${escHtml(metaMod?.getGenreLabelVi ? metaMod.getGenreLabelVi(gn) : gn)}</span>`)
                 .join('')}</div>`
             : '';
           const seriesDescPreview =
             type === 'series' ? String(g.profile?.description || '').replace(/\s+/g, ' ').trim() : '';
+          let authorSubText = '';
+          if (type === 'author') {
+            const ag = this.groupAuthorWorks(g.books);
+            const parts = [];
+            if (ag.seriesList.length) parts.push(`${ag.seriesList.length} bộ truyện`);
+            if (ag.standaloneBooks.length) parts.push(`${ag.standaloneBooks.length} tác phẩm riêng`);
+            authorSubText = parts.join(' · ') || `${g.count} đầu sách`;
+          }
+          const displayColName =
+            type === 'genre' && metaMod?.getGenreLabelVi ? metaMod.getGenreLabelVi(g.name) : g.name;
           const progressMarkup =
             type === 'series'
               ? `
@@ -4515,7 +4853,7 @@
               `
               : `<div class="col-sub-meta">${
                   type === 'author'
-                    ? `${new Set(g.books.map((b) => b.series).filter(Boolean)).size || 0} bộ truyện`
+                    ? authorSubText
                     : `${g.activeCount > 0 ? `${g.activeCount} đang đọc` : `${g.count} đầu sách`}`
                 }</div>`;
 
@@ -4543,7 +4881,7 @@
               <div class="collection-fan">${fanHtml}</div>
               <div class="collection-meta">
                 <div class="collection-top">
-                  <h3 class="collection-name">${escHtml(g.name)}</h3>
+                  <h3 class="collection-name">${escHtml(displayColName)}</h3>
                   <div class="collection-top-right">
                     ${wpDotHtml}
                     <span class="collection-count tabular">${g.count}</span>
@@ -6867,12 +7205,25 @@
             };
 
       if (saved && typeof saved === 'object') {
+        const savedSpecific = Array.isArray(saved.genres)
+          ? saved.genres.filter((g) => g && g !== 'General Fiction')
+          : [];
+        const baseSpecific = Array.isArray(base.genres)
+          ? base.genres.filter((g) => g && g !== 'General Fiction')
+          : [];
+        const mergedGenres = savedSpecific.length
+          ? savedSpecific
+          : baseSpecific.length
+          ? baseSpecific
+          : Array.isArray(saved.genres) && saved.genres.length
+          ? saved.genres
+          : base.genres;
         return {
           ...base,
           author: saved.author || base.author,
           subtitle: saved.subtitle || '',
           seriesUrl: saved.seriesUrl || '',
-          genres: Array.isArray(saved.genres) && saved.genres.length ? saved.genres : base.genres,
+          genres: mergedGenres,
           tags: Array.isArray(saved.tags) && saved.tags.length ? saved.tags : base.tags,
           description:
             typeof saved.description === 'string' && saved.description.trim()
@@ -6914,11 +7265,14 @@
         .map((b, idx) => `<div class="fan-cover fan-${idx}">${this.renderCoverMarkup(b)}</div>`)
         .join('');
 
+      const gLabelVi = window.PaperInkMetadata?.getGenreLabelVi
+        ? window.PaperInkMetadata.getGenreLabelVi(genreName)
+        : genreName;
       body.innerHTML = `
         <div class="book-info-hero series-info-hero">
           <div class="collection-fan series-modal-fan">${fanHtml}</div>
           <div class="book-info-meta">
-            <h3 class="book-info-name">Thể loại: ${escHtml(genreName)}</h3>
+            <h3 class="book-info-name">Thể loại: ${escHtml(gLabelVi)}</h3>
             <div class="book-info-status-row">
               <span class="pct-pill tabular">${books.length} đầu sách · Đã đọc ${readCount}/${books.length}</span>
               <span class="goodreads-pill tabular">Chủ đề thư viện</span>
@@ -7026,6 +7380,8 @@
       const key = this.canonicalSeriesKey(seriesName);
       if (key && !this.state.seriesMeta?.[key] && !this.enrichingSeriesKeys.has(key)) {
         this.autoEnrichSeries(seriesName, { silent: true });
+      } else {
+        this.ensureVietnameseSeriesDesc(seriesName, this.getBooksForSeries(seriesName));
       }
     }
 
@@ -7085,7 +7441,7 @@
                 ? `<div class="book-info-genres">${genres
                     .map(
                       (g) =>
-                        `<button class="genre-chip genre-chip-btn" data-filter-genre="${escHtml(g)}" type="button" title="Xem thể loại ${escHtml(g)}">${escHtml(g)}</button>`
+                        `<button class="genre-chip genre-chip-btn" data-filter-genre="${escHtml(g)}" type="button" title="Xem thể loại ${escHtml(window.PaperInkMetadata?.getGenreLabelVi ? window.PaperInkMetadata.getGenreLabelVi(g) : g)}">${escHtml(window.PaperInkMetadata?.getGenreLabelVi ? window.PaperInkMetadata.getGenreLabelVi(g) : g)}</button>`
                     )
                     .join('')}</div>`
                 : ''
@@ -7222,13 +7578,17 @@
           // Do not overwrite manual user overrides
           return;
         }
+        const baseProf = metaMod.synthesizeSeriesOverview ? metaMod.synthesizeSeriesOverview(seriesName, books) : null;
+        const resSpecific = Array.isArray(res.genres) ? res.genres.filter((g) => g && g !== 'General Fiction') : [];
+        const baseSpecific = Array.isArray(baseProf?.genres) ? baseProf.genres.filter((g) => g && g !== 'General Fiction') : [];
+        const finalGenres = resSpecific.length ? resSpecific : baseSpecific.length ? baseSpecific : ['General Fiction'];
         if (!this.state.seriesMeta) this.state.seriesMeta = {};
         this.state.seriesMeta[key] = {
           name: seriesName,
           author: res.author || '',
           subtitle: res.subtitle || '',
           seriesUrl: res.seriesUrl || '',
-          genres: Array.isArray(res.genres) && res.genres.length ? res.genres : ['General Fiction'],
+          genres: finalGenres,
           tags: Array.isArray(res.tags) ? res.tags : ['Theo bộ'],
           description: res.description || '',
           enrichedOnline: Boolean(res.enrichedOnline),
@@ -7296,6 +7656,7 @@
       this.renderBookInfoModal(bookId);
       document.getElementById('book-info-backdrop')?.classList.add('open');
       document.getElementById('book-info-modal')?.classList.add('open');
+      this.ensureVietnameseBookDesc(bookId);
     }
 
     renderBookInfoModal(bookId) {
@@ -7342,7 +7703,7 @@
                 ? `<div class="book-info-genres">${genres
                     .map(
                       (g) =>
-                        `<button class="genre-chip genre-chip-btn" data-filter-genre="${escHtml(g)}" type="button" title="Lọc theo thể loại ${escHtml(g)}">${escHtml(g)}</button>`
+                        `<button class="genre-chip genre-chip-btn" data-filter-genre="${escHtml(g)}" type="button" title="Lọc theo thể loại ${escHtml(window.PaperInkMetadata?.getGenreLabelVi ? window.PaperInkMetadata.getGenreLabelVi(g) : g)}">${escHtml(window.PaperInkMetadata?.getGenreLabelVi ? window.PaperInkMetadata.getGenreLabelVi(g) : g)}</button>`
                     )
                     .join('')}</div>`
                 : ''
@@ -7927,6 +8288,10 @@
       });
 
       document.getElementById('drilldown-back-btn')?.addEventListener('click', () => {
+        if (this.drilldown?.parentDrilldown) {
+          this.setRoute(this.route, this.drilldown.parentDrilldown);
+          return;
+        }
         this.setRoute(this.route, null);
       });
 
@@ -8536,6 +8901,34 @@
           return;
         }
 
+        const authorSeriesCard = e.target.closest('[data-open-author-series]');
+        if (authorSeriesCard) {
+          const sName = authorSeriesCard.dataset.openAuthorSeries;
+          if (sName) {
+            this.setRoute('authors', {
+              type: 'series',
+              value: sName,
+              label: sName,
+              parentDrilldown: this.drilldown ? { ...this.drilldown } : null,
+            });
+          }
+          return;
+        }
+
+        const authorStandaloneCard = e.target.closest('[data-open-author-standalone]');
+        if (authorStandaloneCard) {
+          const aName = authorStandaloneCard.dataset.openAuthorStandalone;
+          if (aName) {
+            this.setRoute('authors', {
+              type: 'author-standalone',
+              value: aName,
+              label: `${aName} · Tác phẩm riêng`,
+              parentDrilldown: this.drilldown ? { ...this.drilldown } : null,
+            });
+          }
+          return;
+        }
+
         const openSync = e.target.closest('[data-open-sync]');
         if (openSync) {
           this.openConnectModal();
@@ -8634,6 +9027,34 @@
       mainEl?.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' && e.key !== ' ') return;
         if (e.target.closest('button, input, select')) return;
+        const authorSeriesCard = e.target.closest('[data-open-author-series]');
+        if (authorSeriesCard) {
+          e.preventDefault();
+          const sName = authorSeriesCard.dataset.openAuthorSeries;
+          if (sName) {
+            this.setRoute('authors', {
+              type: 'series',
+              value: sName,
+              label: sName,
+              parentDrilldown: this.drilldown ? { ...this.drilldown } : null,
+            });
+          }
+          return;
+        }
+        const authorStandaloneCard = e.target.closest('[data-open-author-standalone]');
+        if (authorStandaloneCard) {
+          e.preventDefault();
+          const aName = authorStandaloneCard.dataset.openAuthorStandalone;
+          if (aName) {
+            this.setRoute('authors', {
+              type: 'author-standalone',
+              value: aName,
+              label: `${aName} · Tác phẩm riêng`,
+              parentDrilldown: this.drilldown ? { ...this.drilldown } : null,
+            });
+          }
+          return;
+        }
         const colCard = e.target.closest('[data-open-collection-type]');
         if (colCard) {
           e.preventDefault();

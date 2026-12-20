@@ -5780,6 +5780,145 @@ html[data-theme='amoled'] .curl-stage.dir-prev .curl-flap-back {
   margin-top: 3px;
 }
 
+/* Author Multi-Series & Standalone Folder Grid */
+.author-folders-section {
+  margin-top: 4px;
+  margin-bottom: 22px;
+}
+
+.author-folders-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(268px, 1fr));
+  gap: 14px;
+}
+
+.author-folder-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 22px;
+  cursor: pointer;
+  border: 1px solid var(--md-sys-color-outline-variant, rgba(0, 0, 0, 0.08));
+  transition: transform 200ms var(--ease-apple), box-shadow 200ms ease, border-color 180ms ease;
+}
+
+.author-folder-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--md-sys-color-primary, #0b57d0);
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.1);
+}
+
+.author-folder-card:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary, #0b57d0);
+  outline-offset: 2px;
+}
+
+.author-folder-card.standalone-folder-card {
+  background: linear-gradient(145deg, rgba(11, 87, 208, 0.06), rgba(255, 255, 255, 0.75));
+}
+
+body.dark-mode .author-folder-card.standalone-folder-card {
+  background: linear-gradient(145deg, rgba(168, 199, 250, 0.1), rgba(30, 32, 36, 0.78));
+}
+
+.author-folder-card .collection-fan {
+  flex: 0 0 82px;
+  height: 92px;
+}
+
+.author-folder-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.author-folder-kicker {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--md-sys-color-primary, #0b57d0);
+  background: rgba(11, 87, 208, 0.1);
+}
+
+body.dark-mode .author-folder-kicker {
+  color: #a8c7fa;
+  background: rgba(168, 199, 250, 0.16);
+}
+
+.author-folder-card.standalone-folder-card .author-folder-kicker {
+  color: var(--ink-secondary, #475569);
+  background: rgba(100, 116, 139, 0.14);
+}
+
+body.dark-mode .author-folder-card.standalone-folder-card .author-folder-kicker {
+  color: #cbd5e1;
+  background: rgba(148, 163, 184, 0.2);
+}
+
+.author-folder-title {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 700;
+  line-height: 1.28;
+  color: var(--ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.author-folder-sub {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+  line-height: 1.35;
+}
+
+/* Crisp mini fallback covers inside fanned stacks */
+.collection-fan .cover-fallback,
+.folder-collage .cover-fallback {
+  padding: 16px 5px 5px;
+  gap: 2px;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.collection-fan .cover-fallback-title,
+.folder-collage .cover-fallback-title {
+  font-size: 0.48rem;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.collection-fan .cover-fallback-author,
+.folder-collage .cover-fallback-author {
+  font-size: 0.4rem;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 520px) {
+  .author-folders-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Folder Drilldown Management Strip */
 .folder-header-bar {
   display: flex;

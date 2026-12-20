@@ -11,6 +11,7 @@ const { DictionaryService } = require('./lib/dictionary');
 const { ServerCloudSync } = require('./lib/cloud-sync');
 const { AuthManager } = require('./lib/auth');
 const { GoodreadsService, canonicalSeriesKey } = require('./lib/goodreads');
+const { TranslatorService } = require('./lib/translator');
 
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -19,6 +20,7 @@ const PUBLIC_DIR = path.join(APP_DIR, 'public');
 const DATA_DIR = process.env.PAPERINK_DATA_DIR
   ? path.resolve(process.env.PAPERINK_DATA_DIR)
   : path.join(APP_DIR, 'data');
+const serverTranslator = new TranslatorService(path.join(DATA_DIR, 'translations-cache.json'));
 let BOOKS_DIR = process.env.PAPERINK_BOOKS_DIR
   ? path.resolve(process.env.PAPERINK_BOOKS_DIR)
   : path.resolve(APP_DIR, '..');
@@ -533,17 +535,32 @@ async function main() {
           if (purgedCache > 0) goodreads.saveCache().catch(() => {});
         }
 
-        // Update non-manual bookMetaOverrides so desktop & mobile clients immediately inherit accurate genres/series
+        // Update non-manual bookMetaOverrides so desktop & mobile clients immediately inherit accurate genres/series & Vietnamese descriptions
         const ovMap = stateStore.state.bookMetaOverrides || {};
         let updatedOverrides = 0;
+        let translatedCount = 0;
         const metadataMod = require('./public/js/metadata-enricher');
+        const trService = serverTranslator;
+        const junkDescRe = /the\s+agatha\s+christie\s+collection|agatha\s+raisin\s+has\s+already\s+come\s+a\s+long\s+way/i;
         for (const b of resReclass.books) {
           const ov = ovMap[b.id];
           if (!ov || ov.manual) continue;
+          ov.author = b.author || ov.author;
           ov.series = b.series || '';
           ov.seriesIndex = b.series ? (b.seriesIndex ?? null) : null;
           ov.genres = Array.isArray(b.genres) && b.genres.length ? b.genres : ['Classic & Literary Fiction'];
           ov.tags = Array.isArray(b.tags) ? b.tags : [];
+          if (ov.description && junkDescRe.test(String(ov.description))) {
+            ov.description = b.description || '';
+            ov.descSource = null;
+          }
+          if (ov.description && metadataMod.isMostlyVietnamese && !metadataMod.isMostlyVietnamese(ov.description)) {
+            const tr = await trService.translateToVi(ov.description);
+            if (tr?.translated && tr.translated !== ov.description) {
+              ov.description = tr.translated;
+              translatedCount++;
+            }
+          }
           ov.updatedAt = Date.now();
           updatedOverrides++;
         }
@@ -552,6 +569,23 @@ async function main() {
           if (!ov || ov.manual || library.getBook(id)) continue;
           const prevG = JSON.stringify(ov.genres || []);
           const prevT = JSON.stringify(ov.tags || []);
+          const prevD = String(ov.description || '');
+          const prevA = String(ov.author || '');
+          const prevS = String(ov.series || '');
+          if (ov.description && junkDescRe.test(String(ov.description))) {
+            ov.description = '';
+            ov.descSource = null;
+          }
+          if (id === 'demo_scandal_in_bohemia' && /^When the hereditary King of Bohemia/i.test(String(ov.description || ''))) {
+            ov.description =
+              'Khi Quốc vương kế vị xứ Bohemia tìm cách thu hồi bức ảnh nhạy cảm từ nữ danh ca opera tài sắc Irene Adler, thám tử Sherlock Holmes cùng bác sĩ Watson bước vào cuộc đấu trí khó quên giữa lòng Luân Đôn thời Victoria. (Bản mẫu cổ điển thuộc phạm vi công cộng để bạn trải nghiệm ngay hiệu ứng lật gập trang 3D, bút S Pen, tùy chỉnh phông chữ & từ điển Anh–Việt trên PaperInk.)';
+          } else if (ov.description && metadataMod.isMostlyVietnamese && !metadataMod.isMostlyVietnamese(ov.description)) {
+            const tr = await trService.translateToVi(ov.description);
+            if (tr?.translated && tr.translated !== ov.description) {
+              ov.description = tr.translated;
+              translatedCount++;
+            }
+          }
           const re = metadataMod.analyzeBookMetadata({
             title: ov.title || (id === 'demo_scandal_in_bohemia' ? 'A Scandal in Bohemia' : ''),
             author: ov.author || (id === 'demo_scandal_in_bohemia' ? 'Arthur Conan Doyle' : ''),
@@ -561,13 +595,34 @@ async function main() {
             subjects: Array.isArray(ov.genres) ? ov.genres.map(metadataMod.canonicalizeGenreName) : [],
             language: (ov.tags || []).includes('Tiếng Việt') ? 'vi' : '',
           });
+          ov.author = re.author || ov.author;
           ov.series = re.series || '';
           ov.seriesIndex = ov.series ? (re.seriesIndex ?? null) : null;
           ov.genres = re.genres;
           ov.tags = re.tags;
-          if (prevG !== JSON.stringify(ov.genres) || prevT !== JSON.stringify(ov.tags)) {
+          if (
+            prevG !== JSON.stringify(ov.genres) ||
+            prevT !== JSON.stringify(ov.tags) ||
+            prevD !== String(ov.description || '') ||
+            prevA !== String(ov.author || '') ||
+            prevS !== String(ov.series || '')
+          ) {
             ov.updatedAt = Date.now();
             updatedOverrides++;
+          }
+        }
+        // Translate any non-manual series descriptions saved in English
+        const sMeta = stateStore.state.seriesMeta || {};
+        for (const sm of Object.values(sMeta)) {
+          if (!sm || sm.manual || !sm.description) continue;
+          if (metadataMod.isMostlyVietnamese && !metadataMod.isMostlyVietnamese(sm.description)) {
+            const tr = await trService.translateToVi(sm.description);
+            if (tr?.translated && tr.translated !== sm.description) {
+              sm.description = tr.translated;
+              sm.updatedAt = Date.now();
+              updatedOverrides++;
+              translatedCount++;
+            }
           }
         }
         if (updatedOverrides > 0) {
@@ -579,6 +634,7 @@ async function main() {
           ...resReclass,
           purgedCache,
           updatedOverrides,
+          translatedCount,
           state: stateStore.getState(),
         });
         return;
@@ -734,6 +790,19 @@ async function main() {
       if (req.method === 'GET' && pathname === '/api/dict') {
         const q = urlObj.searchParams.get('q') || '';
         const result = await dictService.lookup(q);
+        sendJson(res, 200, result);
+        return;
+      }
+
+      // API: Disk-cached description translation to Vietnamese
+      if (req.method === 'POST' && pathname === '/api/translate') {
+        const body = await readJsonBody(req);
+        const text = typeof body?.text === 'string' ? body.text : '';
+        if (!text.trim()) {
+          sendJson(res, 200, { ok: true, translated: '', cached: false, skipped: true });
+          return;
+        }
+        const result = await serverTranslator.translateToVi(text, { force: Boolean(body?.force) });
         sendJson(res, 200, result);
         return;
       }

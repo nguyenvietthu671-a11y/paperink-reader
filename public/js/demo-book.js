@@ -118,7 +118,7 @@
     );
 
     const description =
-      'When the hereditary King of Bohemia seeks to recover an indiscreet photograph from the brilliant opera singer Irene Adler, Sherlock Holmes and Dr. Watson embark on an unforgettable duel of wits in Victorian London. (Bản mẫu cổ điển thuộc phạm vi công cộng để bạn trải nghiệm ngay hiệu ứng lật gập trang 3D, bút S Pen, tùy chỉnh phông chữ & từ điển Anh–Việt trên PaperInk.)';
+      'Khi Quốc vương kế vị xứ Bohemia tìm cách thu hồi bức ảnh nhạy cảm từ nữ danh ca opera tài sắc Irene Adler, thám tử Sherlock Holmes cùng bác sĩ Watson bước vào cuộc đấu trí khó quên giữa lòng Luân Đôn thời Victoria. (Bản mẫu cổ điển thuộc phạm vi công cộng để bạn trải nghiệm ngay hiệu ứng lật gập trang 3D, bút S Pen, tùy chỉnh phông chữ & từ điển Anh–Việt trên PaperInk.)';
 
     zip.file(
       'OEBPS/content.opf',

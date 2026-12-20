@@ -69,6 +69,10 @@
     n = n.replace(/\b([A-Z])\.([A-Z])\./g, '$1. $2.');
     n = n.replace(/\b([A-Z])\.([A-Z])\b(?!\.)/g, '$1. $2.');
     n = n.replace(/\s+/g, ' ').trim();
+    // Canonicalize J. D. Robb spelling variants (e.g. "JD Robb", "J.D. Robb", "J. D Robb", "Robb J. D.")
+    if (/^(?:j\.?\s*d\.?\s*robb|robb\s+j\.?\s*d\.?)$/i.test(n)) {
+      return 'J. D. Robb';
+    }
     if (n.length < 2 || /^\d+$/.test(n)) return '';
     return n;
   }
@@ -78,10 +82,15 @@
     const items = Array.isArray(raw) ? raw : [String(raw)];
     const parts = [];
     for (const item of items) {
-      const str = decodeEntities(String(item || ''))
+      let str = decodeEntities(String(item || ''))
         .replace(/\[[^\]]*\]/g, ' ')
         .trim();
       if (!str) continue;
+      // Handle "Nora Roberts writing as J. D. Robb" -> "J. D. Robb"
+      const penMatch = str.match(/\b(?:writing\s+as|pseudonym|aka|a\.k\.a\.)\s+(.+)$/i);
+      if (penMatch && penMatch[1].trim().length >= 3) {
+        str = penMatch[1].trim();
+      }
       // Split multi-author strings carefully:
       // Split on ";", "&", " and ", OR ", " when NOT a single "Last, First" pair!
       const semiSplit = str.split(/\s*(?:;|&\s+(?=[A-Z])|\band\b(?=\s+[A-Z]))\s*/);
@@ -128,6 +137,10 @@
         seen.add(key);
         out.push(clean);
       }
+    }
+    // Collapse dual pseudonym credit "J. D. Robb, Nora Roberts" -> "J. D. Robb"
+    if (out.includes('J. D. Robb') && out.some((x) => /^nora\s+roberts$/i.test(x))) {
+      return 'J. D. Robb';
     }
     return out.join(', ');
   }
@@ -237,7 +250,10 @@
       .map((s) => s.trim())
       .filter(Boolean);
     for (const a of authorList) {
-      const escaped = a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const escaped = a
+        .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+        // Allow optional dot/space variations in initials (e.g. "J.D. Robb", "JD Robb", "J. D. Robb")
+        .replace(/\\\. /g, '\\.?\\s*');
       out = out
         .replace(new RegExp(`^${escaped}(?:[’']s)?\\s+(?:bestselling\\s+|#?1\\s+new\\s+york\\s+times\\s+bestselling\\s+)?`, 'i'), '')
         .trim();
@@ -245,8 +261,142 @@
     return out;
   }
 
+  const IN_DEATH_VOLUMES = {
+    'naked in death': 1,
+    'glory in death': 2,
+    'immortal in death': 3,
+    'rapture in death': 4,
+    'ceremony in death': 5,
+    'vengeance in death': 6,
+    'holiday in death': 7,
+    'midnight in death': 7.5,
+    'conspiracy in death': 8,
+    'loyalty in death': 9,
+    'witness in death': 10,
+    'judgment in death': 11,
+    'betrayal in death': 12,
+    'interlude in death': 12.5,
+    'seduction in death': 13,
+    'reunion in death': 14,
+    'purity in death': 15,
+    'portrait in death': 16,
+    'imitation in death': 17,
+    'remember when': 17.5,
+    'divided in death': 18,
+    'visions in death': 19,
+    'survivor in death': 20,
+    'origin in death': 21,
+    'memory in death': 22,
+    'haunted in death': 22.5,
+    'born in death': 23,
+    'innocent in death': 24,
+    'eternity in death': 24.5,
+    'creation in death': 25,
+    'strangers in death': 26,
+    'salvation in death': 27,
+    'ritual in death': 27.5,
+    'promises in death': 28,
+    'kindred in death': 29,
+    'missing in death': 29.5,
+    'fantasy in death': 30,
+    'indulgence in death': 31,
+    'possession in death': 31.5,
+    'treachery in death': 32,
+    'new york to dallas': 33,
+    'chaos in death': 33.5,
+    'celebrity in death': 34,
+    'delusion in death': 35,
+    'calculated in death': 36,
+    'thankless in death': 37,
+    'taken in death': 37.5,
+    'concealed in death': 38,
+    'festive in death': 39,
+    'obsession in death': 40,
+    'devoted in death': 41,
+    'wonderment in death': 41.5,
+    'brotherhood in death': 42,
+    'apprentice in death': 43,
+    'echoes in death': 44,
+    'secrets in death': 45,
+    'dark in death': 46,
+    'leverage in death': 47,
+    'connections in death': 48,
+    'vendetta in death': 49,
+    'golden in death': 50,
+    'shadows in death': 51,
+    'faithless in death': 52,
+    'forgotten in death': 53,
+    'abandoned in death': 54,
+    'desperation in death': 55,
+    'encore in death': 56,
+    'payback in death': 57,
+    'random in death': 58,
+    'passions in death': 59,
+    'bonded in death': 60,
+    'framed in death': 61,
+  };
+
+  function normalizeInDeathTitleLookup(title) {
+    return decodeEntities(String(title || ''))
+      .toLowerCase()
+      .replace(/\s*\([^)]*\)\s*/g, ' ')
+      .replace(/\s*[:\-–—]\s*(?:an?\s+)?(?:in\s+death|eve\s+dallas|lt\.?\s*eve\s+dallas|lieutenant\s+eve\s+dallas).*$/i, '')
+      .replace(/^(?:in\s+death|eve\s+dallas|lt\.?\s*eve\s+dallas|lieutenant\s+eve\s+dallas)\s*(?:book\s*)?#?\d*(?:\.\d+)?\s*[:\-–—]\s*/i, '')
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function isInDeathSeriesAlias(seriesStr) {
+    const s = decodeEntities(String(seriesStr || '')).trim();
+    if (!s) return false;
+    return /^(?:(?:j\.?\s*d\.?\s*robb[’']?s|nora\s+roberts[’']?s?)\s+)?(?:the\s+)?(?:in\s+death(?:\s*\(?eve\s+dallas\)?)?|eve\s+dallas(?:\s*\(?in\s+death\)?|\s+in\s+death|\s+mysteries|\s+novels?|\s+series)?|(?:lt\.?|lieutenant)\s+eve\s+dallas(?:\s+in\s+death)?|dallas\s+in\s+death)(?:\s+(?:series|novels?|books?|mysteries|files|collection))?$/i.test(
+      s
+    );
+  }
+
+  function resolveKnownAuthorSeries(book = {}) {
+    const rawAuthor = String(book.author || '');
+    const rawTitle = String(book.title || '');
+    const rawFile = String(book.fileName || '');
+    const rawSeries = String(book.series || '');
+    const rawDesc = String(book.description || '');
+
+    const hasRobbAuthor = /\bj\.?\s*d\.?\s*robb\b|\brobb\s*,?\s*j\.?\s*d\.?/i.test(rawAuthor) || /\bj\.?\s*d\.?\s*robb\b/i.test(rawFile);
+    const hasNoraAuthor = /\bnora\s+roberts\b/i.test(rawAuthor);
+    const hasInDeathSeries = isInDeathSeriesAlias(rawSeries) || /\bin\s+death\b/i.test(rawSeries) || /\beve\s+dallas\b/i.test(rawSeries);
+    const titleLookup = normalizeInDeathTitleLookup(rawTitle);
+    const fileLookup = normalizeInDeathTitleLookup(rawFile.replace(/\.epub$/i, '').replace(/_/g, ' '));
+    const knownVol =
+      IN_DEATH_VOLUMES[titleLookup] ??
+      Object.entries(IN_DEATH_VOLUMES).find(
+        ([k]) => titleLookup === k || titleLookup.startsWith(`${k} `) || fileLookup.includes(k)
+      )?.[1] ??
+      null;
+    const hasInDeathTitle = /\bin\s+death\b/i.test(rawTitle) || /\bin\s+death\b/i.test(rawFile) || /\beve\s+dallas\b/i.test(rawTitle);
+    const hasEveDallasDesc = /\b(?:lt\.?|lieutenant)\s+eve\s+dallas\b|\beve\s+dallas\b.*\broarke\b/i.test(rawDesc);
+
+    if (
+      hasInDeathSeries ||
+      (hasRobbAuthor && (hasInDeathTitle || knownVol != null || hasEveDallasDesc || !rawSeries || /in\s+death|eve\s+dallas|robb/i.test(rawSeries))) ||
+      (hasNoraAuthor && (hasInDeathTitle || hasInDeathSeries || knownVol != null || hasEveDallasDesc))
+    ) {
+      return {
+        author: 'J. D. Robb',
+        series: 'In Death',
+        seriesIndex: knownVol,
+        genres: ['Mystery & Detective', 'Thriller & Suspense'],
+      };
+    }
+    return null;
+  }
+
   function cleanSeriesName(raw, author = '') {
-    let s = decodeEntities(String(raw || ''))
+    const preDecoded = decodeEntities(String(raw || '')).trim();
+    if (isInDeathSeriesAlias(preDecoded)) {
+      return 'In Death';
+    }
+    let s = preDecoded
       .replace(/\s*\((?:unabridged|abridged|illustrated|annotated)\)\s*/gi, ' ')
       .replace(/\s*:\s*(?:summary|book analysis|conversation starters|study guide).*$/i, '')
       .replace(/\s+\bby\s+[A-Z][\w\s.'-]+$/i, '')
@@ -273,6 +423,9 @@
 
     if (author) {
       s = stripAuthorPrefixFromSeries(s, author);
+    }
+    if (isInDeathSeriesAlias(s)) {
+      return 'In Death';
     }
     if (!s || s.length < 2 || s.length > 68 || /^\d+$/.test(s)) return '';
     if (
@@ -954,12 +1107,14 @@
 
   // Author & Series Priors for fast accurate classification even when EPUB lacks OPF subjects/blurb
   const AUTHOR_GENRE_PRIORS = [
+    { re: /\b(?:j\.?\s*d\.?\s*robb|eve\s+dallas|in\s+death)\b/i, genre: 'Mystery & Detective', tag: 'Trinh thám' },
+    { re: /\b(?:j\.?\s*d\.?\s*robb|eve\s+dallas|in\s+death)\b/i, genre: 'Thriller & Suspense', tag: 'Giật gân' },
     { re: /\b(agatha christie|arthur conan doyle|sherlock holmes|hercule poirot|keigo higashino|higashino keigo|minato kanae|robert galbraith|michael connelly|harlan coben|richard osman|anthony horowitz|tana french|louise penny|elizabeth george|val mcdermid|robert bryndza|angela marsons|c\.?\s*j\.?\s*sansom|stieg larsson|jo nesb[oø]|raymond chandler|dashiell hammett|edogawa ranpo|seishi yokomizo|đông dã khuê ngô|lôi mễ|tử kim trần)\b/i, genre: 'Mystery & Detective', tag: 'Trinh thám' },
     { re: /\b(lee child|jack reacher|david baldacci|daniel silva|gabriel allon|james patterson|alex cross|freida mcfadden|gillian flynn|paula hawkins|john grisham|brad thor|mark greaney|vince flynn|s\.?\s*a\.?\s*cosby|alice feeney|lisa jewell|ruth ware|kimberly belle|dan brown|robert langdon|tom clancy|frederick forsyth|john le carr[eé]|karin slaughter|shari lapena|j\.?\s*d\.?\s*barker|m\.?\s*w\.?\s*craven)\b/i, genre: 'Thriller & Suspense', tag: 'Giật gân' },
     { re: /\b(isaac asimov|frank herbert|arthur c\.?\s*clarke|philip k\.?\s*dick|liu cixin|lưu từ hân|andy weir|blake crouch|pierce brown|octavia butler|ursula k\.?\s*le guin|neal stephenson|dan simmons|christopher ruocchio|sun eater|michael crichton|margaret atwood|ted chiang|adrian tchaikovsky|martha wells)\b/i, genre: 'Sci-Fi', tag: 'Khoa học VT' },
     { re: /\b(j\.?\s*k\.?\s*rowling|harry potter|j\.?\s*r\.?\s*r\.?\s*tolkien|brandon sanderson|george r\.?\s*r\.?\s*martin|patrick rothfuss|sarah j\.?\s*maas|rebecca yarros|robin hobb|joe abercrombie|robert jordan|terry pratchett|neil gaiman|r\.?\s*f\.?\s*kuang|v\.?\s*e\.?\s*schwab|leigh bardugo|kim dung|cổ long|ôn thụy an|thiên tàm thổ đậu|đường gia tam thiếu|mặc hương đồng khứu|nhĩ căn|ngã cật tây hồng thị|thần đông)\b/i, genre: 'Fantasy', tag: 'Kỳ ảo' },
     { re: /\b(stephen king|clive barker|shirley jackson|paul tremblay|grady hendrix|darcy coates|h\.?\s*p\.?\s*lovecraft|junji ito|otsuichi)\b/i, genre: 'Horror', tag: 'Kinh dị' },
-    { re: /\b(colleen hoover|emily henry|ali hazelwood|abby jimenez|laurie gilmore|nicholas sparks|jojo moyes|nora roberts|taylor jenkins reid|cố mạn|tân di ổ|điệp chi linh|đồng hoa|phỉ ngã tư tồn)\b/i, genre: 'Romance', tag: 'Tình cảm' },
+    { re: /\b(colleen hoover|emily henry|ali hazelwood|abby jimenez|laurie gilmore|nicholas sparks|jojo moyes|nora roberts|taylor jenkins reid|cố mạn|tân di ổ|điệp chi linh|đồng hoa|phỉ ngã tư tồn)\b/i, genre: 'Romance', tag: 'Tình cảm', excludeIf: /\b(?:j\.?\s*d\.?\s*robb|eve\s+dallas|in\s+death)\b/i },
     { re: /\b(nguyễn nhật ánh|nguyen nhat anh|john green|suzanne collins|rick riordan|holly black|cửu nguyệt hi)\b/i, genre: 'Young Adult', tag: 'Tuổi mới lớn' },
     { re: /\b(roald dahl|tô hoài|enid blyton|e\.?\s*b\.?\s*white|antoine de saint-exup[eé]ry)\b/i, genre: 'Children & Middle Grade', tag: 'Thiếu nhi' },
     { re: /\b(james clear|cal newport|dale carnegie|stephen covey|charles duhigg|mark manson|ryan holiday|rosie nguyễn|napoleon hill|robin sharma|bodo sch[aä]fer)\b/i, genre: 'Self-Help & Productivity', tag: 'Phát triển bản thân' },
@@ -1040,6 +1195,55 @@
     'Thiếu nhi': 'Children & Middle Grade',
     'Tuổi mới lớn': 'Young Adult',
   };
+
+  const GENRE_LABELS_VI = {
+    'Mystery & Detective': 'Trinh thám & Điều tra',
+    'Thriller & Suspense': 'Giật gân & Hồi hộp',
+    'Sci-Fi': 'Khoa học Viễn tưởng',
+    'Fantasy': 'Kỳ ảo & Huyền huyễn',
+    'Romance': 'Tình cảm & Lãng mạn',
+    'Horror': 'Kinh dị & Siêu nhiên',
+    'Historical Fiction': 'Tiểu thuyết Lịch sử',
+    'Classic & Literary Fiction': 'Văn học Đương đại',
+    'Classic Literature': 'Văn học Kinh điển',
+    'Business & Finance': 'Kinh doanh & Tài chính',
+    'Self-Help & Productivity': 'Phát triển Bản thân',
+    'Psychology & Philosophy': 'Tâm lý học & Triết học',
+    'History & Society': 'Lịch sử & Xã hội',
+    'Science & Tech': 'Khoa học & Công nghệ',
+    'Biography & Memoir': 'Tiểu sử & Hồi ký',
+    'Light Novel & Manga': 'Light Novel & Manga',
+    'Young Adult': 'Tuổi mới lớn',
+    'Adventure & Action': 'Phiêu lưu & Hành động',
+    'Essays & Travel': 'Tản văn & Du ký',
+    'Children & Middle Grade': 'Thiếu nhi',
+    'General Fiction': 'Tiểu thuyết tổng hợp',
+  };
+
+  function getGenreLabelVi(genreName) {
+    const raw = String(genreName || '').trim();
+    if (!raw) return 'Khác';
+    if (GENRE_LABELS_VI[raw]) return GENRE_LABELS_VI[raw];
+    const canon = canonicalizeGenreName(raw);
+    return GENRE_LABELS_VI[canon] || raw;
+  }
+
+  function isMostlyVietnamese(text) {
+    const s = String(text || '').trim();
+    if (!s || s.length < 18) return true;
+    const letters = (s.match(/[a-zA-Z\u00c0-\u024f\u1e00-\u1eff]/g) || []).length;
+    if (letters < 12) return true;
+    const viChars = (s.match(/[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/gi) || []).length;
+    const viWordHits = (s.match(/\b(của|và|những|người|trong|một|được|không|với|truyện|cuốn|tác|giả|bộ|thể|loại|câu|chuyện|sách|tập|này|khi|đã|sẽ|về|cho|nhưng|rất|cùng|hay|đến|như|mình|bạn|đời|là|có|từ|sau|trước|giữa)\b/gi) || []).length;
+    const enWordHits = (s.match(/\b(the|and|with|that|this|from|have|will|into|about|their|when|where|which|who|his|her|she|him|for|but|not|are|was|were|been|novel|story|series|murder|detective|author|book|bestselling|years?|after|before|in|of|to|on|at|by|is|it|as|an|or|be|new|world|killer|hunts|rules)\b/gi) || []).length;
+    const ratio = viChars / letters;
+    if (ratio >= 0.045 || (viWordHits >= 3 && viWordHits >= enWordHits)) return true;
+    if (enWordHits >= 2 && viChars <= 1) return false;
+    if (enWordHits >= 4 && viWordHits <= 2 && ratio < 0.04) return false;
+    const asciiWords = (s.match(/\b[a-zA-Z]{3,}\b/g) || []).length;
+    if (viChars === 0 && asciiWords >= 4) return false;
+    return true;
+  }
 
   function getGenreTaxonomyDescription(genreName, books = []) {
     const raw = String(genreName || '').trim();
@@ -1244,8 +1448,9 @@
     });
 
     // Signal 2: Author / Series curated priors (+4)
-    const authorSeriesHay = `${author || ''} ${series || ''}`;
+    const authorSeriesHay = `${author || ''} ${series || ''} ${title || ''}`;
     for (const prior of AUTHOR_GENRE_PRIORS) {
+      if (prior.excludeIf && prior.excludeIf.test(authorSeriesHay)) continue;
       if (prior.re.test(authorSeriesHay)) {
         addScore(prior.genre, 4, prior.tag);
       }
@@ -1478,6 +1683,30 @@
       }
       if (Array.isArray(b.tags) && b.tags.length) {
         b.tags = b.tags.map((t) => (t === 'Văn học · Chữa lành' ? 'Văn học' : t)).filter((t, i, arr) => t && arr.indexOf(t) === i);
+      }
+    }
+
+    // 0B. Known canonical author/series unification (e.g. J. D. Robb / Eve Dallas / In Death)
+    for (const b of books) {
+      if (!b) continue;
+      const known = resolveKnownAuthorSeries(b);
+      if (known) {
+        b.author = known.author;
+        b.series = known.series;
+        if (known.seriesIndex != null && (b.seriesIndex == null || b.seriesIndexAuto)) {
+          b.seriesIndex = known.seriesIndex;
+          b.seriesIndexAuto = false;
+        }
+        if (Array.isArray(known.genres) && known.genres.length) {
+          const curG = Array.isArray(b.genres) ? b.genres.filter((g) => g && g !== 'General Fiction' && g !== 'Romance') : [];
+          const nextG = [...known.genres];
+          for (const g of curG) {
+            if (!nextG.some((x) => x.toLowerCase() === g.toLowerCase()) && nextG.length < 3) {
+              nextG.push(g);
+            }
+          }
+          b.genres = nextG;
+        }
       }
     }
 
@@ -1918,6 +2147,22 @@
       series = '';
     }
 
+    // Canonical override for well-known multi-variant series (e.g. J. D. Robb / Eve Dallas / In Death)
+    const knownMatch = resolveKnownAuthorSeries({
+      title,
+      author,
+      fileName: raw.fileName || '',
+      series,
+      description,
+    });
+    if (knownMatch) {
+      author = knownMatch.author;
+      series = knownMatch.series;
+      if (seriesIndex == null && knownMatch.seriesIndex != null) {
+        seriesIndex = knownMatch.seriesIndex;
+      }
+    }
+
     const subjects = Array.isArray(raw.subjects) ? raw.subjects : Array.isArray(raw.genres) ? raw.genres : [];
     const { genres, tags } = inferGenresAndTags({
       title,
@@ -2273,32 +2518,31 @@
     }
     tags = tags.slice(0, 6);
 
-    const isVi = /[ăâđêôơưàáảãạèéẻẽẹìíỉĩịòóỏõọùúủũụỳýỷỹỵ]/i.test(seriesName) || tags.includes('Tiếng Việt');
-    let description = '';
-    if (isVi) {
-      const viGenreTag = tags.find(
-        (t) => !['Theo bộ', 'Tiếng Anh', 'Tiếng Việt', 'Tiếng Nhật', 'Tiếng Trung', 'Tiếng Pháp', 'Tiếng Hàn', 'Tiếng Đức', 'Nổi bật', 'Đọc nhanh', 'Trường thiên'].includes(t)
-      );
-      const authorClause = !isUnknownAuthor(primaryAuthor) ? ` của tác giả ${primaryAuthor}` : '';
-      const genreClause = viGenreTag ? ` thuộc thể loại ${viGenreTag.toLowerCase()}` : '';
-      const introLine = `${seriesName} là bộ truyện${genreClause}${authorClause} (gồm ${safeBooks.length} cuốn trong thư viện của bạn).`;
-      description = introLine;
-      if (firstWithDesc) {
-        const snippet = firstWithDesc.description.trim().slice(0, 520);
+    // ALWAYS generate series overview descriptions in Vietnamese
+    const genreLabelsVi = genres
+      .filter((g) => g && g !== 'General Fiction')
+      .slice(0, 2)
+      .map((g) => getGenreLabelVi(g));
+    const genreClause = genreLabelsVi.length ? ` thuộc thể loại ${genreLabelsVi.join(' & ')}` : '';
+    const authorClause = !isUnknownAuthor(primaryAuthor) ? ` của tác giả ${primaryAuthor}` : '';
+    const countClause = safeBooks.length > 0 ? ` (hiện có ${safeBooks.length} cuốn trong thư viện của bạn)` : '';
+    const introLine = `${seriesName} là bộ truyện${genreClause}${authorClause}${countClause}.`;
+    let description = introLine;
+    if (firstWithDesc) {
+      const rawSnippet = firstWithDesc.description.trim();
+      if (isMostlyVietnamese(rawSnippet)) {
+        const snippet = rawSnippet.slice(0, 520);
         const bookLabel =
           firstWithDesc.seriesIndex != null
             ? `Tập #${firstWithDesc.seriesIndex} (${firstWithDesc.title})`
             : firstWithDesc.title;
         description = `${introLine}\n\nNội dung mở đầu — ${bookLabel}: ${snippet}`;
-      }
-    } else {
-      const genreStr = genres.filter((g) => g !== 'General Fiction').slice(0, 2).join(' and ') || 'acclaimed';
-      const authorClause = !isUnknownAuthor(primaryAuthor) ? ` written by ${primaryAuthor}` : '';
-      const introLine = `${seriesName} is a ${genreStr} series${authorClause}.`;
-      description = introLine;
-      if (firstWithDesc) {
-        const snippet = firstWithDesc.description.trim().slice(0, 520);
-        description = `${introLine}\n\n${snippet}`;
+      } else {
+        const bookLabel =
+          firstWithDesc.seriesIndex != null
+            ? `Tập #${firstWithDesc.seriesIndex} (${firstWithDesc.title})`
+            : firstWithDesc.title;
+        description = `${introLine}\n\nBộ truyện mở đầu với ${bookLabel}. Hệ thống sẽ tự động dịch phần mô tả chi tiết sang tiếng Việt khi có kết nối mạng.`;
       }
     }
 
@@ -2441,7 +2685,12 @@
     getGenreTaxonomyDescription,
     GENRE_TAXONOMY_DESCRIPTIONS,
     GENRE_CANONICAL_MAP,
+    GENRE_LABELS_VI,
+    getGenreLabelVi,
+    isMostlyVietnamese,
     canonicalizeGenreName,
+    IN_DEATH_VOLUMES,
+    resolveKnownAuthorSeries,
     romanToInt,
     parseNumberWord,
     extractVolumeIndexHint,
