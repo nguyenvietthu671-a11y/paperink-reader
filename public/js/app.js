@@ -2592,6 +2592,10 @@
         if (ov.seriesIndex !== undefined && (ov.seriesIndex !== null || manualOverride || merged.seriesIndex == null)) {
           merged.seriesIndex = ov.seriesIndex;
         }
+        if (typeof ov.subSeries === 'string') merged.subSeries = ov.subSeries.trim();
+        if (ov.subSeriesIndex !== undefined && (ov.subSeriesIndex !== null || manualOverride || merged.subSeriesIndex == null)) {
+          merged.subSeriesIndex = ov.subSeriesIndex;
+        }
         if (Array.isArray(ov.genres) && ov.genres.length) merged.genres = ov.genres;
         if (Array.isArray(ov.tags)) merged.tags = ov.tags;
         if (typeof ov.description === 'string' && ov.description.trim()) merged.description = ov.description.trim();
@@ -2633,6 +2637,8 @@
         }
         if (!merged.series) {
           merged.seriesIndex = null;
+          merged.subSeries = '';
+          merged.subSeriesIndex = null;
         }
       }
 
@@ -2645,6 +2651,8 @@
             description: merged.description,
             series: merged.series,
             seriesIndex: merged.seriesIndex,
+            subSeries: merged.subSeries,
+            subSeriesIndex: merged.subSeriesIndex,
             subjects: merged.genres,
             language: merged.language,
             size: merged.size,
@@ -2653,6 +2661,10 @@
           if (!merged.series && inferred.series) {
             merged.series = inferred.series;
             merged.seriesIndex = merged.seriesIndex ?? inferred.seriesIndex;
+          }
+          if (!merged.subSeries && inferred.subSeries) {
+            merged.subSeries = inferred.subSeries;
+            merged.subSeriesIndex = merged.subSeriesIndex ?? inferred.subSeriesIndex;
           }
           if (!Array.isArray(merged.genres) || !merged.genres.length || (merged.genres.length === 1 && merged.genres[0] === 'General Fiction')) {
             merged.genres = inferred.genres;
@@ -2684,6 +2696,8 @@
             tags: Array.isArray(b.tags) ? b.tags : [],
             series: b.series || '',
             seriesIndex: b.seriesIndex ?? null,
+            subSeries: b.subSeries || '',
+            subSeriesIndex: b.subSeriesIndex ?? null,
             isOnline: true,
             isOffline: isOff,
             coverDisplayUrl: offCover || this.resolveServerAssetUrl(b.coverUrl),
@@ -2702,6 +2716,8 @@
               author: off.author,
               series: off.series || '',
               seriesIndex: off.seriesIndex ?? null,
+              subSeries: off.subSeries || '',
+              subSeriesIndex: off.subSeriesIndex ?? null,
               genres: Array.isArray(off.genres) && off.genres.length ? off.genres : ['General Fiction'],
               tags: Array.isArray(off.tags) ? off.tags : [],
               language: off.language || 'en',
@@ -2739,9 +2755,20 @@
             for (const k of Object.keys(bucket)) preferredIds.add(k);
           }
         }
-        return window.PaperInkMetadata.deduplicateBooksCatalog(visible, preferredIds).books;
+        const deduped = window.PaperInkMetadata.deduplicateBooksCatalog(visible, preferredIds).books;
+        window.PaperInkMetadata.assignSeriesVolumeNumbers?.(deduped);
+        window.PaperInkMetadata.assignSubSeriesMetadata?.(deduped);
+        return deduped;
       }
       return visible;
+    }
+
+    getDisplaySeriesIndex(book) {
+      if (!book) return null;
+      if (this.drilldown?.type === 'subseries') {
+        return book.subSeriesIndex ?? book.seriesIndex ?? null;
+      }
+      return book.seriesIndex ?? null;
     }
 
     isStandaloneBook(book) {
@@ -2765,7 +2792,7 @@
       this.route = route;
       this.drilldown = drilldown;
       this.renderLimit = 72;
-      if (drilldown?.type === 'series') {
+      if (drilldown?.type === 'series' || drilldown?.type === 'subseries') {
         this.sortBy = 'series';
         const sortEl = document.getElementById('lib-sort');
         if (sortEl) sortEl.value = 'series';
@@ -3359,6 +3386,169 @@
       return true;
     }
 
+    formatSubSeriesDisplayName(subSeriesName, parentSeriesName = '') {
+      let label = String(subSeriesName || '').trim();
+      if (!label) return '';
+      if (parentSeriesName) {
+        const escP = String(parentSeriesName).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        label = label.replace(new RegExp(`\\s*·\\s*(?:the\\s+)?${escP}$`, 'i'), '').trim();
+      }
+      return label || String(subSeriesName || '').trim();
+    }
+
+    groupSeriesSubfolders(seriesBooks, parentSeriesName = '') {
+      const subMap = new Map();
+      for (const b of seriesBooks || []) {
+        const rawSub = String(b.subSeries || '').trim();
+        if (!rawSub) continue;
+        const k = rawSub.toLowerCase().replace(/\s+/g, ' ');
+        if (!subMap.has(k)) {
+          subMap.set(k, {
+            key: k,
+            name: rawSub,
+            displayName: this.formatSubSeriesDisplayName(rawSub, parentSeriesName || b.series || ''),
+            books: [],
+          });
+        }
+        subMap.get(k).books.push(b);
+      }
+      if (subMap.size < 2) return [];
+
+      const ungrouped = (seriesBooks || []).filter((b) => !String(b.subSeries || '').trim());
+      if (ungrouped.length > 0) {
+        subMap.set('__other__', {
+          key: '__other__',
+          name: '__other__',
+          displayName: 'Các tập khác',
+          books: ungrouped,
+        });
+      }
+
+      const groups = Array.from(subMap.values()).map((g) => {
+        g.books.sort((a, b) => {
+          const ia = a.subSeriesIndex ?? a.seriesIndex ?? 9999;
+          const ib = b.subSeriesIndex ?? b.seriesIndex ?? 9999;
+          if (ia !== ib) return ia - ib;
+          return (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base' });
+        });
+        const minUniverseIdx = Math.min(...g.books.map((b) => b.seriesIndex ?? 9999));
+        const isMainBranch = /^mạch truyện chính/i.test(g.name);
+        const isNovellaBranch = /^ngoại truyện/i.test(g.name);
+        return { ...g, minUniverseIdx, isMainBranch, isNovellaBranch };
+      });
+
+      groups.sort((a, b) => {
+        if (a.isMainBranch !== b.isMainBranch) return a.isMainBranch ? -1 : 1;
+        if (a.isNovellaBranch !== b.isNovellaBranch) return a.isNovellaBranch ? 1 : -1;
+        if (a.minUniverseIdx !== b.minUniverseIdx) return a.minUniverseIdx - b.minUniverseIdx;
+        return b.books.length - a.books.length || a.displayName.localeCompare(b.displayName);
+      });
+      return groups;
+    }
+
+    renderSeriesSubfoldersSection(scopedBooks) {
+      const sec = document.getElementById('series-subfolders-section');
+      if (!sec) return false;
+      const isSeries = this.drilldown?.type === 'series';
+      const canShow =
+        isSeries &&
+        !this.editStickersMode &&
+        !this.selectMode &&
+        !this.searchQuery &&
+        this.shelfFilter === 'all' &&
+        Array.isArray(scopedBooks) &&
+        scopedBooks.length > 0;
+      if (!canShow) {
+        sec.classList.add('hidden');
+        sec.innerHTML = '';
+        return false;
+      }
+
+      const parentSeriesName = this.drilldown.value;
+      const subGroups = this.groupSeriesSubfolders(scopedBooks, parentSeriesName);
+      if (subGroups.length < 2) {
+        sec.classList.add('hidden');
+        sec.innerHTML = '';
+        return false;
+      }
+
+      const viewMode = this.seriesSubfolderViewMode === 'all' ? 'all' : 'folders';
+      const headerHtml = `
+        <div class="folders-section-head series-subfolders-head">
+          <span class="folders-kicker">Bộ truyện nhỏ trong ${escHtml(parentSeriesName)} (${subGroups.length} nhánh)</span>
+          <div class="ios-segmented compact series-view-mode-seg" role="tablist" aria-label="Chế độ xem bộ truyện">
+            <button class="seg-opt ${viewMode === 'folders' ? 'active' : ''}" data-series-view-mode="folders" type="button">Chia thư mục (${subGroups.length})</button>
+            <button class="seg-opt ${viewMode === 'all' ? 'active' : ''}" data-series-view-mode="all" type="button">Tất cả tập (${scopedBooks.length})</button>
+          </div>
+        </div>
+      `;
+
+      if (viewMode === 'all') {
+        sec.innerHTML = headerHtml;
+        sec.classList.remove('hidden');
+        return false;
+      }
+
+      const cardsHtml = subGroups
+        .map((sg) => {
+          const covers = sg.books.slice(0, 3);
+          const fanHtml = covers
+            .map((b, idx) => {
+              const dispNum = b.subSeriesIndex ?? b.seriesIndex;
+              return `<div class="fan-cover fan-${idx}">${this.renderCoverMarkup(b)}${
+                dispNum != null ? `<span class="fan-series-badge tabular">#${dispNum}</span>` : ''
+              }</div>`;
+            })
+            .join('');
+          const readCount = sg.books.filter((b) => (b.progress?.bookPercent || 0) >= 95).length;
+          const pct = Math.round((readCount / sg.books.length) * 100);
+          const firstIdx = sg.books[0]?.subSeriesIndex ?? sg.books[0]?.seriesIndex;
+          const lastIdx = sg.books[sg.books.length - 1]?.subSeriesIndex ?? sg.books[sg.books.length - 1]?.seriesIndex;
+          const rangeText =
+            firstIdx != null && lastIdx != null
+              ? sg.books.length === 1
+                ? `Tập #${firstIdx} · ${sg.books[0]?.title || ''}`
+                : `Từ Tập #${firstIdx} → #${lastIdx}`
+              : `${sg.books.length} cuốn`;
+          const kickerLabel = sg.isNovellaBranch
+            ? `Ngoại truyện · ${sg.books.length} tập`
+            : sg.isMainBranch
+            ? `Mạch chính · ${sg.books.length} tập`
+            : `Series bé · ${sg.books.length} tập`;
+
+          return `
+            <article class="author-folder-card glass-card ${sg.isNovellaBranch ? 'novella-folder-card' : ''}"
+                     data-open-subseries="${escHtml(sg.name)}"
+                     data-subseries-display="${escHtml(sg.displayName)}"
+                     data-parent-series="${escHtml(parentSeriesName)}"
+                     tabindex="0"
+                     role="button"
+                     aria-label="Mở nhánh ${escHtml(sg.displayName)}">
+              <div class="collection-fan">${fanHtml}</div>
+              <div class="author-folder-meta">
+                <span class="author-folder-kicker">${escHtml(kickerLabel)}</span>
+                <h3 class="author-folder-title">${escHtml(sg.displayName)}</h3>
+                <div class="author-folder-sub">${escHtml(rangeText)}</div>
+                <div class="col-series-prog">
+                  <div class="mini-bar"><div class="mini-bar-fill" style="width:${pct}%"></div></div>
+                  <span class="tabular">${readCount}/${sg.books.length}</span>
+                </div>
+              </div>
+            </article>
+          `;
+        })
+        .join('');
+
+      sec.innerHTML = `
+        ${headerHtml}
+        <div class="author-folders-grid series-subfolders-grid">
+          ${cardsHtml}
+        </div>
+      `;
+      sec.classList.remove('hidden');
+      return true;
+    }
+
     async translateDescriptionToVi(text) {
       const raw = String(text || '').trim();
       const metaMod = window.PaperInkMetadata;
@@ -3559,6 +3749,14 @@
         } else if (this.drilldown.type === 'series') {
           const targetKey = this.canonicalSeriesKey(this.drilldown.value);
           scoped = all.filter((b) => b.series && this.canonicalSeriesKey(b.series) === targetKey);
+        } else if (this.drilldown.type === 'subseries') {
+          const targetKey = this.canonicalSeriesKey(this.drilldown.series);
+          const subKey = String(this.drilldown.value || '').trim().toLowerCase().replace(/\s+/g, ' ');
+          scoped = all.filter((b) => {
+            if (!b.series || this.canonicalSeriesKey(b.series) !== targetKey) return false;
+            const bSub = String(b.subSeries || '').trim().toLowerCase().replace(/\s+/g, ' ');
+            return subKey === '__other__' ? !bSub : bSub === subKey;
+          });
         } else if (this.drilldown.type === 'standalone') {
           scoped = all.filter((b) => this.isStandaloneBook(b));
         } else if (this.drilldown.type === 'folder') {
@@ -3577,11 +3775,15 @@
         if (subEl) {
           if (this.drilldown.type === 'series') {
             const prof = this.getSeriesProfile(this.drilldown.value, scoped);
+            const subGroups = this.groupSeriesSubfolders(scoped, this.drilldown.value);
             const gText = (prof.genres || [])
               .slice(0, 2)
               .map((g) => (metaModLabel?.getGenreLabelVi ? metaModLabel.getGenreLabelVi(g) : g))
               .join(' · ');
-            subEl.textContent = `${scoped.length} cuốn${gText ? ` · ${gText}` : ''}`;
+            const branchBit = subGroups.length >= 2 ? ` · ${subGroups.length} nhánh nhỏ` : '';
+            subEl.textContent = `${scoped.length} cuốn${branchBit}${gText ? ` · ${gText}` : ''}`;
+          } else if (this.drilldown.type === 'subseries') {
+            subEl.textContent = `${scoped.length} cuốn · Nhánh thuộc bộ ${this.drilldown.series || ''}`;
           } else if (this.drilldown.type === 'standalone' || this.drilldown.type === 'author-standalone') {
             subEl.textContent = `${scoped.length} cuốn · Tác phẩm riêng không thuộc bộ truyện`;
           } else if (this.drilldown.type === 'author') {
@@ -3609,6 +3811,9 @@
 
       // Render Series Goodreads Overview Card when inside a Series shelf
       this.renderSeriesShelfOverview(scoped);
+
+      // Render Nested Sub-Series Folders when a Main Series / Universe contains smaller sub-series branches
+      const seriesSubfoldersShown = this.renderSeriesSubfoldersSection(scoped);
 
       // Render Author Series & Standalone Folders when inside a multi-series Author view
       const authorFoldersShown = this.renderAuthorFoldersSection(scoped);
@@ -3670,12 +3875,13 @@
 
       filtered = [...filtered];
       if (this.sortBy === 'series') {
+        const isSubDrill = this.drilldown?.type === 'subseries';
         filtered.sort((a, b) => {
           const sa = a.series || 'zzz';
           const sb = b.series || 'zzz';
           if (sa !== sb) return sa.localeCompare(sb, undefined, { sensitivity: 'base' });
-          const ia = a.seriesIndex ?? 9999;
-          const ib = b.seriesIndex ?? 9999;
+          const ia = isSubDrill ? (a.subSeriesIndex ?? a.seriesIndex ?? 9999) : (a.seriesIndex ?? 9999);
+          const ib = isSubDrill ? (b.subSeriesIndex ?? b.seriesIndex ?? 9999) : (b.seriesIndex ?? 9999);
           if (ia !== ib) return ia - ib;
           return (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base' });
         });
@@ -3702,7 +3908,7 @@
       const loadMoreWrap = document.getElementById('load-more-wrap');
       if (!container) return;
 
-      if (authorFoldersShown) {
+      if (authorFoldersShown || seriesSubfoldersShown) {
         container.className = '';
         container.innerHTML = '';
         loadMoreWrap?.classList.add('hidden');
@@ -4042,12 +4248,12 @@
               const b = cell.book;
               const rev = this.getBookReview(b.id);
               const showRatingBar = this.shelfFilter === 'reading' || rev.rating > 0;
-              const dispIdx = b.seriesIndex ?? indexFallbackMap.get(b.id) ?? null;
+              const dispIdx = this.getDisplaySeriesIndex(b) ?? indexFallbackMap.get(b.id) ?? null;
               return `
               <div class="shelf-book-caption" data-open-book="${escHtml(b.id)}">
                 <div class="shelf-book-title" title="${escHtml(b.title)}">${escHtml(b.title)}</div>
                 <div class="shelf-book-author">${
-                  b.series && dispIdx != null ? `Tập #${dispIdx} · ` : showSeriesBadge && this.drilldown?.type === 'series' && dispIdx != null ? `Tập #${dispIdx} · ` : ''
+                  b.series && dispIdx != null ? `Tập #${dispIdx} · ` : showSeriesBadge && (this.drilldown?.type === 'series' || this.drilldown?.type === 'subseries') && dispIdx != null ? `Tập #${dispIdx} · ` : ''
                 }${escHtml(b.author)}</div>
                 ${
                   showRatingBar
@@ -4124,10 +4330,16 @@
       const pct = book.progress ? Math.round(book.progress.bookPercent || 0) : 0;
       const isDl = this.downloadingIds.has(book.id);
       const offlineBtnTitle = book.isOffline ? 'Đã lưu Offline (chạm để gỡ)' : 'Lưu đọc Offline';
-      const dispIdx = book.seriesIndex ?? fallbackIdx;
+      const dispIdx = this.getDisplaySeriesIndex(book) ?? fallbackIdx;
       const hasSeriesBadge = Boolean((book.series || showSeriesBadge) && dispIdx != null);
+      const badgeContext =
+        this.drilldown?.type === 'subseries' && book.subSeries
+          ? `${this.formatSubSeriesDisplayName(book.subSeries, book.series)} · `
+          : book.series
+          ? `Bộ ${book.series} · `
+          : '';
       const idxBadge = hasSeriesBadge
-        ? `<span class="series-num-badge tabular" title="${book.series ? `Bộ ${escHtml(book.series)} · ` : ''}Tập #${dispIdx}">#${dispIdx}</span>`
+        ? `<span class="series-num-badge tabular" title="${escHtml(badgeContext)}Tập #${dispIdx}">#${dispIdx}</span>`
         : '';
 
       // Pure pristine cover: only a whisper-subtle corner badge if saved offline, or hover action on PC
@@ -4163,9 +4375,10 @@
       const pct = book.progress ? Math.round(book.progress.bookPercent || 0) : 0;
       const isDl = this.downloadingIds.has(book.id);
       const offlineBtnTitle = book.isOffline ? 'Đã lưu Offline (chạm để gỡ)' : 'Lưu đọc Offline';
-      const hasSeriesBadge = Boolean((book.series || this.drilldown?.type === 'series') && book.seriesIndex != null);
+      const dispIdx = this.getDisplaySeriesIndex(book);
+      const hasSeriesBadge = Boolean((book.series || this.drilldown?.type === 'series' || this.drilldown?.type === 'subseries') && dispIdx != null);
       const idxBadge = hasSeriesBadge
-        ? `<span class="series-num-badge tabular" title="${book.series ? `Bộ ${escHtml(book.series)} · ` : ''}Tập #${book.seriesIndex}">#${book.seriesIndex}</span>`
+        ? `<span class="series-num-badge tabular" title="${book.series ? `Bộ ${escHtml(book.series)} · ` : ''}Tập #${dispIdx}">#${dispIdx}</span>`
         : '';
 
       const offlineIndicator = isDl
@@ -4190,7 +4403,7 @@
           </div>
           <div class="book-card-title" title="${escHtml(book.title)}">${escHtml(book.title)}</div>
           <div class="book-card-author">${
-            hasSeriesBadge ? `Tập #${book.seriesIndex} · ` : ''
+            hasSeriesBadge ? `Tập #${dispIdx} · ` : ''
           }${escHtml(book.author)}</div>
         </article>
       `;
@@ -4203,19 +4416,20 @@
       const offlineIcon = isDl ? ICONS.spinner : book.isOffline ? ICONS.check : ICONS.download;
       const offlineBadge = book.isOffline ? `<span class="offline-pill">Offline</span>` : '';
       const isSel = this.selectedBookIds.has(book.id);
-      const hasSeriesBadge = Boolean((book.series || this.drilldown?.type === 'series') && book.seriesIndex != null);
+      const dispIdx = this.getDisplaySeriesIndex(book);
+      const hasSeriesBadge = Boolean((book.series || this.drilldown?.type === 'series' || this.drilldown?.type === 'subseries') && dispIdx != null);
 
       return `
         <article class="book-row ${isSel ? 'selected' : ''}" data-open-book="${escHtml(book.id)}" tabindex="0" role="button" aria-label="Mở sách ${escHtml(book.title)}">
           <span class="book-select-badge row-select-badge" aria-hidden="true">${ICONS.check}</span>
           <div class="book-row-cover">
             ${this.renderCoverMarkup(book)}
-            ${hasSeriesBadge ? `<span class="series-num-badge row-cover-badge tabular">#${book.seriesIndex}</span>` : ''}
+            ${hasSeriesBadge ? `<span class="series-num-badge row-cover-badge tabular">#${dispIdx}</span>` : ''}
           </div>
           <div class="book-row-meta">
             <div class="book-row-title">${
               hasSeriesBadge
-                ? `<span class="inline-series-num">#${book.seriesIndex}</span> `
+                ? `<span class="inline-series-num">#${dispIdx}</span> `
                 : ''
             }${escHtml(book.title)}</div>
             <div class="book-row-author">${escHtml(book.author)}${book.series ? ` · ${escHtml(book.series)}` : ''}</div>
@@ -4819,11 +5033,15 @@
 
           const pct = g.count > 0 ? Math.round((g.readCount / g.count) * 100) : 0;
           const seriesGenres = type === 'series' ? (g.profile?.genres || []).slice(0, 2) : [];
-          const seriesGenresHtml = seriesGenres.length
-            ? `<div class="col-series-genres">${seriesGenres
-                .map((gn) => `<span class="col-genre-mini">${escHtml(metaMod?.getGenreLabelVi ? metaMod.getGenreLabelVi(gn) : gn)}</span>`)
-                .join('')}</div>`
-            : '';
+          const seriesSubCount = type === 'series' ? this.groupSeriesSubfolders(g.books, g.name).length : 0;
+          const seriesGenresHtml =
+            seriesGenres.length || seriesSubCount >= 2
+              ? `<div class="col-series-genres">${
+                  seriesSubCount >= 2 ? `<span class="col-genre-mini">${seriesSubCount} nhánh nhỏ</span>` : ''
+                }${seriesGenres
+                  .map((gn) => `<span class="col-genre-mini">${escHtml(metaMod?.getGenreLabelVi ? metaMod.getGenreLabelVi(gn) : gn)}</span>`)
+                  .join('')}</div>`
+              : '';
           const seriesDescPreview =
             type === 'series' ? String(g.profile?.description || '').replace(/\s+/g, ' ').trim() : '';
           let authorSubText = '';
@@ -6004,6 +6222,8 @@
               author: analyzed.author || b.author || 'Unknown Author',
               series: analyzed.series || b.series || '',
               seriesIndex: analyzed.seriesIndex ?? b.seriesIndex ?? null,
+              subSeries: analyzed.subSeries || b.subSeries || '',
+              subSeriesIndex: analyzed.subSeriesIndex ?? b.subSeriesIndex ?? null,
               genres: Array.isArray(analyzed.genres) && analyzed.genres.length ? analyzed.genres : ['Classic & Literary Fiction'],
               tags: Array.isArray(analyzed.tags) ? analyzed.tags : [],
               description: analyzed.description || b.description || '',
@@ -6058,6 +6278,8 @@
               author: m.author || 'Unknown Author',
               series: m.series || '',
               seriesIndex: m.seriesIndex ?? null,
+              subSeries: m.subSeries || '',
+              subSeriesIndex: m.subSeriesIndex ?? null,
               genres: Array.isArray(m.genres) && m.genres.length ? m.genres : ['Classic & Literary Fiction'],
               tags: Array.isArray(m.tags) ? m.tags : [],
               description: m.description || existingOv?.description || '',
@@ -6184,13 +6406,18 @@
             description: b.description || '',
             series: cleanS,
             seriesIndex: cleanS ? (b.seriesIndex ?? null) : null,
+            subSeries: cleanS ? (b.subSeries || '') : '',
+            subSeriesIndex: cleanS ? (b.subSeriesIndex ?? null) : null,
             subjects: [],
             language: b.language || '',
             size: b.size || 0,
           });
+          if (analyzed.title && analyzed.title !== 'Untitled') b.title = analyzed.title;
           b.author = analyzed.author || b.author || 'Unknown Author';
           b.series = analyzed.series || '';
           b.seriesIndex = b.series ? (analyzed.seriesIndex ?? null) : null;
+          b.subSeries = b.series ? (analyzed.subSeries || '') : '';
+          b.subSeriesIndex = b.subSeries ? (analyzed.subSeriesIndex ?? null) : null;
           b.genres = Array.isArray(analyzed.genres) && analyzed.genres.length ? analyzed.genres : ['Classic & Literary Fiction'];
           b.tags = Array.isArray(analyzed.tags) ? analyzed.tags : [];
         }
@@ -6224,6 +6451,8 @@
           author: b.author || 'Unknown Author',
           series: b.series || '',
           seriesIndex: b.series ? (b.seriesIndex ?? null) : null,
+          subSeries: b.series ? (b.subSeries || '') : '',
+          subSeriesIndex: b.subSeries ? (b.subSeriesIndex ?? null) : null,
           genres: Array.isArray(b.genres) && b.genres.length ? b.genres : ['Classic & Literary Fiction'],
           tags: Array.isArray(b.tags) ? b.tags : [],
           description: b.description || prevOv?.description || '',
@@ -6840,6 +7069,8 @@
           author: override.author || rec.author,
           series: override.series ?? rec.series,
           seriesIndex: override.seriesIndex !== undefined ? override.seriesIndex : rec.seriesIndex,
+          subSeries: override.subSeries !== undefined ? override.subSeries : rec.subSeries,
+          subSeriesIndex: override.subSeriesIndex !== undefined ? override.subSeriesIndex : rec.subSeriesIndex,
           genres: Array.isArray(override.genres) && override.genres.length ? override.genres : rec.genres,
           tags: Array.isArray(override.tags) ? override.tags : rec.tags,
           description: override.description || rec.description,
@@ -7014,6 +7245,16 @@
       const rawIdx = String(fields.seriesIndex ?? '').trim();
       const parsedIdx = rawIdx === '' ? null : parseFloat(rawIdx);
       const seriesIndex = parsedIdx != null && !Number.isNaN(parsedIdx) ? parsedIdx : null;
+      const subSeries = series ? String(fields.subSeries ?? existing?.subSeries ?? '').trim() : '';
+      const rawSubIdx = String(fields.subSeriesIndex ?? '').trim();
+      const parsedSubIdx = rawSubIdx === '' ? null : parseFloat(rawSubIdx);
+      const subSeriesIndex = subSeries
+        ? parsedSubIdx != null && !Number.isNaN(parsedSubIdx)
+          ? parsedSubIdx
+          : fields.subSeriesIndex === undefined
+          ? existing?.subSeriesIndex ?? null
+          : null
+        : null;
       const genres = parseCsv(fields.genres);
       const tags = parseCsv(fields.tags);
 
@@ -7021,6 +7262,8 @@
         author,
         series,
         seriesIndex,
+        subSeries,
+        subSeriesIndex,
         genres: genres.length ? genres.slice(0, 6) : ['General Fiction'],
         tags: tags.slice(0, 10),
         description:
@@ -7513,6 +7756,32 @@
           </div>
         </div>
 
+        ${
+          this.groupSeriesSubfolders(books, seriesName).length >= 2
+            ? `<div class="inset-section">
+                <div class="inset-section-label">Các bộ truyện nhỏ trong ${escHtml(seriesName)}</div>
+                <div class="inset-group">
+                  <div class="subseries-pill-row">
+                    ${this.groupSeriesSubfolders(books, seriesName)
+                      .map(
+                        (sg) => `
+                          <button class="subseries-jump-pill"
+                                  data-filter-subseries="${escHtml(sg.name)}"
+                                  data-subseries-display="${escHtml(sg.displayName)}"
+                                  data-parent-series="${escHtml(seriesName)}"
+                                  type="button">
+                            <span>${escHtml(sg.displayName)}</span>
+                            <span class="subseries-jump-count tabular">${sg.books.length}</span>
+                          </button>
+                        `
+                      )
+                      .join('')}
+                  </div>
+                </div>
+              </div>`
+            : ''
+        }
+
         <div class="inset-section">
           <div class="inset-section-label">Các tập trong bộ (${books.length} cuốn · xếp #1 → #N)</div>
           <div class="inset-group">
@@ -7686,7 +7955,12 @@
             <button class="book-info-author book-info-link" data-filter-author="${escHtml(book.author || 'Unknown Author')}" type="button" title="Xem tất cả sách của tác giả này">${escHtml(book.author || 'Unknown Author')}</button>
             ${
               book.series
-                ? `<button class="book-info-series book-info-link" data-filter-series="${escHtml(book.series)}" type="button" title="Xem toàn bộ bộ truyện này">${escHtml(book.series)}${book.seriesIndex != null ? ` · Tập #${book.seriesIndex}` : ''}</button>`
+                ? `<button class="book-info-series book-info-link" data-filter-series="${escHtml(book.series)}" type="button" title="Xem toàn bộ bộ truyện lớn">${escHtml(book.series)}${book.seriesIndex != null ? ` · Tập #${book.seriesIndex}` : ''}</button>`
+                : ''
+            }
+            ${
+              book.series && book.subSeries
+                ? `<button class="book-info-subseries book-info-link" data-filter-subseries="${escHtml(book.subSeries)}" data-subseries-display="${escHtml(this.formatSubSeriesDisplayName(book.subSeries, book.series))}" data-parent-series="${escHtml(book.series)}" type="button" title="Mở thư mục nhánh nhỏ này">↳ Nhánh: ${escHtml(this.formatSubSeriesDisplayName(book.subSeries, book.series))}${book.subSeriesIndex != null ? ` · #${book.subSeriesIndex}` : ''}</button>`
                 : ''
             }
             <div class="book-info-status-row">
@@ -7731,12 +8005,22 @@
                 </label>
                 <div class="meta-edit-series-row">
                   <label class="meta-edit-field" style="flex:1">
-                    <span class="meta-edit-label">Bộ truyện (Series)</span>
-                    <input id="meta-edit-series" class="meta-edit-input" type="text" value="${escHtml(book.series || '')}" placeholder="Sherlock Holmes" />
+                    <span class="meta-edit-label">Bộ truyện lớn (Series / Universe)</span>
+                    <input id="meta-edit-series" class="meta-edit-input" type="text" value="${escHtml(book.series || '')}" placeholder="Harry Bosch Universe / In Death" />
                   </label>
                   <label class="meta-edit-field" style="width:88px">
                     <span class="meta-edit-label">Tập #</span>
-                    <input id="meta-edit-series-idx" class="meta-edit-input tabular" type="number" step="0.5" min="0" value="${book.seriesIndex != null ? escHtml(String(book.seriesIndex)) : ''}" placeholder="1" />
+                    <input id="meta-edit-series-idx" class="meta-edit-input tabular" type="number" step="0.01" min="0" value="${book.seriesIndex != null ? escHtml(String(book.seriesIndex)) : ''}" placeholder="1" />
+                  </label>
+                </div>
+                <div class="meta-edit-series-row">
+                  <label class="meta-edit-field" style="flex:1">
+                    <span class="meta-edit-label">Series bé / Nhánh nhỏ (Tùy chọn)</span>
+                    <input id="meta-edit-subseries" class="meta-edit-input" type="text" value="${escHtml(book.subSeries || '')}" placeholder="The Lincoln Lawyer / Ngoại truyện" />
+                  </label>
+                  <label class="meta-edit-field" style="width:88px">
+                    <span class="meta-edit-label">Tập nhánh #</span>
+                    <input id="meta-edit-subseries-idx" class="meta-edit-input tabular" type="number" step="0.01" min="0" value="${book.subSeriesIndex != null ? escHtml(String(book.subSeriesIndex)) : ''}" placeholder="1" />
                   </label>
                 </div>
                 <label class="meta-edit-field">
@@ -8901,6 +9185,32 @@
           return;
         }
 
+        const seriesViewModeBtn = e.target.closest('[data-series-view-mode]');
+        if (seriesViewModeBtn) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.seriesSubfolderViewMode = seriesViewModeBtn.dataset.seriesViewMode === 'all' ? 'all' : 'folders';
+          this.renderShelfPage();
+          return;
+        }
+
+        const subSeriesCard = e.target.closest('[data-open-subseries]');
+        if (subSeriesCard) {
+          e.preventDefault();
+          const subName = subSeriesCard.dataset.openSubseries;
+          const dispName = subSeriesCard.dataset.subseriesDisplay || subName;
+          const parentSeries = subSeriesCard.dataset.parentSeries || this.drilldown?.value || '';
+          if (subName && parentSeries) {
+            this.setRoute(this.route || 'series', {
+              type: 'subseries',
+              series: parentSeries,
+              value: subName,
+              label: `${parentSeries} · ${dispName}`,
+              parentDrilldown: this.drilldown ? { ...this.drilldown } : { type: 'series', value: parentSeries, label: parentSeries },
+            });
+          }
+          return;
+        }
         const authorSeriesCard = e.target.closest('[data-open-author-series]');
         if (authorSeriesCard) {
           const sName = authorSeriesCard.dataset.openAuthorSeries;
@@ -9027,6 +9337,32 @@
       mainEl?.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' && e.key !== ' ') return;
         if (e.target.closest('button, input, select')) return;
+        const seriesViewModeBtn = e.target.closest('[data-series-view-mode]');
+        if (seriesViewModeBtn) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.seriesSubfolderViewMode = seriesViewModeBtn.dataset.seriesViewMode === 'all' ? 'all' : 'folders';
+          this.renderShelfPage();
+          return;
+        }
+
+        const subSeriesCard = e.target.closest('[data-open-subseries]');
+        if (subSeriesCard) {
+          e.preventDefault();
+          const subName = subSeriesCard.dataset.openSubseries;
+          const dispName = subSeriesCard.dataset.subseriesDisplay || subName;
+          const parentSeries = subSeriesCard.dataset.parentSeries || this.drilldown?.value || '';
+          if (subName && parentSeries) {
+            this.setRoute(this.route || 'series', {
+              type: 'subseries',
+              series: parentSeries,
+              value: subName,
+              label: `${parentSeries} · ${dispName}`,
+              parentDrilldown: this.drilldown ? { ...this.drilldown } : { type: 'series', value: parentSeries, label: parentSeries },
+            });
+          }
+          return;
+        }
         const authorSeriesCard = e.target.closest('[data-open-author-series]');
         if (authorSeriesCard) {
           e.preventDefault();
@@ -9302,10 +9638,33 @@
             author: document.getElementById('meta-edit-author')?.value || '',
             series: document.getElementById('meta-edit-series')?.value || '',
             seriesIndex: document.getElementById('meta-edit-series-idx')?.value || '',
+            subSeries: document.getElementById('meta-edit-subseries')?.value || '',
+            subSeriesIndex: document.getElementById('meta-edit-subseries-idx')?.value || '',
             genres: document.getElementById('meta-edit-genres')?.value || '',
             tags: document.getElementById('meta-edit-tags')?.value || '',
             description: document.getElementById('meta-edit-desc')?.value || '',
           });
+          return;
+        }
+        const filterSubSeries = e.target.closest('[data-filter-subseries]');
+        if (filterSubSeries) {
+          const subVal = filterSubSeries.dataset.filterSubseries;
+          const dispVal = filterSubSeries.dataset.subseriesDisplay || subVal;
+          const parentVal = filterSubSeries.dataset.parentSeries || '';
+          this.closeAllSheets();
+          if (!document.getElementById('reader-view')?.classList.contains('hidden')) {
+            this.reader.closeBook();
+            document.getElementById('library-view')?.classList.remove('hidden');
+          }
+          if (parentVal && subVal) {
+            this.setRoute('series', {
+              type: 'subseries',
+              series: parentVal,
+              value: subVal,
+              label: `${parentVal} · ${dispVal}`,
+              parentDrilldown: { type: 'series', value: parentVal, label: parentVal },
+            });
+          }
           return;
         }
         const filterAuthor = e.target.closest('[data-filter-author]');

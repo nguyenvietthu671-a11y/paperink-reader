@@ -5919,6 +5919,88 @@ body.dark-mode .author-folder-card.standalone-folder-card .author-folder-kicker 
   }
 }
 
+/* Nested Sub-Series Folders inside Main Series / Universe */
+.series-subfolders-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.series-view-mode-seg {
+  flex: 0 0 auto;
+}
+
+.author-folder-card.novella-folder-card {
+  background: linear-gradient(145deg, rgba(124, 58, 237, 0.06), rgba(255, 255, 255, 0.78));
+}
+
+body.dark-mode .author-folder-card.novella-folder-card {
+  background: linear-gradient(145deg, rgba(196, 181, 253, 0.11), rgba(30, 32, 36, 0.8));
+}
+
+.author-folder-card.novella-folder-card .author-folder-kicker {
+  color: #6d28d9;
+  background: rgba(124, 58, 237, 0.12);
+}
+
+body.dark-mode .author-folder-card.novella-folder-card .author-folder-kicker {
+  color: #ddd6fe;
+  background: rgba(167, 139, 250, 0.2);
+}
+
+.book-info-subseries {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+  margin-top: 2px;
+}
+
+.subseries-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.subseries-jump-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--md-sys-color-outline-variant, rgba(0, 0, 0, 0.12));
+  background: var(--surface, rgba(255, 255, 255, 0.72));
+  color: var(--ink);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;
+}
+
+.subseries-jump-pill:hover {
+  border-color: var(--md-sys-color-primary, #0b57d0);
+  transform: translateY(-1px);
+}
+
+.subseries-jump-count {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(11, 87, 208, 0.11);
+  color: var(--md-sys-color-primary, #0b57d0);
+}
+
+body.dark-mode .subseries-jump-count {
+  background: rgba(168, 199, 250, 0.18);
+  color: #a8c7fa;
+}
+
 /* Folder Drilldown Management Strip */
 .folder-header-bar {
   display: flex;

@@ -548,6 +548,8 @@ async function main() {
           ov.author = b.author || ov.author;
           ov.series = b.series || '';
           ov.seriesIndex = b.series ? (b.seriesIndex ?? null) : null;
+          ov.subSeries = b.series ? (b.subSeries || '') : '';
+          ov.subSeriesIndex = b.subSeries ? (b.subSeriesIndex ?? null) : null;
           ov.genres = Array.isArray(b.genres) && b.genres.length ? b.genres : ['Classic & Literary Fiction'];
           ov.tags = Array.isArray(b.tags) ? b.tags : [];
           if (ov.description && junkDescRe.test(String(ov.description))) {

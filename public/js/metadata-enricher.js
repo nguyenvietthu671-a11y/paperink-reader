@@ -10,6 +10,8 @@
     return str
       .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
       .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
+      // Strip invisible anti-DMCA / soft-hyphen / variation-selector format characters (e.g. Z-Lib obfuscated titles/authors)
+      .replace(/[\u00ad\u034f\u061c\u180b-\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufe00-\ufe0f\ufeff]/g, '')
       .replace(/&amp;/g, '&')
       .replace(/&lt;/g, '<')
       .replace(/&gt;/g, '>')
@@ -25,19 +27,23 @@
   }
 
   const NON_AUTHOR_CORP_RE =
-    /\b(overdrive|inc\.?|llc|ltd\.?|corp\.?|publishing|publishers|publisher|imprint|penguin|random house|harpercollins|simon\s*&\s*schuster|macmillan|hachette|kensington|ballantine|flatiron|quill|calibre|epublibre|z-library|z-lib|oceanofpdf|anna[’']?s archive|gutenberg|amazon|audible)\b/i;
+    /\b(overdrive|inc\.?|llc|ltd\.?|corp\.?|publishing|publishers|publisher|imprint|penguin|random house|harpercollins|simon\s*&\s*schuster|macmillan|hachette(?:\s+audio)?|kensington|ballantine|flatiron|quill|calibre|epublibre|z-library|z-lib|oceanofpdf|anna[’']?s archive|gutenberg|amazon|audible|bolinda(?:\s+audio)?|recorded\s+books|brilliance(?:\s+audio)?|tantor|blackstone|axis\s+360|thorndike|3m\s+company|jefferson\s+mays?|george\s+guidall|david\s+soul|saskia\s+maarleveld)\b/i;
 
   const NON_AUTHOR_ROLE_RE =
-    /\((?:translator|translation|translated by|narrator|editor|edited by|illustrator|illustrated by|foreword|introduction|afterword|compiler|biên dịch|người dịch|dịch giả|biên tập|minh họa)[^)]*\)/i;
+    /\((?:translator|translation|translated by|narrator|editor|edited by|illustrator|illustrated by|foreword|introduction|afterword|compiler|biên dịch|người dịch|dịch giả|dịch|biên tập|minh họa|aut|author_?|novelist|fiction writer|freelance journalist)[^)]*\)/i;
 
   function normalizeSingleAuthor(raw) {
     let s = decodeEntities(String(raw || '')).trim();
     if (!s) return '';
+    // Drop unparenthesized Vietnamese/Chinese translator or editor credit segments (e.g. "Nguyễn Vinh Chi dịch", "董辉 主编")
+    if (/\s+(?:biên\s+dịch|người\s+dịch|dịch\s+giả|dịch)\s*$/i.test(s) || /主编\s*$/.test(s)) {
+      return '';
+    }
     // Skip pure translator/editor/illustrator credits when tagged in parens
     if (NON_AUTHOR_ROLE_RE.test(s)) {
       const strippedRole = s.replace(NON_AUTHOR_ROLE_RE, '').trim();
-      // If original raw string explicitly marked THIS person as translator/editor (e.g. "Slin Jung (translator)"), drop them!
-      if (/\((?:translator|translation|translated by|narrator|illustrator|biên dịch|người dịch|dịch giả)/i.test(s)) {
+      // If original raw string explicitly marked THIS person as translator/editor (e.g. "Slin Jung (translator)", "Lan Young (dịch)"), drop them!
+      if (/\((?:translator|translation|translated by|narrator|illustrator|editor|edited by|biên dịch|người dịch|dịch giả|dịch|biên tập|minh họa)\b/i.test(s)) {
         return '';
       }
       s = strippedRole;
@@ -46,8 +52,11 @@
 
     let n = s
       .replace(/\[[^\]]*\]/g, ' ') // Strip Anna's Archive "[Hanff, Helene]" duplicate bracket
-      .replace(/^\s*by\s+/i, '')
-      .replace(/\s*\((?:author|tác giả)\)\s*/gi, '')
+      .replace(/^\s*(?:by|as[_\s]+)\s*/i, '')
+      .replace(/\s*\((?:author_?|aut|tác giả|novelist|fiction writer|freelance journalist)\)\s*/gi, '')
+      .replace(/,?\s*\b(?:18|19|20)\d{2}\s*-\s*(?:(?:19|20)\d{2})?\b/g, '') // Strip catalog birth-death years like ", 1980-"
+      .replace(/,?\s*\b(?:Ph\.?D\.?|M\.?D\.?)\b/gi, '')
+      .replace(/^(?:Dr\.?|Ph\.?D\.?)\s+/i, '')
       .replace(/\s+etc\.?$/i, '')
       // Convert underscore initials like "S_ A_ Cosby" or "Noelle W_ Ihli" -> "S. A. Cosby", "Noelle W. Ihli"
       .replace(/\b([A-Z])_(?=\s|$|[A-Z]_)/g, '$1.')
@@ -55,6 +64,7 @@
       .replace(/\s+/g, ' ')
       .trim();
     if (!n || NON_AUTHOR_CORP_RE.test(n)) return '';
+    if (/\s+(?:dịch|biên\s+dịch)\s*$/i.test(n)) return '';
 
     // Flip "Last, First" -> "First Last" when there is exactly one comma and no suffixes
     if (/^[^,]{2,34},\s*[^,]{2,34}$/.test(n) && !/\b(jr\.?|sr\.?|iii|ii|phd|md|inc\.?|ltd\.?)\b/i.test(n)) {
@@ -65,14 +75,32 @@
     }
     // Expand compact two-letter uppercase initials at start of name: "AR Torre" -> "A. R. Torre", "JD Barker" -> "J. D. Barker"
     n = n.replace(/^([A-Z])([A-Z])\s+([A-Z][a-z]{2,})\b/, '$1. $2. $3');
-    // Normalize dotted initials like "C.J. Sansom" or "S.A. Cosby" -> "C. J. Sansom"
+    // Normalize dotted or spaced initials like "C.J. Sansom", "C.J Sansom", "M C Beaton" -> "C. J. Sansom", "M. C. Beaton"
     n = n.replace(/\b([A-Z])\.([A-Z])\./g, '$1. $2.');
     n = n.replace(/\b([A-Z])\.([A-Z])\b(?!\.)/g, '$1. $2.');
-    n = n.replace(/\s+/g, ' ').trim();
-    // Canonicalize J. D. Robb spelling variants (e.g. "JD Robb", "J.D. Robb", "J. D Robb", "Robb J. D.")
-    if (/^(?:j\.?\s*d\.?\s*robb|robb\s+j\.?\s*d\.?)$/i.test(n)) {
-      return 'J. D. Robb';
-    }
+    n = n.replace(/^([A-Z])\.?\s+([A-Z])\.?\s+([A-Z][a-z]{2,})$/, '$1. $2. $3');
+    // Expand 3-initial author like "J. S. A. Corey" or "James SA Corey" / "James S A Corey" -> "James S. A. Corey"
+    n = n.replace(/^James\s+S\.?\s*A\.?\s+Corey$/i, 'James S. A. Corey');
+    n = n.replace(/\s+/g, ' ').replace(/[-_,.]+$/, '').trim();
+    // Canonicalize well-known author aliases & diacritics
+    if (/^(?:j\.?\s*d\.?\s*robb|robb\s+j\.?\s*d\.?|as\s+j\.?\s*d\.?\s*robb)$/i.test(n)) return 'J. D. Robb';
+    if (/^(?:l\.?\s*m\.?\s*montgomery|lucy\s+maud\s+montgomery)$/i.test(n)) return 'Lucy Maud Montgomery';
+    if (/^(?:bren[eé]\s+brown)$/i.test(n)) return 'Brené Brown';
+    if (/^(?:john\s+le\s*carr[eé])$/i.test(n)) return 'John le Carré';
+    if (/^(?:ry[uū]\s+murakami)$/i.test(n)) return 'Ryu Murakami';
+    if (/^(?:m\.?\s*c\.?m?\s*beaton|beaton\s+m\.?\s*c\.?|marion\s+chesney)$/i.test(n)) return 'M. C. Beaton';
+    if (/^(?:gregg\s+andrew\s+hurwitz|gregg\s+hurwitz)$/i.test(n)) return 'Gregg Hurwitz';
+    if (/^(?:gerald\s+brom|brom)$/i.test(n)) return 'Gerald Brom';
+    if (/^(?:a\.?\s*r\.?\s*torre|alessandra\s+torre)$/i.test(n)) return 'A. R. Torre';
+    if (/^(?:cho\s+chang[-\s]+in)$/i.test(n)) return 'Cho Chang-In';
+    if (/^(?:caroline\s+criado[-\s]+perez)$/i.test(n)) return 'Caroline Criado-Perez';
+    if (/^(?:david\s+baldacce)$/i.test(n)) return 'David Baldacci';
+    if (/^(?:katty\s+brett)$/i.test(n)) return 'Katy Brent';
+    if (/^(?:lara\s+dave)$/i.test(n)) return 'Laura Dave';
+    if (/^(?:mia\s+p\.?\s*mananasala)$/i.test(n)) return 'Mia P. Manansala';
+    if (/^(?:beaton\s*,?\s*m\.?(?:\s*c\.?m?)?)$/i.test(n)) return 'M. C. Beaton';
+    if (/^(?:jacqueline\s+hapman)$/i.test(n)) return 'Jacqueline Harpman';
+    if (/^(?:johnathon\s+haidt)$/i.test(n)) return 'Jonathan Haidt';
     if (n.length < 2 || /^\d+$/.test(n)) return '';
     return n;
   }
@@ -86,25 +114,34 @@
         .replace(/\[[^\]]*\]/g, ' ')
         .trim();
       if (!str) continue;
-      // Handle "Nora Roberts writing as J. D. Robb" -> "J. D. Robb"
+      // Handle "Nora Roberts writing as J. D. Robb" or "Roberts, Nora & as_Robb, J_D_" -> "J. D. Robb"
+      if (/\bas[_\s]+(?:robb[,\s]+j[._\s]*d|j[._\s]*d[._\s]*robb)\b/i.test(str)) {
+        return 'J. D. Robb';
+      }
       const penMatch = str.match(/\b(?:writing\s+as|pseudonym|aka|a\.k\.a\.)\s+(.+)$/i);
       if (penMatch && penMatch[1].trim().length >= 3) {
         str = penMatch[1].trim();
       }
       // Split multi-author strings carefully:
       // Split on ";", "&", " and ", OR ", " when NOT a single "Last, First" pair!
-      const semiSplit = str.split(/\s*(?:;|&\s+(?=[A-Z])|\band\b(?=\s+[A-Z]))\s*/);
+      const semiSplit = str.split(/\s*(?:;|&\s+(?=[A-ZÀ-Ỹa-z])|\band\b(?=\s+[A-ZÀ-Ỹ]))\s*/);
       for (const chunk of semiSplit) {
         const commaCount = (chunk.match(/,/g) || []).length;
         if (commaCount >= 2) {
-          // e.g. "Lee Onhwa, Slin Jung (translator), ..."
-          parts.push(...chunk.split(',').map((x) => x.trim()).filter(Boolean));
+          // Handle "Saini, Angela, 1980-" before splitting on commas
+          const cleanedChunk = chunk.replace(/,\s*(?:18|19|20)\d{2}\s*-\s*(?:(?:19|20)\d{2})?\s*$/, '');
+          if ((cleanedChunk.match(/,/g) || []).length === 1) {
+            parts.push(cleanedChunk);
+          } else {
+            parts.push(...cleanedChunk.split(',').map((x) => x.trim()).filter(Boolean));
+          }
         } else if (commaCount === 1) {
           const [a, b] = chunk.split(',').map((x) => x.trim());
           // Check if "First1 Last1, First2 Last2" (both sides have spaces or role parens!) vs "Last, First"
           if (
             NON_AUTHOR_ROLE_RE.test(b) ||
             NON_AUTHOR_CORP_RE.test(b) ||
+            /\s+dịch$/i.test(b) ||
             a.toLowerCase() === b.toLowerCase() ||
             (a.includes(' ') && b.includes(' ') && !/^[A-Z]\.\s*[A-Z]\.$/.test(b))
           ) {
@@ -138,8 +175,8 @@
         out.push(clean);
       }
     }
-    // Collapse dual pseudonym credit "J. D. Robb, Nora Roberts" -> "J. D. Robb"
-    if (out.includes('J. D. Robb') && out.some((x) => /^nora\s+roberts$/i.test(x))) {
+    // Collapse dual pseudonym or multi-author anthology credit when J. D. Robb is primary/present with Nora Roberts
+    if (out.includes('J. D. Robb') && (out.some((x) => /^nora\s+roberts$/i.test(x)) || out[0] === 'J. D. Robb')) {
       return 'J. D. Robb';
     }
     return out.join(', ');
@@ -270,50 +307,64 @@
     'vengeance in death': 6,
     'holiday in death': 7,
     'midnight in death': 7.5,
+    'silent night': 7.52,
+    'three in death': 7.55,
     'conspiracy in death': 8,
     'loyalty in death': 9,
     'witness in death': 10,
     'judgment in death': 11,
+    'judgement in death': 11,
     'betrayal in death': 12,
     'interlude in death': 12.5,
+    'out of this world': 12.52,
+    'time of death': 12.55,
     'seduction in death': 13,
     'reunion in death': 14,
     'purity in death': 15,
     'portrait in death': 16,
     'imitation in death': 17,
     'remember when': 17.5,
+    'big jack': 17.6,
     'divided in death': 18,
     'visions in death': 19,
     'survivor in death': 20,
     'origin in death': 21,
     'memory in death': 22,
     'haunted in death': 22.5,
+    'bump in the night': 22.55,
     'born in death': 23,
     'innocent in death': 24,
     'eternity in death': 24.5,
+    'dead of night': 24.55,
     'creation in death': 25,
     'strangers in death': 26,
     'salvation in death': 27,
     'ritual in death': 27.5,
+    'suite 606': 27.55,
     'promises in death': 28,
     'kindred in death': 29,
     'missing in death': 29.5,
+    'the lost': 29.55,
     'fantasy in death': 30,
     'indulgence in death': 31,
     'possession in death': 31.5,
+    'the other side': 31.55,
     'treachery in death': 32,
     'new york to dallas': 33,
     'chaos in death': 33.5,
+    'the unquiet': 33.55,
     'celebrity in death': 34,
     'delusion in death': 35,
     'calculated in death': 36,
     'thankless in death': 37,
     'taken in death': 37.5,
+    'mirror mirror': 37.55,
     'concealed in death': 38,
     'festive in death': 39,
     'obsession in death': 40,
     'devoted in death': 41,
     'wonderment in death': 41.5,
+    'down the rabbit hole': 41.55,
     'brotherhood in death': 42,
     'apprentice in death': 43,
     'echoes in death': 44,
@@ -334,14 +385,823 @@
     'passions in death': 59,
     'bonded in death': 60,
     'framed in death': 61,
+    'stolen in death': 62,
+    'fury in death': 63,
+  };
+
+  function toWordsTitleCase(key) {
+    const small = new Set(['in', 'of', 'the', 'to', 'and', 'a', 'an', 'on', 'at', 'for']);
+    return String(key || '')
+      .split(' ')
+      .map((w, i) => (i > 0 && small.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)))
+      .join(' ');
+  }
+
+  function normalizeTitleLookupKey(title) {
+    return decodeEntities(String(title || ''))
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s*\([^)]*\)\s*/g, ' ')
+      .replace(/\s*\[[^\]]*\]\s*/g, ' ')
+      .replace(/^(?:the|a|an)\s+/i, '')
+      .replace(/\s*[:\-–—_]+\s*(?:an?\s+|the\s+)?[\w\s'&-]{0,36}?(?:novel|novella|thriller|mystery|mysteries|story|book|retelling|romantasy|fantasy|romance|series|trilogy|duology|diaries).*$/i, '')
+      .replace(/['’‘`]/g, '')
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  // Curated Multi-Author Series & Sub-Series Bibliography Map
+  // Entry format: normalizedTitleNoArticle -> [seriesName, seriesIndex, subSeriesName?, subSeriesIndex?]
+  const CURATED_AUTHOR_SERIES_BOOKS = {
+    'michael connelly': {
+      'black echo': ['Harry Bosch Universe', 1, 'Harry Bosch', 1],
+      'black ice': ['Harry Bosch Universe', 2, 'Harry Bosch', 2],
+      'concrete blonde': ['Harry Bosch Universe', 3, 'Harry Bosch', 3],
+      'last coyote': ['Harry Bosch Universe', 4, 'Harry Bosch', 4],
+      'poet': ['Harry Bosch Universe', 5, 'Jack McEvoy', 1],
+      'trunk music': ['Harry Bosch Universe', 6, 'Harry Bosch', 5],
+      'blood work': ['Harry Bosch Universe', 7, 'Terry McCaleb & Cùng vũ trụ', 1],
+      'angels flight': ['Harry Bosch Universe', 8, 'Harry Bosch', 6],
+      'void moon': ['Harry Bosch Universe', 9, 'Terry McCaleb & Cùng vũ trụ', 2],
+      'darkness more than night': ['Harry Bosch Universe', 10, 'Harry Bosch', 7],
+      'city of bones': ['Harry Bosch Universe', 11, 'Harry Bosch', 8],
+      'chasing the dime': ['Harry Bosch Universe', 12, 'Terry McCaleb & Cùng vũ trụ', 3],
+      'lost light': ['Harry Bosch Universe', 13, 'Harry Bosch', 9],
+      'narrows': ['Harry Bosch Universe', 14, 'Harry Bosch', 10],
+      'closers': ['Harry Bosch Universe', 15, 'Harry Bosch', 11],
+      'lincoln lawyer': ['Harry Bosch Universe', 16, 'The Lincoln Lawyer (Mickey Haller)', 1],
+      'echo park': ['Harry Bosch Universe', 17, 'Harry Bosch', 12],
+      'overlook': ['Harry Bosch Universe', 18, 'Harry Bosch', 13],
+      'brass verdict': ['Harry Bosch Universe', 19, 'The Lincoln Lawyer (Mickey Haller)', 2],
+      'scarecrow': ['Harry Bosch Universe', 20, 'Jack McEvoy', 2],
+      '9 dragons': ['Harry Bosch Universe', 21, 'Harry Bosch', 14],
+      'harry bosch 14 9 dragons': ['Harry Bosch Universe', 21, 'Harry Bosch', 14],
+      'nine dragons': ['Harry Bosch Universe', 21, 'Harry Bosch', 14],
+      'reversal': ['Harry Bosch Universe', 22, 'The Lincoln Lawyer (Mickey Haller)', 3],
+      'fifth witness': ['Harry Bosch Universe', 23, 'The Lincoln Lawyer (Mickey Haller)', 4],
+      'angle of investigation': ['Harry Bosch Universe', 23.5, 'Harry Bosch', 14.5],
+      'drop': ['Harry Bosch Universe', 24, 'Harry Bosch', 15],
+      'blue on black': ['Harry Bosch Universe', 24.5, 'Harry Bosch', 15.5],
+      'black box': ['Harry Bosch Universe', 25, 'Harry Bosch', 16],
+      'switchblade': ['Harry Bosch Universe', 25.5, 'Harry Bosch', 16.5],
+      'gods of guilt': ['Harry Bosch Universe', 26, 'The Lincoln Lawyer (Mickey Haller)', 5],
+      'burning room': ['Harry Bosch Universe', 27, 'Harry Bosch', 17],
+      'brandhaard': ['Harry Bosch Universe', 27, 'Harry Bosch', 17],
+      'crossing': ['Harry Bosch Universe', 28, 'Harry Bosch', 18],
+      'wrong side of goodbye': ['Harry Bosch Universe', 29, 'Harry Bosch', 19],
+      'late show': ['Harry Bosch Universe', 30, 'Renée Ballard', 1],
+      'two kinds of truth': ['Harry Bosch Universe', 31, 'Harry Bosch', 20],
+      'dark sacred night': ['Harry Bosch Universe', 32, 'Renée Ballard', 2],
+      'night fire': ['Harry Bosch Universe', 33, 'Renée Ballard', 3],
+      'fair warning': ['Harry Bosch Universe', 34, 'Jack McEvoy', 3],
+      'law of innocence': ['Harry Bosch Universe', 35, 'The Lincoln Lawyer (Mickey Haller)', 6],
+      'dark hours': ['Harry Bosch Universe', 36, 'Renée Ballard', 4],
+      'desert star': ['Harry Bosch Universe', 37, 'Renée Ballard', 5],
+      'resurrection walk': ['Harry Bosch Universe', 38, 'The Lincoln Lawyer (Mickey Haller)', 7],
+      'waiting': ['Harry Bosch Universe', 39, 'Renée Ballard', 6],
+      'proving ground': ['Harry Bosch Universe', 40, 'The Lincoln Lawyer (Mickey Haller)', 8],
+      'nightshade': ['Detective Stilwell', 1],
+      'ironwood': ['Detective Stilwell', 2],
+    },
+    'christopher ruocchio': {
+      'empire of silence': ['Sun Eater', 1, 'Mạch truyện chính · Sun Eater', 1],
+      'lesser devil': ['Sun Eater', 1.5, 'Ngoại truyện · Sun Eater', 1.5],
+      'tales of the sun eater vol 1': ['Sun Eater', 1.6, 'Tales of the Sun Eater', 1],
+      'howling dark': ['Sun Eater', 2, 'Mạch truyện chính · Sun Eater', 2],
+      'queen amid ashes': ['Sun Eater', 2.5, 'Ngoại truyện · Sun Eater', 2.5],
+      'demon in white': ['Sun Eater', 3, 'Mạch truyện chính · Sun Eater', 3],
+      'dregs of empire': ['Sun Eater', 3.5, 'Ngoại truyện · Sun Eater', 3.5],
+      'kingdoms of death': ['Sun Eater', 4, 'Mạch truyện chính · Sun Eater', 4],
+      'tales of the sun eater vol 2': ['Sun Eater', 4.3, 'Tales of the Sun Eater', 2],
+      'sun eater 4 3 tales of the sun eater vol 2': ['Sun Eater', 4.3, 'Tales of the Sun Eater', 2],
+      'ashes of man': ['Sun Eater', 5, 'Mạch truyện chính · Sun Eater', 5],
+      'tales of the sun eater vol 3': ['Sun Eater', 5.1, 'Tales of the Sun Eater', 3],
+      'sun eater 5 1 tales of the sun eater vol 3': ['Sun Eater', 5.1, 'Tales of the Sun Eater', 3],
+      'fangs of oannos': ['Sun Eater', 5.6, 'Ngoại truyện · Sun Eater', 5.6],
+      'disquiet gods': ['Sun Eater', 6, 'Mạch truyện chính · Sun Eater', 6],
+      'tales of the sun eater vol 4': ['Sun Eater', 6.5, 'Tales of the Sun Eater', 4],
+      'shadows upon time': ['Sun Eater', 7, 'Mạch truyện chính · Sun Eater', 7],
+    },
+    'jonathan maberry': {
+      'countdown': ['Joe Ledger', 0.5, 'Ngoại truyện & Tuyển tập · Joe Ledger', 0.5],
+      'patient zero': ['Joe Ledger', 1, 'Mạch truyện chính · Joe Ledger', 1],
+      'zero tolerance': ['Joe Ledger', 1.1, 'Ngoại truyện & Tuyển tập · Joe Ledger', 1.1],
+      'material witness': ['Joe Ledger', 1.2, 'Ngoại truyện & Tuyển tập · Joe Ledger', 1.2],
+      'deep dark': ['Joe Ledger', 1.3, 'Ngoại truyện & Tuyển tập · Joe Ledger', 1.3],
+      'dragon factory': ['Joe Ledger', 2, 'Mạch truyện chính · Joe Ledger', 2],
+      'king of plagues': ['Joe Ledger', 3, 'Mạch truyện chính · Joe Ledger', 3],
+      'assassins code': ['Joe Ledger', 4, 'Mạch truyện chính · Joe Ledger', 4],
+      'extinction machine': ['Joe Ledger', 5, 'Mạch truyện chính · Joe Ledger', 5],
+      'joe ledger special ops': ['Joe Ledger', 5.5, 'Ngoại truyện & Tuyển tập · Joe Ledger', 5.5],
+      'special ops': ['Joe Ledger', 5.5, 'Ngoại truyện & Tuyển tập · Joe Ledger', 5.5],
+      'borrowed power': ['Joe Ledger', 5.6, 'Ngoại truyện & Tuyển tập · Joe Ledger', 5.6],
+      'code zero': ['Joe Ledger', 6, 'Mạch truyện chính · Joe Ledger', 6],
+      'predator one': ['Joe Ledger', 7, 'Mạch truyện chính · Joe Ledger', 7],
+      'kill switch': ['Joe Ledger', 8, 'Mạch truyện chính · Joe Ledger', 8],
+      'dogs of war': ['Joe Ledger', 9, 'Mạch truyện chính · Joe Ledger', 9],
+      'joe ledger unstoppable': ['Joe Ledger', 9.5, 'Ngoại truyện & Tuyển tập · Joe Ledger', 9.5],
+      'joe ledger secret missions volume one and two': ['Joe Ledger', 9.6, 'Ngoại truyện & Tuyển tập · Joe Ledger', 9.6],
+      'deep silence': ['Joe Ledger', 10, 'Mạch truyện chính · Joe Ledger', 10],
+      'rage': ['Joe Ledger', 11, 'Rogue Team International', 1],
+      'relentless': ['Joe Ledger', 12, 'Rogue Team International', 2],
+      'long past midnight 1 relentless': ['Joe Ledger', 12, 'Rogue Team International', 2],
+      'burn to shine': ['Joe Ledger', 13, 'Rogue Team International', 3],
+    },
+    'brent weeks': {
+      'perfect shadow': ['Night Angel', 0.5, 'Night Angel Trilogy', 0.5],
+      'way of shadows': ['Night Angel', 1, 'Night Angel Trilogy', 1],
+      'shadows edge': ['Night Angel', 2, 'Night Angel Trilogy', 2],
+      'beyond the shadows': ['Night Angel', 3, 'Night Angel Trilogy', 3],
+      'night angel nemesis': ['Night Angel', 4, 'The Kylar Chronicles', 1],
+    },
+    'stieg larsson': {
+      'girl with the dragon tattoo': ['Millennium', 1, 'Bộ ba gốc · Stieg Larsson', 1],
+      'girl who played with fire': ['Millennium', 2, 'Bộ ba gốc · Stieg Larsson', 2],
+      'girl who kicked the hornets nest': ['Millennium', 3, 'Bộ ba gốc · Stieg Larsson', 3],
+      'girl who takes an eye for an eye': ['Millennium', 5, 'Phần tiếp theo · David Lagercrantz', 2],
+    },
+    'david lagercrantz': {
+      'girl in the spiders web': ['Millennium', 4, 'Phần tiếp theo · David Lagercrantz', 1],
+      'girl who takes an eye for an eye': ['Millennium', 5, 'Phần tiếp theo · David Lagercrantz', 2],
+      'girl who lived twice': ['Millennium', 6, 'Phần tiếp theo · David Lagercrantz', 3],
+    },
+    'karin smirnoff': {
+      'girl in the eagles talons': ['Millennium', 7, 'Phần tiếp theo · Karin Smirnoff', 1],
+      'girl with ice in her veins': ['Millennium', 8, 'Phần tiếp theo · Karin Smirnoff', 2],
+      'millennium 8 the girl with ice in her veins': ['Millennium', 8, 'Phần tiếp theo · Karin Smirnoff', 2],
+    },
+    'louise penny': {
+      'still life': ['Chief Inspector Armand Gamache', 1],
+      'fatal grace': ['Chief Inspector Armand Gamache', 2],
+      'dead cold': ['Chief Inspector Armand Gamache', 2],
+      'cruelest month': ['Chief Inspector Armand Gamache', 3],
+      'rule against murder': ['Chief Inspector Armand Gamache', 4],
+      'brutal telling': ['Chief Inspector Armand Gamache', 5],
+      'bury your dead': ['Chief Inspector Armand Gamache', 6],
+      'hangman': ['Chief Inspector Armand Gamache', 6.5],
+      'trick of the light': ['Chief Inspector Armand Gamache', 7],
+      'beautiful mystery': ['Chief Inspector Armand Gamache', 8],
+      'how the light gets in': ['Chief Inspector Armand Gamache', 9],
+      'long way home': ['Chief Inspector Armand Gamache', 10],
+      'nature of the beast': ['Chief Inspector Armand Gamache', 11],
+      'great reckoning': ['Chief Inspector Armand Gamache', 12],
+      'glass houses': ['Chief Inspector Armand Gamache', 13],
+      'kingdom of the blind': ['Chief Inspector Armand Gamache', 14],
+      'better man': ['Chief Inspector Armand Gamache', 15],
+      'all the devils are here': ['Chief Inspector Armand Gamache', 16],
+      'madness of crowds': ['Chief Inspector Armand Gamache', 17],
+      'world of curiosities': ['Chief Inspector Armand Gamache', 18],
+      'grey wolf': ['Chief Inspector Armand Gamache', 19],
+      'miss wolcotts ghost': ['Chief Inspector Armand Gamache', 19.5],
+      'black wolf': ['Chief Inspector Armand Gamache', 20],
+    },
+    'martha wells': {
+      'compulsory': ['The Murderbot Diaries', 0.5],
+      'all systems red': ['The Murderbot Diaries', 1],
+      'artificial condition': ['The Murderbot Diaries', 2],
+      'rogue protocol': ['The Murderbot Diaries', 3],
+      'exit strategy': ['The Murderbot Diaries', 4],
+      'home habitat range niche territory': ['The Murderbot Diaries', 4.5],
+      'home': ['The Murderbot Diaries', 4.5],
+      'network effect': ['The Murderbot Diaries', 5],
+      'fugitive telemetry': ['The Murderbot Diaries', 6],
+      'system collapse': ['The Murderbot Diaries', 7],
+      'rapport friendship solidarity communion empathy': ['The Murderbot Diaries', 7.5],
+      'rapport': ['The Murderbot Diaries', 7.5],
+      'platform decay': ['The Murderbot Diaries', 8],
+    },
+    'james s a corey': {
+      'drive': ['The Expanse', 0.1, 'Ngoại truyện · The Expanse', 0.1],
+      'churn': ['The Expanse', 0.3, 'Ngoại truyện · The Expanse', 0.3],
+      'butcher of anderson station': ['The Expanse', 0.5, 'Ngoại truyện · The Expanse', 0.5],
+      'leviathan wakes': ['The Expanse', 1, 'Mạch truyện chính · The Expanse', 1],
+      'calibans war': ['The Expanse', 2, 'Mạch truyện chính · The Expanse', 2],
+      'gods of risk': ['The Expanse', 2.5, 'Ngoại truyện · The Expanse', 2.5],
+      'abaddons gate': ['The Expanse', 3, 'Mạch truyện chính · The Expanse', 3],
+      'cibola burn': ['The Expanse', 4, 'Mạch truyện chính · The Expanse', 4],
+      'nemesis games': ['The Expanse', 5, 'Mạch truyện chính · The Expanse', 5],
+      'vital abyss': ['The Expanse', 5.5, 'Ngoại truyện · The Expanse', 5.5],
+      'babylons ashes': ['The Expanse', 6, 'Mạch truyện chính · The Expanse', 6],
+      'strange dogs': ['The Expanse', 6.5, 'Ngoại truyện · The Expanse', 6.5],
+      'persepolis rising': ['The Expanse', 7, 'Mạch truyện chính · The Expanse', 7],
+      'tiamats wrath': ['The Expanse', 8, 'Mạch truyện chính · The Expanse', 8],
+      'auberon': ['The Expanse', 8.5, 'Ngoại truyện · The Expanse', 8.5],
+      'leviathan falls': ['The Expanse', 9, 'Mạch truyện chính · The Expanse', 9],
+      'sins of our fathers': ['The Expanse', 9.5, 'Ngoại truyện · The Expanse', 9.5],
+    },
+    'richard osman': {
+      'thursday murder club': ['The Thursday Murder Club', 1],
+      'man who died twice': ['The Thursday Murder Club', 2],
+      'bullet that missed': ['The Thursday Murder Club', 3],
+      'last devil to die': ['The Thursday Murder Club', 4],
+      'impossible fortune': ['The Thursday Murder Club', 5],
+      'we solve murders': ['We Solve Murders', 1],
+      'we chase shadows': ['We Solve Murders', 2],
+    },
+    'robert galbraith': {
+      'cuckoos calling': ['Cormoran Strike', 1],
+      'silkworm': ['Cormoran Strike', 2],
+      'career of evil': ['Cormoran Strike', 3],
+      'lethal white': ['Cormoran Strike', 4],
+      'troubled blood': ['Cormoran Strike', 5],
+      'ink black heart': ['Cormoran Strike', 6],
+      'running grave': ['Cormoran Strike', 7],
+      'hallmarked man': ['Cormoran Strike', 8],
+    },
+    'karin slaughter': {
+      'triptych': ['Will Trent', 1],
+      'fractured': ['Will Trent', 2],
+      'undone': ['Will Trent', 3],
+      'genesis': ['Will Trent', 3],
+      'broken': ['Will Trent', 4],
+      'fallen': ['Will Trent', 5],
+      'snatched': ['Will Trent', 5.5],
+      'criminal': ['Will Trent', 6],
+      'busted': ['Will Trent', 6.5],
+      'unseen': ['Will Trent', 7],
+      'kept woman': ['Will Trent', 8],
+      'last widow': ['Will Trent', 9],
+      'silent wife': ['Will Trent', 10],
+      'after that night': ['Will Trent', 11],
+      'this is why we lied': ['Will Trent', 12],
+      'we are all guilty here': ['North Falls', 1],
+      'secrets we hide': ['North Falls', 2],
+    },
+    'c j box': {
+      'open season': ['Joe Pickett', 1],
+      'savage run': ['Joe Pickett', 2],
+      'winterkill': ['Joe Pickett', 3],
+      'trophy hunt': ['Joe Pickett', 4],
+      'dull knife': ['Joe Pickett', 4.5],
+      'out of range': ['Joe Pickett', 5],
+      'in plain sight': ['Joe Pickett', 6],
+      'free fire': ['Joe Pickett', 7],
+      'blood trail': ['Joe Pickett', 8],
+      'below zero': ['Joe Pickett', 9],
+      'nowhere to run': ['Joe Pickett', 10],
+      'cold wind': ['Joe Pickett', 11],
+      'master falconer': ['Joe Pickett', 12.5],
+      'dark sky': ['Joe Pickett', 21],
+    },
+    'jeffrey archer': {
+      'nothing ventured': ['William Warwick', 1],
+      'hidden in plain sight': ['William Warwick', 2],
+      'turn a blind eye': ['William Warwick', 3],
+      'over my dead body': ['William Warwick', 4],
+      'next in line': ['William Warwick', 5],
+      'traitors gate': ['William Warwick', 6],
+      'eye for an eye': ['William Warwick', 7],
+      'end game': ['William Warwick', 8],
+    },
+    'jack carr': {
+      'terminal list': ['The Terminal List', 1],
+      'true believer': ['The Terminal List', 2],
+      'savage son': ['The Terminal List', 3],
+      'devils hand': ['The Terminal List', 4],
+      'in the blood': ['The Terminal List', 5],
+      'only the dead': ['The Terminal List', 6],
+      'red sky mourning': ['The Terminal List', 7],
+      'cry havoc': ['The Terminal List', 0.5],
+    },
+    'mia p manansala': {
+      'arsenic and adobo': ["Tita Rosie's Kitchen Mystery", 1],
+      'homicide and halo halo': ["Tita Rosie's Kitchen Mystery", 2],
+      'blackmail and bibingka': ["Tita Rosie's Kitchen Mystery", 3],
+      'murder and mamon': ["Tita Rosie's Kitchen Mystery", 4],
+      'guilt and ginataan': ["Tita Rosie's Kitchen Mystery", 5],
+      'death and dinuguan': ["Tita Rosie's Kitchen Mystery", 6],
+    },
+    'ellie alexander': {
+      'meet your baker': ['Bakeshop', 1],
+      'batter of life and death': ['Bakeshop', 2],
+      'on thin icing': ['Bakeshop', 3],
+      'caught bread handed': ['Bakeshop', 4],
+      'fudge and jury': ['Bakeshop', 5],
+      'crime of passion fruit': ['Bakeshop', 6],
+      'another one bites the crust': ['Bakeshop', 7],
+      'till death do us tart': ['Bakeshop', 8],
+      'live and let pie': ['Bakeshop', 9],
+      'chilled to the cone': ['Bakeshop', 12],
+      'whisking hour': ['Bakeshop', 13],
+      'brunch with death': ['Bakeshop', 13.5],
+      'bake borrow and steal': ['Bakeshop', 14],
+      'donut disturb': ['Bakeshop', 15],
+      'muffin but the truth': ['Bakeshop', 16],
+      'catch me if you candy': ['Bakeshop', 17],
+      'smoking bun': ['Bakeshop', 18],
+      'sticks and scones': ['Bakeshop', 19],
+      'body in the bookstore': ['Secret Bookcase', 1],
+      'murder at the movies': ['Secret Bookcase', 2],
+      'death at the dinner party': ['Secret Bookcase', 3],
+      'holiday homicide': ['Secret Bookcase', 4],
+      'victim at valentines': ['Secret Bookcase', 5],
+      'body at the book fair': ['Secret Bookcase', 6],
+      'murder at the mansion': ['Secret Bookcase', 7],
+      'murder at midnight': ['Secret Bookcase', 8],
+      'very novel murder': ['Novel Detectives', 1],
+      'death in the dark': ['Novel Detectives', 2],
+    },
+    'm c beaton': {
+      'agathas first case': ['Agatha Raisin', 0.5],
+      'agatha raisin omnibus': ['Agatha Raisin', 1],
+      'blood of an englishman': ['Agatha Raisin', 21.5],
+      'as the pig turns': ['Agatha Raisin', 22],
+      'agatha raisin as the pig turns': ['Agatha Raisin', 22],
+      'hiss and hers': ['Agatha Raisin', 23],
+      'christmas crumble': ['Agatha Raisin', 23.5],
+      'something borrowed someone dead': ['Agatha Raisin', 24],
+      'beating about the bush': ['Agatha Raisin', 25],
+      'dishing the dirt': ['Agatha Raisin', 26],
+      'pushing up daisies': ['Agatha Raisin', 27],
+      'witches tree': ['Agatha Raisin', 28],
+      'dead ringer': ['Agatha Raisin', 29],
+      'devils delight': ['Agatha Raisin', 30],
+      'hot to trot': ['Agatha Raisin', 31],
+      'dead on target': ['Agatha Raisin', 32],
+      'down the hatch': ['Agatha Raisin', 33],
+      'killing time': ['Agatha Raisin', 34],
+      'sugar and spite': ['Agatha Raisin', 35],
+    },
+    'ellery adams': {
+      'secret book and scone society': ['Secret, Book, & Scone Society', 1],
+      'whispered word': ['Secret, Book, & Scone Society', 2],
+      'book of candlelight': ['Secret, Book, & Scone Society', 3],
+      'inkstained cloak': ['Secret, Book, & Scone Society', 4],
+      'vanishing type': ['Secret, Book, & Scone Society', 5],
+      'paper cuts': ['Secret, Book, & Scone Society', 6],
+      'little lost library': ['Secret, Book, & Scone Society', 7],
+      'liars book club': ['Secret, Book, & Scone Society', 8],
+      'tattered cover': ['Secret, Book, & Scone Society', 9],
+      'path of the crooked': ['Hope Street Church', 1],
+      'way of the wicked': ['Hope Street Church', 2],
+      'way of the guilty': ['Hope Street Church', 3],
+      'root of all evil': ['Hope Street Church', 4],
+      'harbor of deceit': ['Hope Street Church', 5],
+      'deeds of the deceitful': ['Hope Street Church', 6],
+      'methods of malice': ['Hope Street Church', 7],
+    },
+    'jennifer stanley': {
+      'path of the crooked': ['Hope Street Church', 1],
+      'way of the wicked': ['Hope Street Church', 2],
+      'way of the guilty': ['Hope Street Church', 3],
+      'stirring up strife': ['Hope Street Church', 3.5],
+    },
+    'tessonja odette': {
+      'curse of the wolf king': ['Entangled with Fae', 1],
+      'heart of the raven prince': ['Entangled with Fae', 2],
+      'dream so wicked': ['Entangled with Fae', 3],
+      'kiss of the selkie': ['Entangled with Fae', 4],
+      'taste of poison': ['Entangled with Fae', 4.5],
+      'to rule a fae throne': ['Entangled with Fae', 5],
+      'heart of thorns': ['Fae of Flame and Thorns', 1],
+      'fate of flame': ['Fae of Flame and Thorns', 2],
+    },
+    'harlan coben': {
+      'fool me once': ['Sami Kierce', 1],
+      'nobodys fool': ['Sami Kierce', 2],
+      'boy from the woods': ['Wilde', 1],
+      'match': ['Wilde', 2],
+    },
+    'tana french': {
+      'in the woods': ['Dublin Murder Squad', 1],
+      'likeness': ['Dublin Murder Squad', 2],
+      'faithful place': ['Dublin Murder Squad', 3],
+      'broken harbor': ['Dublin Murder Squad', 4],
+      'secret place': ['Dublin Murder Squad', 5],
+      'trespasser': ['Dublin Murder Squad', 6],
+      'searcher': ['Cal Hooper', 1],
+      'hunter': ['Cal Hooper', 2],
+      'keeper': ['Cal Hooper', 3],
+    },
+    'jane harper': {
+      'dry': ['Aaron Falk', 1],
+      'force of nature': ['Aaron Falk', 2],
+      'exiles': ['Aaron Falk', 3],
+    },
+    'joe ide': {
+      'iq': ['IQ', 1],
+      'righteous': ['IQ', 2],
+      'wrecked': ['IQ', 3],
+      'hi five': ['IQ', 4],
+      'smoke': ['IQ', 5],
+    },
+    'katharine schellman': {
+      'body in the garden': ['Lily Adler', 1],
+      'silence in the library': ['Lily Adler', 2],
+      'death at the manor': ['Lily Adler', 3],
+      'murder at midnight': ['Lily Adler', 4],
+      'scandal in mayfair': ['Lily Adler', 5],
+    },
+    'lucy maud montgomery': {
+      'anne toc do duoi chai nha xanh': ['Anne Tóc Đỏ (Anne of Green Gables)', 1],
+      'anne of green gables': ['Anne Tóc Đỏ (Anne of Green Gables)', 1],
+      'anne toc do lang avonlea': ['Anne Tóc Đỏ (Anne of Green Gables)', 2],
+      'anne of avonlea': ['Anne Tóc Đỏ (Anne of Green Gables)', 2],
+      'anne toc do o dao hoang tu edward': ['Anne Tóc Đỏ (Anne of Green Gables)', 3],
+      'anne of the island': ['Anne Tóc Đỏ (Anne of Green Gables)', 3],
+      'anne toc do duoi mai nha bach duong': ['Anne Tóc Đỏ (Anne of Green Gables)', 4],
+      'anne of windy poplars': ['Anne Tóc Đỏ (Anne of Green Gables)', 4],
+      'anne toc do va ngoi nha mo uoc': ['Anne Tóc Đỏ (Anne of Green Gables)', 5],
+      'annes house of dreams': ['Anne Tóc Đỏ (Anne of Green Gables)', 5],
+    },
+    'robert thorogood': {
+      'marlow murder club': ['The Marlow Murder Club', 1],
+      'death comes to marlow': ['The Marlow Murder Club', 2],
+      'queen of poisons': ['The Marlow Murder Club', 3],
+      'murder on the marlow belle': ['The Marlow Murder Club', 4],
+      'death knocks twice': ['The Marlow Murder Club', 5],
+    },
+    'steph broadribb': {
+      'death in the sunshine': ['The Retired Detectives Club', 1],
+      'death at paradise palms': ['The Retired Detectives Club', 2],
+      'death on the beach': ['The Retired Detectives Club', 3],
+      'deep blue trouble': ['Lori Anderson', 0.5],
+    },
+    't kingfisher': {
+      'what moves the dead': ['Sworn Soldier', 1],
+      'what feasts at night': ['Sworn Soldier', 2],
+      'what stalks the deep': ['Sworn Soldier', 3],
+    },
+    'adrian tchaikovsky': {
+      'shards of earth': ['The Final Architecture', 1],
+      'eyes of the void': ['The Final Architecture', 2],
+      'lords of uncreation': ['The Final Architecture', 3],
+    },
+    'anthony horowitz': {
+      'word is murder': ['Hawthorne & Horowitz', 1],
+      'sentence is death': ['Hawthorne & Horowitz', 2],
+      'line to kill': ['Hawthorne & Horowitz', 3],
+      'twist of a knife': ['Hawthorne & Horowitz', 4],
+      'close to death': ['Hawthorne & Horowitz', 5],
+      'anthony horowitz detective daniel hawthorne 3 books collection': ['Hawthorne & Horowitz', 0.5],
+      'magpie murders': ['Susan Ryeland', 1],
+      'moonflower murders': ['Susan Ryeland', 2],
+      'marble hall murders': ['Susan Ryeland', 3],
+    },
+    'e lockhart': {
+      'family of liars': ['We Were Liars', 0.5],
+      'we were liars': ['We Were Liars', 1],
+      'we fell apart': ['We Were Liars', 2],
+    },
+    'emily hauser': {
+      'for the most beautiful': ['Golden Apple Trilogy', 1],
+      'for the winner': ['Golden Apple Trilogy', 2],
+      'for the immortal': ['Golden Apple Trilogy', 3],
+    },
+    'hisashi kashiwai': {
+      'kamogawa food detectives': ['Kamogawa Food Detectives', 1],
+      'restaurant of lost recipes': ['Kamogawa Food Detectives', 2],
+      'menu of happiness': ['Kamogawa Food Detectives', 3],
+    },
+    'jo walton': {
+      'just city': ['Thessaly', 1],
+      'philosopher kings': ['Thessaly', 2],
+      'necessity': ['Thessaly', 3],
+    },
+    'karen m mcmanus': {
+      'one of us is lying': ['One of Us Is Lying', 1],
+      'one of us is next': ['One of Us Is Lying', 2],
+      'one of us is back': ['One of Us Is Lying', 3],
+      'one of us 03 one of us is back': ['One of Us Is Lying', 3],
+    },
+    'katy brent': {
+      'how to kill men and get away with it': ['How to Kill Men', 1],
+      'i bet youd look good in a coffin': ['How to Kill Men', 2],
+    },
+    'leonie swann': {
+      'three bags full': ['Miss Maple', 1],
+      'garou': ['Miss Maple', 2],
+      'big bad wool': ['Miss Maple', 2],
+      'sunset years of agnes sharp': ['Agnes Sharp', 1],
+      'agnes sharp and the wedding to die for': ['Agnes Sharp', 2],
+    },
+    'linsey miller': {
+      'prince of song sea': ['Disney Villains: Princes', 1],
+      'prince of glass midnight': ['Disney Villains: Princes', 2],
+      'prince of thorns nightmares': ['Disney Villains: Princes', 3],
+    },
+    'lynne truss': {
+      'shot in the dark': ['Constable Twitten', 1],
+      'man that got away': ['Constable Twitten', 2],
+      'murder by milk bottle': ['Constable Twitten', 3],
+      'psycho by the sea': ['Constable Twitten', 4],
+    },
+    'serena valentino': {
+      'never never': ['Disney Villains', 9],
+      'fate and fire': ['Disney Villains', 10],
+      'heartbroken': ['Disney Villains', 11],
+    },
+    'v e schwab': {
+      'extraordinary': ['Villains', 0.5],
+      'v e schwabs extraordinary 0': ['Villains', 0.5],
+      'vicious': ['Villains', 1],
+      'villains series vicious vengeful warm up': ['Villains', 1],
+      'vengeful': ['Villains', 2],
+      'victorious': ['Villains', 3],
+    },
+    'alexandria warwick': {
+      'north wind': ['The Four Winds', 1],
+      'west wind': ['The Four Winds', 2],
+      'south wind': ['The Four Winds', 3],
+      'east wind': ['The Four Winds', 4],
+    },
+    'audrey j cole': {
+      'first hunt': ['The Hunt', 1],
+      'last hunt': ['The Hunt', 2],
+      'final hunt': ['The Hunt', 3],
+    },
+    'jessie mihalik': {
+      'hunt the stars': ["Starlight's Shadow", 1],
+      'eclipse the moon': ["Starlight's Shadow", 2],
+      'honor and shadows': ["Starlight's Shadow", 2.5],
+      'capture the sun': ["Starlight's Shadow", 3],
+    },
+    'elle cosimano': {
+      'finlay donovan is killing it': ['Finlay Donovan', 1],
+      'finlay donovan 01 finlay donovan is killing it': ['Finlay Donovan', 1],
+      'finlay donovan knocks em dead': ['Finlay Donovan', 2],
+      'finlay donovan jumps the gun': ['Finlay Donovan', 3],
+      'veronica ruiz breaks the bank': ['Finlay Donovan', 3.5],
+      'finlay donovan rolls the dice': ['Finlay Donovan', 4],
+      'finlay donovan digs her own grave': ['Finlay Donovan', 5],
+      'finlay donovan crosses the line': ['Finlay Donovan', 6],
+    },
+    'david baldacci': {
+      'memory man': ['Amos Decker', 1],
+      'last mile': ['Amos Decker', 2],
+      'fix': ['Amos Decker', 3],
+      'fallen': ['Amos Decker', 4],
+      'redemption': ['Amos Decker', 5],
+      'walk the wire': ['Amos Decker', 6],
+      'long shadows': ['Amos Decker', 7],
+      'nash falls': ['Walter Nash', 1],
+    },
+    'ian moore': {
+      'death and croissants': ['Follet Valley', 1],
+      'death and fromage': ['Follet Valley', 2],
+      'death at the chateau': ['Follet Valley', 3],
+      'death and papa noel': ['Follet Valley', 3.5],
+      'death and boules': ['Follet Valley', 4],
+      'death in le jardin': ['Follet Valley', 5],
+      'death and deja vu': ['Follet Valley', 6],
+    },
+    'katee robert': {
+      'desperate measures': ['Wicked Villains', 1],
+      'learn my lesson': ['Wicked Villains', 2],
+      'worthy opponent': ['Wicked Villains', 3],
+      'wicked villain shorts': ['Wicked Villains', 3.5],
+      'queen takes rose': ['Wicked Villains', 6],
+      'sea witch': ['Wicked Villains', 5],
+    },
+    'greg iles': {
+      'quiet game': ['Penn Cage', 1],
+      'turning angel': ['Penn Cage', 2],
+      'devils punchbowl': ['Penn Cage', 3],
+      'death factory': ['Penn Cage', 3.5],
+      'natchez burning': ['Penn Cage', 4],
+      'bone tree': ['Penn Cage', 5],
+      'mississippi blood': ['Penn Cage', 6],
+      'southern man': ['Penn Cage', 7],
+    },
+    'jesse q sutanto': {
+      'vera wongs unsolicited advice for murderers': ['Vera Wong', 1],
+      'vera wongs guide to snooping': ['Vera Wong', 2],
+    },
+    'deanna raybourn': {
+      'killers of a certain age': ['Killers of a Certain Age', 1],
+      'kills well with others': ['Killers of a Certain Age', 2],
+    },
+    'sujata massey': {
+      'widows of malabar hill': ['Perveen Mistry', 1],
+      'satapur moonstone': ['Perveen Mistry', 2],
+      'bombay prince': ['Perveen Mistry', 3],
+      'mistress of bhatia house': ['Perveen Mistry', 4],
+      'star from calcutta': ['Perveen Mistry', 5],
+    },
+    'arkady martine': {
+      'memory called empire': ['Teixcalaan', 1],
+      'desolation called peace': ['Teixcalaan', 2],
+    },
+    'andrea stewart': {
+      'bone shard daughter': ['The Drowning Empire', 1],
+      'bone shard emperor': ['The Drowning Empire', 2],
+      'bone shard war': ['The Drowning Empire', 3],
+    },
+    'amanda foody': {
+      'all of us villains': ['All of Us Villains', 1],
+      'all of our demise': ['All of Us Villains', 2],
+    },
+    'hank green': {
+      'absolutely remarkable thing': ['The Carls', 1],
+      'beautifully foolish endeavor': ['The Carls', 2],
+    },
+    'laura dave': {
+      'last thing he told me': ['The Last Thing He Told Me', 1],
+      'novels2021 the last thing he told me': ['The Last Thing He Told Me', 1],
+      'first time i saw him': ['The Last Thing He Told Me', 2],
+    },
+    'm r carey': {
+      'girl with all the gifts': ['The Girl With All the Gifts', 1],
+      'boy on the bridge': ['The Girl With All the Gifts', 2],
+      'book of koli': ['Rampart Trilogy', 1],
+      'trials of koli': ['Rampart Trilogy', 2],
+      'fall of koli': ['Rampart Trilogy', 3],
+    },
+    'matthew fitzsimmons': {
+      'constance': ['Constance', 1],
+      'chance': ['Constance', 2],
+    },
+    'rachel caine': {
+      'stillhouse lake': ['Stillhouse Lake', 1],
+      'killman creek': ['Stillhouse Lake', 2],
+    },
+    'richard chizmar': {
+      'chasing the boogeyman': ['Boogeyman', 1],
+      'killing the boogeyman': ['Boogeyman', 2],
+    },
+    'shelley parker chan': {
+      'she who became the sun': ['The Radiant Emperor', 1],
+      'he who drowned the world': ['The Radiant Emperor', 2],
+    },
+    'william gibson': {
+      'peripheral': ['The Jackpot Trilogy', 1],
+      'agency': ['The Jackpot Trilogy', 2],
+    },
+    'william r forstchen': {
+      'one second after': ['John Matherson', 1],
+      'one year after': ['John Matherson', 2],
+      'final day': ['John Matherson', 3],
+      'five years after': ['John Matherson', 4],
+    },
+    'jordanna max brodsky': {
+      'immortals': ['Olympus Bound', 1],
+      'winter of the gods': ['Olympus Bound', 2],
+      'olympus bound': ['Olympus Bound', 3],
+    },
+    'shichiri nakayama': {
+      'nguoi ech': ['Người Ếch', 1],
+      'nguoi ech tro lai': ['Người Ếch', 2],
+    },
+    'megan goldin': {
+      'night swim': ['Rachel Krall', 1],
+      'dark corners': ['Rachel Krall', 2],
+    },
+    'victoria helen stone': {
+      'jane doe': ['Jane Doe', 1],
+      'problem child': ['Jane Doe', 2],
+    },
+    'noelle w ihli': {
+      'forget you saw her': ['Ask for Andrea', 0.5],
+      'ask for andrea': ['Ask for Andrea', 1],
+    },
+    'john marrs': {
+      'one': ['Dark Future', 1],
+      'passengers': ['Dark Future', 2],
+      'minders': ['Dark Future', 3],
+      'marriage act': ['Dark Future', 4],
+      'family experiment': ['Dark Future', 5],
+    },
+    'eliza chan': {
+      'fathomfolk': ['Drowned World', 1],
+      'tideborn': ['Drowned World', 2],
+    },
+    'bailey cates': {
+      'brownies and broomsticks': ['Magical Bakery', 1],
+      'bewitched and bewildered': ['Magical Bakery', 2],
+      'charms and chocolate chips': ['Magical Bakery', 3],
+      'some enchanted eclair': ['Magical Bakery', 4],
+      'some enchanted clair': ['Magical Bakery', 4],
+      'magic and macaroons': ['Magical Bakery', 5],
+      'spells and scones': ['Magical Bakery', 6],
+      'potions and pastries': ['Magical Bakery', 7],
+      'cookies and clairvoyance': ['Magical Bakery', 8],
+      'witches and wedding cake': ['Magical Bakery', 9],
+      'spirits and sourdough': ['Magical Bakery', 10],
+    },
+    'becky chambers': {
+      'psalm for the wild built': ['Monk & Robot', 1],
+      'prayer for the crown shy': ['Monk & Robot', 2],
+    },
+    'glen duncan': {
+      'last werewolf': ['The Last Werewolf Trilogy', 1],
+    },
+    'heather walter': {
+      'malice': ['Malice', 1],
+      'misrule': ['Malice', 2],
+    },
+    'isabella maldonado': {
+      'forgotten kill': ['Daniela Vega', 2],
+    },
+    'j d barker': {
+      'fourth monkey': ['4MK Thriller', 1],
+      'fifth to die': ['4MK Thriller', 2],
+      'sixth wicked child': ['4MK Thriller', 3],
+      'first scarlet door': ['4MK Thriller', 4],
+    },
+    'jerry spinelli': {
+      'stargirl': ['Stargirl', 1],
+      'love stargirl': ['Stargirl', 2],
+    },
+    's j bennett': {
+      'windsor knot': ['Her Majesty the Queen Investigates', 1],
+      'three dog problem': ['Her Majesty the Queen Investigates', 2],
+    },
+    'sarah a denzil': {
+      'silent child': ['Silent Child', 1],
+    },
+    'sarah a parker': {
+      'to bleed a crystal bloom': ['Crystal Bloom', 1],
+    },
+    'elizabeth lim': {
+      'six crimson cranes': ['Six Crimson Cranes', 1],
+      'dragons promise': ['Six Crimson Cranes', 2],
+    },
+    'erin lindsey': {
+      'pearls and poison': ['Rose Gallagher', 4],
+    },
+    'casey hill': {
+      'tabitha': ['CSI Reilly Steel', 1],
+      'crime scene': ['CSI Reilly Steel', 1],
+    },
+    'james schannep': {
+      'spied': ['Click Your Poison', 6],
+      'spied can you crack the code as a secret agent': ['Click Your Poison', 6],
+    },
+    'robert jackson bennett': {
+      'tainted cup': ['Shadow of the Leviathan', 1],
+      'drop of corruption': ['Shadow of the Leviathan', 2],
+    },
+    'tasha creed': {
+      'entangled with a shadow fae': ['Court of Shadows', 2],
+    },
+    'lena jeong': {
+      'and break the pretty kings': ['Sacred Bone', 1],
+      'witch of wol sin lake': ['Sacred Bone', 2],
+    },
+    'k a tucker': {
+      'fate of wrath and flame': ['Fate & Flame', 1],
+      'curse of blood and stone': ['Fate & Flame', 2],
+      'curse of blood stone': ['Fate & Flame', 2],
+    },
+    'stephen king': {
+      'gwendys button box': ["Gwendy's Button Box", 1],
+      'gwendys magic feather': ["Gwendy's Button Box", 2],
+      'gwendys final task': ["Gwendy's Button Box", 3],
+    },
+    'elise kova': {
+      'deal with the elf king': ['Married to Magic', 1],
+      'dance with the fae prince': ['Married to Magic', 2],
+      'duel with the vampire lord': ['Married to Magic', 3],
+      'duet with the siren duke': ['Married to Magic', 4],
+      'dawn with the wolf knight': ['Married to Magic', 5],
+    },
+    'jasmine mas': {
+      'blood of hercules': ['Villains of Lore', 1],
+      'bonds of hercules': ['Villains of Lore', 2],
+    },
+    'thien ha ba xuong': {
+      'me tong chi quoc i cham pa an suong': ['Mê Tông Chi Quốc', 1],
+    },
+    'mick herron': {
+      'slow horses': ['Slough House', 1],
+      'dead lions': ['Slough House', 2],
+      'list': ['Slough House', 2.5],
+      'nobody walks': ['Slough House', 2.6],
+      'real tigers': ['Slough House', 3],
+      'spook street': ['Slough House', 4],
+      'london rules': ['Slough House', 5],
+      'drop': ['Slough House', 5.5],
+      'joe country': ['Slough House', 6],
+      'catch': ['Slough House', 6.5],
+      'slough house': ['Slough House', 7],
+      'bad actors': ['Slough House', 8],
+      'standing by the wall': ['Slough House', 8.5],
+      'secret hours': ['Slough House', 8.6],
+      'clown town': ['Slough House', 9],
+    },
+    'sarah pinborough': {
+      'poison': ['Tales from the Kingdoms', 1],
+      'charm': ['Tales from the Kingdoms', 2],
+      'beauty': ['Tales from the Kingdoms', 3],
+      'mayhem': ['Mayhem', 1],
+      'murder': ['Mayhem', 2],
+      'matter of blood': ['The Dog-Faced Gods', 1],
+      'shadow of the soul': ['The Dog-Faced Gods', 2],
+      'chosen seed': ['The Dog-Faced Gods', 3],
+    },
   };
 
   function normalizeInDeathTitleLookup(title) {
     return decodeEntities(String(title || ''))
       .toLowerCase()
       .replace(/\s*\([^)]*\)\s*/g, ' ')
+      .replace(/\s*\[[^\]]*\]\s*/g, ' ')
       .replace(/\s*[:\-–—]\s*(?:an?\s+)?(?:in\s+death|eve\s+dallas|lt\.?\s*eve\s+dallas|lieutenant\s+eve\s+dallas).*$/i, '')
-      .replace(/^(?:in\s+death|eve\s+dallas|lt\.?\s*eve\s+dallas|lieutenant\s+eve\s+dallas)\s*(?:book\s*)?#?\d*(?:\.\d+)?\s*[:\-–—]\s*/i, '')
+      .replace(/^(?:j\.?\s*d\.?\s*robb\s*[:\-–—]\s*)?(?:in\s+death|eve\s+dallas|dallas|lt\.?\s*eve\s+dallas|lieutenant\s+eve\s+dallas)\s*(?:book\s*)?#?\d*(?:\.\d+)?\s*[:\-–—•]?\s*/i, '')
+      .replace(/^\d{1,3}\s+/, '')
+      .replace(/['’‘`]/g, '')
       .replace(/[^a-z0-9\s]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
@@ -350,7 +1210,7 @@
   function isInDeathSeriesAlias(seriesStr) {
     const s = decodeEntities(String(seriesStr || '')).trim();
     if (!s) return false;
-    return /^(?:(?:j\.?\s*d\.?\s*robb[’']?s|nora\s+roberts[’']?s?)\s+)?(?:the\s+)?(?:in\s+death(?:\s*\(?eve\s+dallas\)?)?|eve\s+dallas(?:\s*\(?in\s+death\)?|\s+in\s+death|\s+mysteries|\s+novels?|\s+series)?|(?:lt\.?|lieutenant)\s+eve\s+dallas(?:\s+in\s+death)?|dallas\s+in\s+death)(?:\s+(?:series|novels?|books?|mysteries|files|collection))?$/i.test(
+    return /^(?:(?:j\.?\s*d\.?\s*robb[’']?s|nora\s+roberts[’']?s?)\s+)?(?:the\s+)?(?:in\s+death(?:\s*\(?eve\s+dallas\)?)?|eve\s+dallas(?:\s*\(?in\s+death\)?|\s+in\s+death|\s+mysteries|\s+novels?|\s+series)?|dallas|(?:lt\.?|lieutenant)\s+eve\s+dallas(?:\s+in\s+death)?|dallas\s+in\s+death)(?:\s+(?:series|novels?|books?|mysteries|files|collection))?$/i.test(
       s
     );
   }
@@ -362,32 +1222,129 @@
     const rawSeries = String(book.series || '');
     const rawDesc = String(book.description || '');
 
-    const hasRobbAuthor = /\bj\.?\s*d\.?\s*robb\b|\brobb\s*,?\s*j\.?\s*d\.?/i.test(rawAuthor) || /\bj\.?\s*d\.?\s*robb\b/i.test(rawFile);
-    const hasNoraAuthor = /\bnora\s+roberts\b/i.test(rawAuthor);
-    const hasInDeathSeries = isInDeathSeriesAlias(rawSeries) || /\bin\s+death\b/i.test(rawSeries) || /\beve\s+dallas\b/i.test(rawSeries);
+    const hasRobbAuthor = /\bj\.?\s*d\.?\s*robb\b|\brobb\s*,?\s*j\.?\s*d\.?/i.test(rawAuthor) || /\bj\.?\s*d\.?\s*robb\b|\brobb,\s*j[_\s]*d\b/i.test(rawFile);
+    const hasNoraAuthor = /\bnora\s+roberts\b|\broberts,\s*nora\b/i.test(rawAuthor) || /\broberts,\s*nora\b/i.test(rawFile);
+    const hasInDeathSeries =
+      isInDeathSeriesAlias(rawSeries) ||
+      ((hasRobbAuthor || hasNoraAuthor) && (/\bin\s+death\b/i.test(rawSeries) || /\beve\s+dallas\b/i.test(rawSeries)));
     const titleLookup = normalizeInDeathTitleLookup(rawTitle);
-    const fileLookup = normalizeInDeathTitleLookup(rawFile.replace(/\.epub$/i, '').replace(/_/g, ' '));
-    const knownVol =
-      IN_DEATH_VOLUMES[titleLookup] ??
-      Object.entries(IN_DEATH_VOLUMES).find(
-        ([k]) => titleLookup === k || titleLookup.startsWith(`${k} `) || fileLookup.includes(k)
-      )?.[1] ??
-      null;
-    const hasInDeathTitle = /\bin\s+death\b/i.test(rawTitle) || /\bin\s+death\b/i.test(rawFile) || /\beve\s+dallas\b/i.test(rawTitle);
+    const fileStem = rawFile.replace(/\.epub$/i, '').split(' -- ')[0].replace(/^_?OceanofPDF\.com_/i, '').replace(/_/g, ' ');
+    const fileLookup = normalizeInDeathTitleLookup(fileStem);
+
+    let matchedInDeathKey = null;
+    if (IN_DEATH_VOLUMES[titleLookup] !== undefined) {
+      matchedInDeathKey = titleLookup;
+    } else if (IN_DEATH_VOLUMES[fileLookup] !== undefined) {
+      matchedInDeathKey = fileLookup;
+    } else {
+      // Sort longest key first so "interlude in death" / "faithless in death" never falsely under-match
+      const sortedKeys = Object.keys(IN_DEATH_VOLUMES).sort((a, b) => b.length - a.length);
+      for (const k of sortedKeys) {
+        if (titleLookup === k || titleLookup.startsWith(`${k} `) || titleLookup.endsWith(` ${k}`)) {
+          matchedInDeathKey = k;
+          break;
+        }
+      }
+      if (!matchedInDeathKey) {
+        for (const k of sortedKeys) {
+          if (new RegExp(`\\b${k.replace(/\s+/g, '\\s+')}\\b`, 'i').test(fileLookup)) {
+            matchedInDeathKey = k;
+            break;
+          }
+        }
+      }
+    }
+    const knownVol = matchedInDeathKey ? IN_DEATH_VOLUMES[matchedInDeathKey] : null;
+    const hasInDeathTitle = /\bin\s+death\b/i.test(rawTitle) || /\bin\s+death\b/i.test(fileStem) || /\beve\s+dallas\b/i.test(rawTitle);
     const hasEveDallasDesc = /\b(?:lt\.?|lieutenant)\s+eve\s+dallas\b|\beve\s+dallas\b.*\broarke\b/i.test(rawDesc);
 
     if (
       hasInDeathSeries ||
-      (hasRobbAuthor && (hasInDeathTitle || knownVol != null || hasEveDallasDesc || !rawSeries || /in\s+death|eve\s+dallas|robb/i.test(rawSeries))) ||
+      (hasRobbAuthor && (hasInDeathTitle || knownVol != null || hasEveDallasDesc || !rawSeries || /in\s+death|eve\s+dallas|dallas|robb/i.test(rawSeries))) ||
       (hasNoraAuthor && (hasInDeathTitle || hasInDeathSeries || knownVol != null || hasEveDallasDesc))
     ) {
+      // Clean polluted OPF titles like "J.D. Robb - Eve Dallas 21", "44 Delusion in Death", "In Death 12 - Judgment In Death", "- Portrait in Death"
+      let cleanedInDeathTitle = '';
+      if (
+        matchedInDeathKey &&
+        (/^(?:[-•\s]+|\d+\s+|\[?(?:in\s+death|eve\s+dallas|dallas|j\.?\s*d\.?\s*robb)\b)/i.test(rawTitle.trim()) ||
+          /\b(?:thorndike|large\s+print)\b/i.test(rawTitle))
+      ) {
+        // Keep clean title if only prefixed; if OPF title didn't even contain the real book name (e.g. "J.D. Robb - Eve Dallas 21"), restore canonical title!
+        if (!new RegExp(matchedInDeathKey.split(' ')[0], 'i').test(rawTitle)) {
+          cleanedInDeathTitle = toWordsTitleCase(matchedInDeathKey);
+        } else {
+          cleanedInDeathTitle = decodeEntities(rawTitle)
+            .replace(/^\[[^\]]+\]\s*[•\-–—:]*\s*/i, '')
+            .replace(/^(?:j\.?\s*d\.?\s*robb\s*[-–—:]\s*)?(?:(?:in\s+death|eve\s+dallas|dallas)\s*#?\d+(?:\.\d+)?\s*[-–—:•]\s*)/i, '')
+            .replace(/^\d{1,3}\s+(?=[A-Z])/i, '')
+            .replace(/^[-–—•]+\s*/, '')
+            .replace(/\s*\(Thorndike[^)]*\)?/gi, '')
+            .replace(/[-_]+$/, '')
+            .trim();
+        }
+      }
+      const subSeries =
+        knownVol != null
+          ? Number.isInteger(knownVol)
+            ? 'Mạch truyện chính · In Death'
+            : 'Ngoại truyện & Tuyển tập · In Death'
+          : '';
       return {
         author: 'J. D. Robb',
         series: 'In Death',
         seriesIndex: knownVol,
+        authoritativeIndex: knownVol != null,
+        subSeries,
+        subSeriesIndex: knownVol,
+        cleanTitle: cleanedInDeathTitle || undefined,
         genres: ['Mystery & Detective', 'Thriller & Suspense'],
       };
     }
+
+    // Check curated multi-author series bibliography
+    const normAuth = normalizeAuthor(rawAuthor);
+    const primaryAuthorKey = normAuth
+      .split(',')[0]
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/['’‘`]/g, '')
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const authorMap = CURATED_AUTHOR_SERIES_BOOKS[primaryAuthorKey];
+    if (authorMap) {
+      const tKey = normalizeTitleLookupKey(rawTitle);
+      const fKey = normalizeTitleLookupKey(fileStem);
+      let entry = authorMap[tKey] || authorMap[fKey] || null;
+      if (!entry) {
+        // Check before-subtitle head segment (e.g. "Family of Liars: The Prequel to We Were Liars") and after-prefix tail segment
+        const headSeg = normalizeTitleLookupKey(rawTitle.split(/\s*[:_—–]\s*|\s+-\s+/)[0] || '');
+        if (headSeg && headSeg.length >= 3 && authorMap[headSeg]) {
+          entry = authorMap[headSeg];
+        }
+      }
+      if (!entry) {
+        const tailSeg = normalizeTitleLookupKey(rawTitle.split(/\s+-\s+|\s*:\s*/).pop() || '');
+        if (tailSeg && tailSeg.length >= 4 && authorMap[tailSeg]) {
+          entry = authorMap[tailSeg];
+        }
+      }
+      if (entry) {
+        const [ser, idx, subSer, subIdx] = entry;
+        return {
+          author: normAuth || rawAuthor,
+          series: ser,
+          seriesIndex: idx,
+          authoritativeIndex: true,
+          subSeries: subSer || '',
+          subSeriesIndex: subIdx ?? (subSer ? idx : null),
+        };
+      }
+    }
+
     return null;
   }
 
@@ -397,7 +1354,7 @@
       return 'In Death';
     }
     let s = preDecoded
-      .replace(/\s*\((?:unabridged|abridged|illustrated|annotated)\)\s*/gi, ' ')
+      .replace(/\s*\((?:unabridged|abridged|illustrated|annotated|disney)\)\s*/gi, (m) => (/disney/i.test(m) ? m : ' '))
       .replace(/\s*:\s*(?:summary|book analysis|conversation starters|study guide).*$/i, '')
       .replace(/\s+\bby\s+[A-Z][\w\s.'-]+$/i, '')
       .replace(/^(?:an?\s+|tales\s+of\s+(?:the\s+)?)(?=[A-Z0-9])/i, '')
@@ -417,7 +1374,7 @@
       // Fix dangling possessive "'s" if source already lacked the trailing noun (e.g. "Antique Hunter's" -> "Antique Hunter's Mysteries")
       .replace(/^(.*?\bHunter)[’']s$/i, "$1's Mysteries")
       .replace(/\s*(?:tập|quyển|phần|vol\.?|volume|part|bk\.?)\s*$/i, '')
-      .replace(/^[\s\-–—:,#•_]+|[\s\-–—:,#•_]+$/g, '')
+      .replace(/^[\s\-–—:,#•_]+|[\s\-–—:,#•_(]+$/g, '')
       .replace(/\s+/g, ' ')
       .trim();
 
@@ -429,13 +1386,20 @@
     }
     if (!s || s.length < 2 || s.length > 68 || /^\d+$/.test(s)) return '';
     if (
-      /^(edition|first edition|special edition|anniversary edition|collector'?s edition|limited edition|revised edition|version|unabridged|abridged|illustrated|annotated|retail|epub|pdf|kindle|ebook|audiobook|paperback|hardcover|z-lib|z-library|oceanofpdf|calibre|none|unknown|author|various|novel|a novel|a thriller|a mystery|short story|short stories|stories|selected stories|collected stories|complete works|complete collection|collection|anthology|omnibus|box\s*set|boxed\s*set|bundle|sample|preview|bonus|guide|study guide|summary|companion|reader'?s guide|fiction|nonfiction|non-fiction|mystery|thriller|romance|fantasy|horror|classic|classics|literature|history|biography|memoir|tập|quyển|phần|cuốn|book|vol\.?|volume|part|bestseller|new york times|standalone|stand-alone)$/i.test(
+      /^(edition|first edition|special edition|anniversary edition|collector'?s edition|limited edition|revised edition|version|unabridged|abridged|illustrated|annotated|retail|epub|pdf|kindle|kindle single|ebook|ebooks|audiobook|paperback|hardcover|z-lib|z-library|oceanofpdf|calibre|none|null|unknown|author|various|novel|novels|a novel|a thriller|a mystery|thrillers|mysteries|romances|books|short story|short stories|stories|selected stories|collected stories|complete works|complete collection|collection|anthology|omnibus|box\s*set|boxed\s*set|bundle|sample|preview|bonus|guide|study guide|summary|companion|reader'?s guide|fiction|nonfiction|non-fiction|mystery|thriller|romance|fantasy|horror|classic|classics|modern classics|rediscovered classics|famous authors|literature|history|biography|memoir|culinary cozy|cozy mystery|epic|pandemic|and flame|magic &|raised|us|uk|fr|pt|ps|ibs thriller|tập|quyển|phần|cuốn|book|vol\.?|volume|part|bestseller|new york times|standalone|stand-alone|stand alone)$/i.test(
         s
       )
     ) {
       return '';
     }
-    if (/\b(?:complete\s+works|collected\s+stories|selected\s+stories|short\s+stories\s+of|box\s*set|boxed\s*set|omnibus|study\s+guide|reader'?s\s+guide|series\s+guide|conversation\s+starters)\b/i.test(s)) {
+    if (/^novels?\s*\d{4}$/i.test(s) || /^97[89]\d{10}$/.test(s)) {
+      return '';
+    }
+    if (
+      /\b(?:complete\s+works|collected\s+stories|selected\s+stories|short\s+stories\s+of|box\s*set|boxed\s*set|omnibus|study\s+guide|reader'?s\s+guide|series\s+guide|conversation\s+starters|unputdownable|gripping\s+(?:crime|mystery|thriller|psychological)|laugh[- ]out[- ]loud|choose[- ]your[- ]own|your[- ]own[- ]path|recipe|recipes|cookbook|tiktok\s+made\s+me|thorndike|hmh\s+selects|jerry\s+ebooks|women'?s\s+prize)\b/i.test(
+        s
+      )
+    ) {
       return '';
     }
     if (/\bcollection$/i.test(s) && author) {
@@ -455,21 +1419,28 @@
     return s;
   }
 
+  function normalizeVolumeDecimals(str = '') {
+    return String(str || '')
+      .replace(/#(\d{1,3})_(\d{1,2})\b/g, '#$1.$2')
+      .replace(/(^|[\s,#(\[])(\d{1,2})_(\d)(?=[\s,)\]:\-–—.]|$)/g, '$1$2.$3')
+      .replace(/(^|[\s#(\[])(\d{1,2}),(5)(?=[\s)\]:\-–—.]|$)/g, '$1$2.$3');
+  }
+
   function extractVolumeIndexHint(title = '', fileName = '', description = '') {
-    const cleanFile = decodeEntities(String(fileName || ''))
-      .replace(/\.epub$/i, '')
-      .replace(/#(\d+)_(\d+)\b/g, '#$1.$2')
+    const cleanFile = normalizeVolumeDecimals(decodeEntities(String(fileName || '')).replace(/\.epub$/i, ''))
       .replace(/^_?OceanofPDF\.com_/i, '')
       .replace(/\s*\((?:z-library|z-lib|1lib)[^)]*\)/gi, '')
       .replace(/\s*--\s*Anna[’']?s Archive.*$/i, '')
       .replace(/\s*\(\d\)(?=\s*\([^()]+\)\s*$|\s*$)/g, '')
       .replace(/_/g, ' ')
       .trim();
-    const primary = `${title || ''} ${cleanFile}`;
+    const cleanTit = normalizeVolumeDecimals(decodeEntities(String(title || '')));
+    const primary = `${cleanTit} ${cleanFile}`;
 
-    // 1. Explicit markers: #3, #0.5, Book 3, Book III, Vol. 2, Tập 03, Quyển 2, Cuốn 4, Part IV, No. 5, (3 of 5)
+    // 1. Explicit markers: #3, #0.5, [06], Book 3, Book III, Vol. 2, Tập 03, Quyển 2, Cuốn 4, Part IV, No. 5, (3 of 5)
     const patterns = [
       /(?:#|\b(?:book|bk\.?|vol\.?|volume|part|tập|tap|quyển|quyen|cuốn|cuon|phần|phan|no\.?)\s*)(\d+(?:\.\d+)?)\b/i,
+      /\[\s*#?0*(\d{1,2}(?:\.\d+)?)\s*\]/,
       /\b(?:book|vol\.?|volume|part|tập|tap|quyển|quyen|cuốn|cuon|phần|phan)\s+([ivxl]{1,5}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười)\b/i,
       /\((\d+(?:\.\d+)?)\s*(?:of|\/)\s*\d+\)/i,
       /^\s*(\d{1,3}(?:\.\d+)?)\s*[-–—:.]\s+\S/,
@@ -501,7 +1472,7 @@
     }
 
     // 3. Last resort: standalone trailing number (not a year) in title like "Sherlock Holmes 2"
-    const trail = String(title || '').match(/\s(\d{1,2}(?:\.\d+)?)\s*$/);
+    const trail = cleanTit.match(/\s(\d{1,2}(?:\.\d+)?)\s*$/);
     if (trail) {
       const n = parseFloat(trail[1]);
       if (!Number.isNaN(n) && n > 0 && n < 100) return n;
@@ -512,14 +1483,12 @@
   function extractSeriesFromText(title = '', fileName = '', description = '', author = '') {
     let series = '';
     let seriesIndex = null;
-    let cleanTitle = decodeEntities(String(title || ''))
-      .replace(/#(\d+)_(\d+)\b/g, '#$1.$2')
-      .trim();
+    let subSeries = '';
+    let subSeriesIndex = null;
+    let cleanTitle = normalizeVolumeDecimals(decodeEntities(String(title || ''))).trim();
 
     const stripNoiseFromFile = (fn) =>
-      decodeEntities(String(fn || ''))
-        .replace(/\.epub$/i, '')
-        .replace(/#(\d+)_(\d+)\b/g, '#$1.$2')
+      normalizeVolumeDecimals(decodeEntities(String(fn || '')).replace(/\.epub$/i, ''))
         .replace(/^_?OceanofPDF\.com_/i, '')
         .replace(/\s*\((?:z-library|z-lib|1lib)[^)]*\)/gi, '')
         .replace(/\s*--\s*Anna[’']?s Archive.*$/i, '')
@@ -528,30 +1497,128 @@
         .replace(/_/g, ' ')
         .trim();
 
+    const parseParenClause = (clause) => {
+      const m = String(clause || '')
+        .trim()
+        .match(
+          /^(.{2,64}?)(?:[,:\-\s]+)(?:#|book\s+|bk\.?\s*|vol\.?\s*|volume\s+|part\s+|tập\s+|tap\s+|quyển\s+|quyen\s+|cuốn\s+|cuon\s+|phần\s+|phan\s+|no\.?\s*)?(\d+(?:\.\d+)?|[ivxl]{1,5})$/i
+        );
+      if (!m) return null;
+      const rawName = m[1].trim();
+      if (/\b(?:chronological|publication\s+order|reading\s+order)\b/i.test(rawName)) return null;
+      const cand = cleanSeriesName(rawName, author);
+      const hasExplicitWord = /(?:#|book|bk|vol|volume|part|tập|tap|quyển|quyen|cuốn|cuon|phần|phan|no\.)\s*(?:\d|[ivxl])/i.test(clause);
+      const isRoman = /^[ivxl]{1,5}$/i.test(m[2]);
+      if (isRoman && !hasExplicitWord) return null;
+      const idx = parseNumberWord(m[2]);
+      if (!cand || idx == null || Number.isNaN(idx) || idx < 0 || (idx >= 500 && !hasExplicitWord) || (idx >= 1800 && idx <= 2099 && !hasExplicitWord)) {
+        return null;
+      }
+      return { series: cand, seriesIndex: idx };
+    };
+
     const tryParen = (source, stripFromTitle = false) => {
       if (!source || series) return;
-      // Scan all (...) or [...] groups in source so we skip author parens and find "(Series #1)"
-      const groupRe = /\s*([\(\[])([^()\[\]]{2,68}?)([\)\]])/g;
+
+      // 0. Check "Series Name [06]" inside parens or inline (where [06] is nested brackets)
+      const bracketNumParen = source.match(/\s*\(([^()]{2,60}?)\s*\[\s*#?0*(\d{1,3}(?:\.\d+)?)\s*\]\)/);
+      if (bracketNumParen) {
+        const cand = cleanSeriesName(bracketNumParen[1], author);
+        const idx = parseFloat(bracketNumParen[2]);
+        if (cand && !Number.isNaN(idx) && idx >= 0 && idx < 500) {
+          series = cand;
+          seriesIndex = idx;
+          if (stripFromTitle) {
+            const stripped = source.replace(bracketNumParen[0], '').replace(/\s+/g, ' ').trim();
+            if (stripped.length >= 2) cleanTitle = stripped;
+          }
+          return;
+        }
+      }
+
+      // 1. Scan all (...) or [...] groups in source (supports multi-series "(SubSeries, #4; MainUniverse, #23)")
+      const groupRe = /\s*([\(\[])([^()\[\]]{2,110}?)([\)\]])/g;
       let match;
       while ((match = groupRe.exec(source)) !== null) {
         const inner = match[2].trim();
-        const m = inner.match(
-          /^(.{2,60}?)(?:[,:\-\s]+)(?:#|book\s+|bk\.?\s*|vol\.?\s*|volume\s+|part\s+|tập\s+|tap\s+|quyển\s+|quyen\s+|cuốn\s+|cuon\s+|phần\s+|phan\s+|no\.?\s*)?(\d+(?:\.\d+)?|[ivxl]{1,5})$/i
-        );
-        if (m) {
-          const cand = cleanSeriesName(m[1], author);
-          const hasExplicitWord = /(?:#|book|bk|vol|volume|part|tập|tap|quyển|quyen|cuốn|cuon|phần|phan|no\.)\s*(?:\d|[ivxl])/i.test(inner);
-          const isRoman = /^[ivxl]{1,5}$/i.test(m[2]);
-          if (isRoman && !hasExplicitWord) continue;
-          const idx = parseNumberWord(m[2]);
-          if (cand && idx != null && !Number.isNaN(idx) && idx >= 0 && (idx < 500 || hasExplicitWord) && !(idx >= 1800 && idx <= 2099 && !hasExplicitWord)) {
-            series = cand;
-            seriesIndex = idx;
+        if (inner.includes(';')) {
+          const parsedClauses = inner
+            .split(';')
+            .map((c) => parseParenClause(c))
+            .filter(Boolean);
+          if (parsedClauses.length >= 2) {
+            // Determine parent universe vs sub-series
+            const secondIsBroader =
+              /\buniverse\b/i.test(parsedClauses[1].series) ||
+              (parsedClauses[1].seriesIndex > parsedClauses[0].seriesIndex &&
+                parsedClauses[1].series.toLowerCase() !== parsedClauses[0].series.toLowerCase());
+            const mainC = secondIsBroader ? parsedClauses[1] : parsedClauses[0];
+            const subC = secondIsBroader ? parsedClauses[0] : parsedClauses[1];
+            series = mainC.series;
+            seriesIndex = mainC.seriesIndex;
+            if (subC.series.toLowerCase() !== mainC.series.toLowerCase()) {
+              subSeries = subC.series;
+              subSeriesIndex = subC.seriesIndex;
+            }
             if (stripFromTitle) {
               const stripped = source.replace(match[0], '').replace(/\s+/g, ' ').trim();
               if (stripped.length >= 2) cleanTitle = stripped;
             }
             return;
+          } else if (parsedClauses.length === 1) {
+            series = parsedClauses[0].series;
+            seriesIndex = parsedClauses[0].seriesIndex;
+            if (stripFromTitle) {
+              const stripped = source.replace(match[0], '').replace(/\s+/g, ' ').trim();
+              if (stripped.length >= 2) cleanTitle = stripped;
+            }
+            return;
+          }
+        }
+
+        const single = parseParenClause(inner);
+        if (single) {
+          series = single.series;
+          seriesIndex = single.seriesIndex;
+          if (stripFromTitle) {
+            const stripped = source.replace(match[0], '').replace(/\s+/g, ' ').trim();
+            if (stripped.length >= 2) cleanTitle = stripped;
+          }
+          return;
+        }
+      }
+
+      // 2. Truncated unclosed parenthetical at end of Anna's Archive title: "The Fifth Witness (The Lincoln Lawyer, #4; Harry Bosch..."
+      const unclosedMatch = source.match(/\s*\(([^()]{3,75}?),\s*#?(\d+(?:\.\d+)?)(?:\s*;[^()]*)?$/);
+      if (unclosedMatch) {
+        const cand = cleanSeriesName(unclosedMatch[1], author);
+        const idx = parseFloat(unclosedMatch[2]);
+        if (cand && !Number.isNaN(idx) && idx >= 0 && idx < 500) {
+          series = cand;
+          seriesIndex = idx;
+          if (stripFromTitle) {
+            const stripped = source.slice(0, unclosedMatch.index).replace(/\s+/g, ' ').trim();
+            if (stripped.length >= 2) cleanTitle = stripped;
+          }
+          return;
+        }
+      }
+
+      // 3. Trailing parenthetical series without #N when it explicitly contains series markers (e.g. "(The Thursday Murder Club)", "(The Slough House Series)")
+      const trailingSeriesParen = source.match(/\s*\(([^()]{3,56})\)\s*$/);
+      if (trailingSeriesParen) {
+        const inner = trailingSeriesParen[1].trim();
+        if (
+          /\b(?:trilogy|duology|quartet|chronicles?|mysteries|mystery|club|saga|sequence|cycle|files|universe|investigations|diaries|series)\b/i.test(inner) &&
+          !/\b(?:novel|novella|thriller|edition|unabridged|abridged|translated|published|previously|press|collectors?)\b/i.test(inner)
+        ) {
+          const cand = cleanSeriesName(inner, author);
+          if (cand) {
+            series = cand;
+            if (stripFromTitle) {
+              const stripped = source.slice(0, trailingSeriesParen.index).replace(/\s+/g, ' ').trim();
+              if (stripped.length >= 2) cleanTitle = stripped;
+            }
           }
         }
       }
@@ -561,9 +1628,23 @@
     const cleanedFileSource = stripNoiseFromFile(fileName);
     tryParen(cleanedFileSource.split(' -- ')[0], false);
 
+    // Pattern: "Series Name [06] - Title" or "Title - Series Name [06]"
+    if (!series && cleanTitle) {
+      const bracketLead = cleanTitle.match(/^([A-Z0-9][\wÀ-ỹ\s'&,.-]{2,48}?)\s*\[\s*#?0*(\d{1,3}(?:\.\d+)?)\s*\]\s*[:\-–—•]+\s*(.{2,90})$/);
+      if (bracketLead) {
+        const cand = cleanSeriesName(bracketLead[1], author);
+        const idx = parseFloat(bracketLead[2]);
+        if (cand && !Number.isNaN(idx) && idx < 500) {
+          series = cand;
+          seriesIndex = idx;
+          cleanTitle = bracketLead[3].trim();
+        }
+      }
+    }
+
     // Pattern: "Series #1 - Title" or "Series #2: Title" (unparenthesized leading hash)
     if (!series && cleanTitle) {
-      const leadHashRe = /^([A-Z0-9][\w\s'&.-]{2,44}?)\s+#(\d+(?:\.\d+)?)\s*[:\-–—]\s*(.{2,80})$/;
+      const leadHashRe = /^([A-Z0-9][\wÀ-ỹ\s'&,.-]{2,48}?)\s+#(\d+(?:\.\d+)?)\s*[:\-–—]\s*(.{2,80})$/;
       const mHash = cleanTitle.match(leadHashRe);
       if (mHash) {
         const cand = cleanSeriesName(mHash[1], author);
@@ -578,7 +1659,7 @@
 
     // Pattern: "Outsiders Sequence 2: The Other" or "[Series] Book 3: Title"
     if (!series && cleanTitle) {
-      const prefixSeqRe = /^([A-Z][\w\s'&.-]{2,44}?\s+(?:Sequence|Chronicles?|Trilogy|Saga|Cycle|Files))\s+#?(\d+(?:\.\d+)?|[ivxl]{1,5})\s*[:\-–—]\s*(.{2,80})$/i;
+      const prefixSeqRe = /^([A-Z][\wÀ-ỹ\s'&,.-]{2,48}?\s+(?:Sequence|Chronicles?|Trilogy|Duology|Quartet|Saga|Cycle|Files))\s+#?(\d+(?:\.\d+)?|[ivxl]{1,5})\s*[:\-–—]\s*(.{2,80})$/i;
       const mPref = cleanTitle.match(prefixSeqRe);
       if (mPref) {
         const cand = cleanSeriesName(mPref[1], author);
@@ -594,7 +1675,7 @@
     // Pattern: "Title: Series Name, Book 4" / "Title - Series #1" / "Title - Series, Phần II"
     if (!series && cleanTitle) {
       const colonSubRe =
-        /^(.{2,60}?)\s*(?:[:•—–]|_|\s-\s)\s*([A-Z0-9À-Ỹ][\wÀ-ỹ\s'&.-]{1,48}?)(?:[,:\s]+)(?:series[,:\s]+)?(?:#|book\s+|bk\.?\s*|vol\.?\s*|volume\s+|part\s+|tập\s+|tap\s+|quyển\s+|quyen\s+|cuốn\s+|cuon\s+|phần\s+|phan\s+)(\d+(?:\.\d+)?|[ivxl]{1,5})\b/i;
+        /^(.{2,65}?)\s*(?:[:•—–]|--|_|\s-\s)\s*([A-Z0-9À-Ỹ][\wÀ-ỹ\s'&,.-]{1,52}?)(?:[,:\s]+)(?:series[,:\s]+)?(?:#|book\s+|bk\.?\s*|vol\.?\s*|volume\s+|part\s+|tập\s+|tap\s+|quyển\s+|quyen\s+|cuốn\s+|cuon\s+|phần\s+|phan\s+)(\d+(?:\.\d+)?|[ivxl]{1,5})\b/i;
       const mSub = cleanTitle.match(colonSubRe);
       if (mSub) {
         const cand = cleanSeriesName(mSub[2], author);
@@ -608,23 +1689,23 @@
       }
     }
 
-    // Pattern: "Title: Book One of the First Law" / "Dune: Book 1 of the Dune Chronicles" (directly in title!)
+    // Pattern: "Title: Book One of the First Law" / "Title Book 1 of the Shadow Game Series"
     if (!series && cleanTitle) {
       const titleOfPatterns = [
         {
-          re: /\s*[:\-–—_]\s*(?:book|volume|vol\.?|novel|novella|part)\s+(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|prequel|[ivxl]{1,5}|\d+(?:\.\d+)?)\s+(?:of|in)\s+(?:the\s+)?([A-Z0-9][A-Za-z0-9'\s&-]{2,48}?)(?:\s+(?:series|trilogy|saga|quartet|cycle|sequence))?\s*$/i,
+          re: /\s*(?:[:\-–—_]+|\s)\s*(?:book|volume|vol\.?|novel|novella|part)\s+(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|prequel|[ivxl]{1,5}|\d+(?:\.\d+)?)\s+(?:of|in)\s+(?:the\s+)?([A-Z0-9][A-Za-z0-9',\s&-]{2,48}?)(?:\s+(?:series|trilogy|duology|saga|quartet|cycle|sequence))?\s*$/i,
           idxGroup: 1,
           serGroup: 2,
         },
         {
-          re: /\s*[\(\[]\s*(?:book|volume|vol\.?|part)\s+(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|prequel|[ivxl]{1,5}|\d+(?:\.\d+)?)\s+(?:of|in)\s+(?:the\s+)?([A-Z0-9][A-Za-z0-9'\s&-]{2,48}?)(?:\s+(?:series|trilogy|saga|quartet|cycle|sequence))?\s*[\)\]]\s*$/i,
+          re: /\s*[\(\[]\s*(?:book|volume|vol\.?|part)\s+(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|prequel|[ivxl]{1,5}|\d+(?:\.\d+)?)\s+(?:of|in)\s+(?:the\s+)?([A-Z0-9][A-Za-z0-9',\s&-]{2,48}?)(?:\s+(?:series|trilogy|duology|saga|quartet|cycle|sequence))?\s*[\)\]]\s*$/i,
           idxGroup: 1,
           serGroup: 2,
         },
       ];
       for (const p of titleOfPatterns) {
         const mt = cleanTitle.match(p.re);
-        if (mt) {
+        if (mt && mt.index > 1) {
           const cand = cleanSeriesName(mt[p.serGroup], author);
           if (cand) {
             series = cand;
@@ -637,10 +1718,10 @@
       }
     }
 
-    // Pattern: "(A Sherlock Holmes Novel)", ": A Jack Reacher Novel", ": A Tales of the Sun Eater"
+    // Pattern: "(A Sherlock Holmes Novel)", ": A Jack Reacher Novel", "--A Murderbot Diaries Book"
     if (!series && cleanTitle) {
       const novelOfRe =
-        /(?:\s*[\(\[]\s*|\s*[:\-–—_]\s*)(?:(?:an?|the)\s+)?(?:tales?\s+of\s+(?:the\s+)?)?([A-Z0-9][\w\s'&.-]{2,44}?)\s+(?:novel|novella|mystery|mysteries|thriller|adventure|story|stories|case|chronicle|trilogy)\s*[\)\]]?$/i;
+        /(?:\s*[\(\[]\s*|\s*(?:[:\-–—_]+)\s*)(?:(?:an?|the)\s+)?(?:tales?\s+of\s+(?:the\s+)?)?([A-Z0-9][\wÀ-ỹ\s'&,.-]{2,48}?)\s+(?:novel|novella|mystery|mysteries|thriller|adventure|adventures|story|stories|case|cases|chronicle|chronicles|trilogy|duology|quartet|saga|sequence|files|investigations|diaries)\s*[\)\]]?$/i;
       const m = cleanTitle.match(novelOfRe);
       if (m) {
         const cand = cleanSeriesName(m[1], author);
@@ -650,7 +1731,7 @@
           if (stripped.length >= 2) cleanTitle = stripped;
         }
       } else {
-        const talesOnlyRe = /\s*[:\-–—_]\s*(?:an?\s+)?tales?\s+of\s+(?:the\s+)?([A-Z0-9][\w\s'&.-]{2,40})$/i;
+        const talesOnlyRe = /\s*(?:[:\-–—_]+)\s*(?:an?\s+)?tales?\s+of\s+(?:the\s+)?([A-Z0-9][\w\s'&.-]{2,40})$/i;
         const mt = cleanTitle.match(talesOnlyRe);
         if (mt) {
           const cand = cleanSeriesName(mt[1], author);
@@ -681,17 +1762,17 @@
     if (!series && description) {
       const descPatterns = [
         {
-          re: /\b(?:book|volume|novel|novella|installment|part)\s+(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|prequel|[ivxl]{1,5}|\d+(?:\.\d+)?)\s+(?:of|in)\s+(?:the\s+)?(?:[a-z]+[- ][a-z]+\s+)?([A-Z0-9][A-Za-z0-9'\s&-]{2,48}?)\s+(?:series|trilogy|saga|quartet|cycle|sequence)\b/i,
+          re: /\b(?:book|volume|novel|novella|installment|part)\s+(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|prequel|[ivxl]{1,5}|\d+(?:\.\d+)?)\s+(?:of|in)\s+(?:the\s+)?(?:[a-z]+[- ][a-z]+\s+)?([A-Z0-9][A-Za-z0-9',\s&-]{2,48}?)\s+(?:series|trilogy|duology|saga|quartet|cycle|sequence)\b/i,
           idxGroup: 1,
           serGroup: 2,
         },
         {
-          re: /\b(?:book|volume|novel|novella|installment|part)\s+(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|prequel|[ivxl]{1,5}|\d+(?:\.\d+)?)\s+(?:of|in)\s+(?:the\s+)?([A-Z0-9][A-Za-z0-9'\s&-]{2,48}?\s+chronicles?)\b/i,
+          re: /\b(?:book|volume|novel|novella|installment|part)\s+(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|prequel|[ivxl]{1,5}|\d+(?:\.\d+)?)\s+(?:of|in)\s+(?:the\s+)?([A-Z0-9][A-Za-z0-9',\s&-]{2,48}?\s+chronicles?)\b/i,
           idxGroup: 1,
           serGroup: 2,
         },
         {
-          re: /\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|prequel|\d+(?:st|nd|rd|th))\s+(?:(?:book|novel|novella|installment|thriller|mystery)\s+)?(?:in|of)\s+(?:the\s+)?(?:[a-z]+[- ][a-z]+\s+)?([A-Z0-9][A-Za-z0-9'\s&-]{2,48}?)\s+(?:series|trilogy|saga|sequence|mysteries|mystery|thriller)\b/i,
+          re: /\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|prequel|\d+(?:st|nd|rd|th))\s+(?:(?:book|novel|novella|installment|thriller|mystery)\s+)?(?:in|of)\s+(?:the\s+)?(?:[a-z]+[- ][a-z]+\s+)?([A-Z0-9][A-Za-z0-9',\s&-]{2,48}?)\s+(?:series|trilogy|duology|saga|sequence|mysteries|mystery|thriller)\b/i,
           idxGroup: 1,
           serGroup: 2,
         },
@@ -717,18 +1798,19 @@
 
     // Clean leftover subtitle noise from title (e.g. ": A Novel", "_ A Novel", "(Previously Published As ...)")
     cleanTitle = cleanTitle
-      .replace(/\s*[_:]\s*A\s+(?:Novel|Thriller|Mystery|Psychological\s+Thriller|Domestic\s+Thriller)\s*$/i, '')
-      .replace(/\s*\(Previously\s+Published\s+As\b[^)]*$/i, '')
+      .replace(/^Novels20\d{2}-/i, '')
+      .replace(/\s*[_:]\s*An?\s+(?:Novel|Thriller|Mystery|Psychological\s+Thriller|Domestic\s+Thriller)\s*$/i, '')
+      .replace(/\s*\(Previously\s+Published\s+As\b[^)]*\)?\s*$/i, '')
       .replace(/\s*\(\d\)\s*$/, '')
       .trim();
 
-    return { cleanTitle: cleanTitle || title, series, seriesIndex };
+    return { cleanTitle: cleanTitle || title, series, seriesIndex, subSeries, subSeriesIndex };
   }
 
   function parseFilenameMeta(fileName) {
-    let base = decodeEntities(String(fileName || '')).replace(/\.epub$/i, '');
-    base = base.replace(/#(\d+)_(\d+)\b/g, '#$1.$2');
+    let base = normalizeVolumeDecimals(decodeEntities(String(fileName || '')).replace(/\.epub$/i, ''));
     base = base.replace(/^_?OceanofPDF\.com_/i, '');
+    base = base.replace(/^Novels20\d{2}-/i, '');
     base = base.replace(/\s*\((?:z-library|z-lib|1lib)[^)]*\)/gi, '');
     base = base.replace(/\s*--\s*Anna[’']?s Archive.*$/i, '');
     base = base.replace(/\s*\[(?:epub|ebook[^\]]*|retail|v\d+|converted)\]\s*/gi, ' ').trim();
@@ -739,6 +1821,8 @@
     let author = '';
     let series = '';
     let seriesIndex = null;
+    let subSeries = '';
+    let subSeriesIndex = null;
 
     if (base.includes(' -- ')) {
       const parts = base.split(' -- ').map((s) => s.trim()).filter(Boolean);
@@ -751,18 +1835,51 @@
       if (parts[1] && !/^\d{4}$/.test(parts[1]) && !/^none$/i.test(parts[1])) {
         author = normalizeAuthor(parts[1].replace(/\[[^\]]+\]/g, '').replace(/_/g, ' '));
       }
-      // Anna's Archive often stores series in parts[2]: "Gabriel Allon, 4, 2003" or "Alex Cross, bk_ 20"
+
+      // Anna's Archive parts[0] sometimes has "Connelly, Michael - Mickey Haller 06 - The Law of Innocence" or "Author - Title"
+      if (/\s-\s/.test(title)) {
+        const subParts = title.split(/\s-\s/).map((s) => s.trim()).filter(Boolean);
+        if (subParts.length >= 2 && author && isSeriesSameAsAuthor(normalizeAuthor(subParts[0]), author)) {
+          if (subParts.length >= 3) {
+            const midM = subParts[1].match(/^(.+?)\s+(?:#|\[\s*#?)?0*(\d{1,3}(?:\.\d+)?)\]?$/);
+            const candMid = midM ? cleanSeriesName(midM[1], author) : '';
+            if (midM && candMid) {
+              series = candMid;
+              seriesIndex = parseFloat(midM[2]);
+              title = subParts.slice(2).join(' - ');
+            } else {
+              title = subParts.slice(1).join(' - ');
+            }
+          } else {
+            title = subParts[1];
+          }
+        }
+      }
+
+      // Anna's Archive often stores series in parts[2]: "Gabriel Allon, 4, 2003" or "Joe Ledger, 5_5, 2013" or "Alex Cross, bk_ 20"
       if (parts[2]) {
-        const seg = parts[2].replace(/bk_\s*/i, '#').replace(/_/g, ' ').trim();
+        const seg = normalizeVolumeDecimals(parts[2].replace(/bk_\s*/i, '#'))
+          .replace(/_/g, ' ')
+          .trim();
         const segMatch = seg.match(
-          /^([A-Z0-9][^,;()]{1,48}?)(?:[,:\s]+)(?:#|book\s+|vol\.?\s*)?(\d+(?:\.\d+)?)\b/i
+          /^([A-Z0-9][^;()]{1,52}?)(?:[,:\s]+)(?:#|book\s+|vol\.?\s*)?(\d+(?:\.\d+)?)\b/i
         );
         if (segMatch) {
           const idx = parseFloat(segMatch[2]);
           const cand = cleanSeriesName(segMatch[1], author);
           if (cand && !Number.isNaN(idx) && idx >= 0 && idx < 500 && !(idx >= 1800 && idx <= 2099)) {
-            series = cand;
-            seriesIndex = idx;
+            series = series || cand;
+            seriesIndex = seriesIndex ?? idx;
+          } else if (cand && idx >= 1900 && idx <= 2099) {
+            // Unnumbered series followed by publication year, e.g. "Golden Apple Trilogy, 2016"
+            if (
+              /\b(?:trilogy|duology|quartet|chronicles?|saga|sequence|mysteries|series)\b/i.test(segMatch[1]) &&
+              !/\b(?:press|publish|books|house|penguin|harper|simon|hachette|macmillan|knopf|bantam|vintage|anchor|scribner|dutton|putnam|minotaur|berkley|tor|orbit|hodder|piatkus|sphere|orion|bloomsbury|doubleday|little,\s*brown|st\.?\s*martin)\b/i.test(
+                segMatch[1]
+              )
+            ) {
+              series = series || cand;
+            }
           }
         }
       }
@@ -778,7 +1895,10 @@
       if (trailingParens) {
         const inside = trailingParens[2].trim();
         const looksLikeSeriesWithNum = /(?:#|book\s+|vol\.?\s*|tập\s+|\s)\d+(?:\.\d+)?$/i.test(inside);
-        if (!looksLikeSeriesWithNum && !/\b(trilogy|series|saga|edition|unabridged)\b/i.test(inside)) {
+        if (
+          !looksLikeSeriesWithNum &&
+          !/\b(trilogy|duology|quartet|series|saga|chronicles?|mysteries|mystery|club|edition|unabridged)\b/i.test(inside)
+        ) {
           const cleanedInside = inside
             .replace(/,?\s*[^,()]*\((?:translat|editor|illustrat)[^)]*\).*$/i, '')
             .replace(/\s+etc\.?$/i, '')
@@ -806,7 +1926,7 @@
             author = tailAuthor;
           } else {
             // Common Calibre/eBook naming: "Author - Series 01 - Title"
-            const midMatch = parts[1].match(/^(.+?)\s+#?(\d+(?:\.\d+)?)$/);
+            const midMatch = parts[1].match(/^(.+?)\s+(?:#|\[\s*#?)?0*(\d+(?:\.\d+)?)\]?$/);
             const headAuthor = normalizeAuthor(parts[0]);
             const candSeries = midMatch ? cleanSeriesName(midMatch[1], headAuthor) : '';
             if (midMatch && candSeries) {
@@ -820,11 +1940,33 @@
             }
           }
         } else if (parts.length === 2) {
-          // Could be "Cold Blood - Detective Erika Foster 5" (when author was already stripped from Z-Lib paren!)
+          // 1) "Series 01.0 - Title" or "Hope Street Church Mystery [06] - Title"
+          const leftSeriesMatch = parts[0].match(
+            /^([A-Z0-9][\wÀ-ỹ\s'&,.-]{2,50}?)\s+(?:#|\[\s*#?)?0*(\d{1,3}(?:\.\d+)?)\]?$/
+          );
+          // 2) "Cold Blood - Detective Erika Foster 5" (when author was already stripped from Z-Lib paren!)
           const rightSeriesMatch = author
-            ? parts[1].match(/^([A-Z][\w\s'&.-]{2,46}?)\s+#?(\d+(?:\.\d+)?)$/)
+            ? parts[1].match(/^([A-Z0-9][\wÀ-ỹ\s'&,.-]{2,50}?)\s+(?:#|\[\s*#?)?0*(\d{1,3}(?:\.\d+)?)\]?$/)
             : null;
-          if (rightSeriesMatch) {
+
+          if (leftSeriesMatch) {
+            const leftPrefix = leftSeriesMatch[1].trim();
+            const leftIdx = parseFloat(leftSeriesMatch[2]);
+            if (author && isSeriesSameAsAuthor(leftPrefix, author)) {
+              title = parts[1];
+              seriesIndex = leftIdx;
+            } else {
+              const cand = cleanSeriesName(leftPrefix, author);
+              if (cand && leftIdx >= 0 && leftIdx < 500) {
+                series = cand;
+                seriesIndex = leftIdx;
+                title = parts[1];
+              } else {
+                title = parts[0];
+                if (!author) author = normalizeAuthor(parts[1]);
+              }
+            }
+          } else if (rightSeriesMatch) {
             const cand = cleanSeriesName(rightSeriesMatch[1], author);
             if (cand) {
               title = parts[0];
@@ -846,7 +1988,7 @@
 
     // Pre-check "Title #19 _ Series_ Book 19" or "Title _ Series Series, Book 4" BEFORE leadSeq!
     const earlySub = title.match(
-      /^(.{2,60}?)\s*(?:[:•—–]|\s-\s|\s+_\s*|\s*_\s+)\s*([A-Z][\w\s'&.-]{2,48}?)(?:[,:\s]+)(?:series[,:\s]+)?(?:#|book\s+|bk\.?\s*|vol\.?\s*|tập\s+|quyển\s+)(\d+(?:\.\d+)?)\b/i
+      /^(.{2,60}?)\s*(?:[:•—–]|\s-\s|\s+_\s*|\s*_\s+)\s*([A-Z][\wÀ-ỹ\s'&,.-]{2,48}?)(?:[,:\s]+)(?:series[,:\s]+)?(?:#|book\s+|bk\.?\s*|vol\.?\s*|tập\s+|quyển\s+)(\d+(?:\.\d+)?)\b/i
     );
     if (earlySub) {
       const cand = cleanSeriesName(earlySub[2], author);
@@ -871,7 +2013,7 @@
       }
     } else if (!series) {
       const leadSeq = title.match(
-        /^([A-Z][\w\s'&.-]{2,40}?)\s+(\d{1,2}(?:\.\d+)?)(?:\s*[_:\-–—]\s*|\s+)(.+)$/
+        /^([A-Z][\wÀ-ỹ\s'&,.-]{2,42}?)\s+(\d{1,2}(?:\.\d+)?)(?:\s*[_:\-–—]\s*|\s+)(.+)$/
       );
       if (leadSeq) {
         const prefix = leadSeq[1].trim();
@@ -902,6 +2044,10 @@
       series = fromTitle.series;
       seriesIndex = seriesIndex ?? fromTitle.seriesIndex;
     }
+    if (!subSeries && fromTitle.subSeries) {
+      subSeries = fromTitle.subSeries;
+      subSeriesIndex = subSeriesIndex ?? fromTitle.subSeriesIndex;
+    }
     if (fromTitle.cleanTitle && fromTitle.cleanTitle.length >= 2) {
       title = fromTitle.cleanTitle;
     }
@@ -914,6 +2060,8 @@
       author: author || 'Unknown Author',
       series,
       seriesIndex,
+      subSeries,
+      subSeriesIndex,
     };
   }
 
@@ -1570,10 +2718,9 @@
   }
 
   /**
-   * Guarantees EVERY book belonging to a series has a valid numeric `seriesIndex`.
-   * 1) Keeps existing valid numeric indices.
-   * 2) Recovers hints from title / filename / description (including Roman numerals, Vietnamese Tập/Quyển/Cuốn, prequels).
-   * 3) Deterministically assigns unused integers (1, 2, 3...) to any remaining unnumbered books in that series.
+   * Guarantees EVERY distinct work belonging to a series has a valid, collision-free numeric `seriesIndex`.
+   * - Duplicate editions of the SAME work (same `normalizeBookDedupTitle`) share the same `seriesIndex` so pre-dedup scans stay consistent.
+   * - Distinct works claiming the same `seriesIndex` (e.g. Calibre default `1.0` or UK/US numbering conflict) are disambiguated cleanly.
    */
   function assignSeriesVolumeNumbers(books) {
     if (!Array.isArray(books) || books.length === 0) return books;
@@ -1592,45 +2739,163 @@
       groups.get(key).push(b);
     }
 
-    for (const group of groups.values()) {
-      const usedNums = new Set();
-      const pending = [];
+    const getExplicitFileOrTitleIdx = (b) => {
+      const fnMeta = parseFilenameMeta(b.fileName || '');
+      if (fnMeta.seriesIndex != null && Number.isFinite(fnMeta.seriesIndex)) return fnMeta.seriesIndex;
+      const hint = extractVolumeIndexHint(b.title || '', b.fileName || '', '');
+      return hint != null && Number.isFinite(hint) ? hint : null;
+    };
 
-      // Pass 1: preserve valid existing numeric seriesIndex
+    for (const group of groups.values()) {
+      // Cluster group members by canonical work title so duplicate files of the exact same book move together
+      const workMap = new Map(); // workKey -> { workKey, books: [], rep: book }
       for (const b of group) {
-        const rawIdx = b.seriesIndex;
-        const num = rawIdx !== null && rawIdx !== undefined && rawIdx !== '' ? Number(rawIdx) : NaN;
-        if (Number.isFinite(num) && num >= 0) {
-          b.seriesIndex = num;
-          usedNums.add(num);
+        const wKey = normalizeBookDedupTitle(b.title, b.series) || String(b.id || b.title || Math.random());
+        if (!workMap.has(wKey)) {
+          workMap.set(wKey, { workKey: wKey, books: [b] });
         } else {
-          b.seriesIndex = null;
-          pending.push(b);
+          workMap.get(wKey).books.push(b);
         }
       }
 
-      if (pending.length === 0) continue;
+      const works = Array.from(workMap.values());
+      for (const w of works) {
+        // Pick best representative index among duplicate copies of this work
+        let chosenIdx = null;
+        let authoritative = false;
+        let isAuto = false;
+        for (const b of w.books) {
+          if (b._authoritativeIndex && b.seriesIndex != null && Number.isFinite(Number(b.seriesIndex))) {
+            chosenIdx = Number(b.seriesIndex);
+            authoritative = true;
+            isAuto = false;
+            break;
+          }
+        }
+        if (chosenIdx == null) {
+          for (const b of w.books) {
+            const rawIdx = b.seriesIndex;
+            let num = rawIdx !== null && rawIdx !== undefined && rawIdx !== '' ? Number(rawIdx) : NaN;
+            // Override bogus Calibre 1.0 default when filename/title explicitly states another volume number (e.g. "Will Trent 10 - The Silent Wife")
+            if (num === 1 && !b._authoritativeIndex) {
+              const explicitIdx = getExplicitFileOrTitleIdx(b);
+              if (explicitIdx != null && explicitIdx !== 1 && explicitIdx > 0 && explicitIdx < 500) {
+                num = explicitIdx;
+              }
+            }
+            if (Number.isFinite(num) && num >= 0) {
+              chosenIdx = num;
+              isAuto = Boolean(b.seriesIndexAuto);
+              break;
+            }
+          }
+        }
+        w.chosenIdx = chosenIdx;
+        w.authoritative = authoritative;
+        w.isAuto = isAuto;
+        w.rep = w.books[0];
+      }
 
-      // Pass 2: recover volume hints from title, filename, description
-      const stillMissing = [];
-      for (const b of pending) {
-        const hint =
-          typeof extractVolumeIndexHint === 'function'
-            ? extractVolumeIndexHint(b.title || '', b.fileName || '', b.description || '')
-            : null;
-        if (hint !== null && Number.isFinite(hint) && hint >= 0 && !usedNums.has(hint)) {
-          b.seriesIndex = hint;
-          b.seriesIndexAuto = true;
-          usedNums.add(hint);
+      const usedNums = new Set();
+      const pendingWorks = [];
+      const byClaimedNum = new Map(); // num -> work[]
+
+      for (const w of works) {
+        if (w.chosenIdx != null && Number.isFinite(w.chosenIdx) && w.chosenIdx >= 0) {
+          if (!byClaimedNum.has(w.chosenIdx)) byClaimedNum.set(w.chosenIdx, []);
+          byClaimedNum.get(w.chosenIdx).push(w);
         } else {
-          stillMissing.push(b);
+          pendingWorks.push(w);
+        }
+      }
+
+      // Pass 1: Lock unique valid indices & resolve collisions between distinct works
+      for (const [num, claimants] of byClaimedNum.entries()) {
+        if (claimants.length === 1) {
+          const w = claimants[0];
+          usedNums.add(num);
+          for (const b of w.books) {
+            b.seriesIndex = num;
+            if (!w.isAuto) b.seriesIndexAuto = false;
+          }
+          continue;
+        }
+
+        // Rank competing distinct works claiming `num`
+        claimants.sort((wa, wb) => {
+          const scoreW = (w) => {
+            let s = 0;
+            if (w.authoritative) s += 1000;
+            if (w.books.some((b) => getExplicitFileOrTitleIdx(b) === num)) s += 120;
+            if (!w.isAuto) s += 25;
+            s -= extractPubYearHint(w.rep) * 0.001;
+            return s;
+          };
+          const diff = scoreW(wb) - scoreW(wa);
+          if (diff !== 0) return diff;
+          return String(wa.rep.title || '').localeCompare(String(wb.rep.title || ''), undefined, { sensitivity: 'base' });
+        });
+
+        const winner = claimants[0];
+        usedNums.add(num);
+        for (const b of winner.books) {
+          b.seriesIndex = num;
+          if (!winner.isAuto) b.seriesIndexAuto = false;
+        }
+
+        for (let i = 1; i < claimants.length; i++) {
+          const loser = claimants[i];
+          if (loser.authoritative) {
+            // Alternate-title US/UK edition of the same authoritative volume (e.g. Undone vs Genesis): keep right next to `num` without duplicate number
+            let offset = 1;
+            let altNum = Number((num + offset * 0.01).toFixed(2));
+            while (usedNums.has(altNum)) {
+              offset++;
+              altNum = Number((num + offset * 0.01).toFixed(2));
+            }
+            usedNums.add(altNum);
+            for (const b of loser.books) {
+              b.seriesIndex = altNum;
+            }
+          } else {
+            for (const b of loser.books) {
+              b.seriesIndex = null;
+            }
+            pendingWorks.push(loser);
+          }
+        }
+      }
+
+      if (pendingWorks.length === 0) continue;
+
+      // Pass 2: Recover volume hints from title, filename, description
+      const stillMissing = [];
+      for (const w of pendingWorks) {
+        let hint = null;
+        for (const b of w.books) {
+          const h = getExplicitFileOrTitleIdx(b) ?? extractVolumeIndexHint(b.title || '', b.fileName || '', b.description || '');
+          if (h != null && Number.isFinite(h) && h >= 0 && !usedNums.has(h)) {
+            hint = h;
+            break;
+          }
+        }
+        if (hint !== null) {
+          usedNums.add(hint);
+          for (const b of w.books) {
+            b.seriesIndex = hint;
+            b.seriesIndexAuto = true;
+          }
+        } else {
+          stillMissing.push(w);
         }
       }
 
       if (stillMissing.length === 0) continue;
 
-      // Pass 3: deterministic ordering for remaining unnumbered books
-      stillMissing.sort((a, b) => {
+      // Pass 3: Deterministic ordering for remaining unnumbered works
+      stillMissing.sort((wa, wb) => {
+        const a = wa.rep;
+        const b = wb.rep;
         const ya = extractPubYearHint(a);
         const yb = extractPubYearHint(b);
         if (ya !== yb) return ya - yb;
@@ -1647,12 +2912,102 @@
       });
 
       let nextInt = 1;
-      for (const b of stillMissing) {
+      for (const w of stillMissing) {
         while (usedNums.has(nextInt)) nextInt++;
-        b.seriesIndex = nextInt;
-        b.seriesIndexAuto = true;
         usedNums.add(nextInt);
+        for (const b of w.books) {
+          b.seriesIndex = nextInt;
+          b.seriesIndexAuto = true;
+        }
         nextInt++;
+      }
+    }
+
+    return books;
+  }
+
+  /**
+   * Organizes books inside multi-branch universes or large series with novellas into nested `subSeries` ("series bé").
+   * - Preserves explicit/curated `subSeries` & `subSeriesIndex` (e.g. Harry Bosch Universe -> Harry Bosch / The Lincoln Lawyer / Renée Ballard).
+   * - Fills missing `subSeries` when sibling books in the same series already define sub-series branches.
+   * - Automatically splits large series containing both main novels (>= 3 integer volumes) and novellas (>= 2 fractional volumes)
+   *   into "Mạch truyện chính · <Series>" and "Ngoại truyện & Tuyển tập · <Series>".
+   */
+  function assignSubSeriesMetadata(books) {
+    if (!Array.isArray(books) || books.length === 0) return books;
+
+    const groups = new Map();
+    for (const b of books) {
+      if (!b || !b.series) {
+        if (b) {
+          b.subSeries = '';
+          b.subSeriesIndex = null;
+        }
+        continue;
+      }
+      const key = String(b.series)
+        .trim()
+        .toLowerCase()
+        .replace(/^(?:the|a|an)\s+/i, '')
+        .replace(/[’']/g, "'")
+        .replace(/\s+/g, ' ');
+      if (!key) continue;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(b);
+    }
+
+    for (const group of groups.values()) {
+      const displaySeries = group[0]?.series || '';
+      const explicitSubSet = new Set();
+      let integerWorks = new Set();
+      let fractionalWorks = new Set();
+
+      for (const b of group) {
+        if (b.subSeries && String(b.subSeries).trim()) {
+          explicitSubSet.add(String(b.subSeries).trim());
+        }
+        const wKey = normalizeBookDedupTitle(b.title, b.series) || b.id || b.title;
+        const idx = b.seriesIndex;
+        if (idx != null && Number.isFinite(Number(idx))) {
+          if (Number.isInteger(Number(idx)) && Number(idx) >= 1) integerWorks.add(wKey);
+          else fractionalWorks.add(wKey);
+        }
+      }
+
+      const shouldAutoSplitMainAndNovellas =
+        explicitSubSet.size === 0 && integerWorks.size >= 3 && fractionalWorks.size >= 2;
+
+      if (explicitSubSet.size > 0 || shouldAutoSplitMainAndNovellas) {
+        // Check if an existing explicit main sub-series label already exists
+        let defaultMainLabel = `Mạch truyện chính · ${displaySeries}`;
+        let defaultNovellaLabel = `Ngoại truyện & Tuyển tập · ${displaySeries}`;
+        for (const s of explicitSubSet) {
+          if (/^mạch truyện chính/i.test(s)) defaultMainLabel = s;
+          if (/^ngoại truyện/i.test(s)) defaultNovellaLabel = s;
+        }
+
+        for (const b of group) {
+          const idx = b.seriesIndex != null && Number.isFinite(Number(b.seriesIndex)) ? Number(b.seriesIndex) : null;
+          if (!b.subSeries || !String(b.subSeries).trim()) {
+            const isMainVol = idx == null || (Number.isInteger(idx) && idx >= 1);
+            b.subSeries = isMainVol ? defaultMainLabel : defaultNovellaLabel;
+          }
+          if (b.subSeriesIndex == null && idx != null) {
+            b.subSeriesIndex = idx;
+          }
+        }
+
+        // Verify at least 2 distinct subSeries exist; if only 1 subSeries ended up populated (e.g. In Death with only main novels present), collapse cleanly unless user manually named a distinct subSeries
+        const finalSubs = new Set(group.map((b) => b.subSeries).filter(Boolean));
+        if (finalSubs.size < 2) {
+          const singleSub = Array.from(finalSubs)[0] || '';
+          if (/^(?:mạch truyện chính|ngoại truyện)/i.test(singleSub)) {
+            for (const b of group) {
+              b.subSeries = '';
+              b.subSeriesIndex = null;
+            }
+          }
+        }
       }
     }
 
@@ -1686,16 +3041,24 @@
       }
     }
 
-    // 0B. Known canonical author/series unification (e.g. J. D. Robb / Eve Dallas / In Death)
+    // 0B. Known canonical author/series unification (e.g. J. D. Robb / Eve Dallas / In Death + curated multi-author series)
     for (const b of books) {
       if (!b) continue;
       const known = resolveKnownAuthorSeries(b);
       if (known) {
         b.author = known.author;
         b.series = known.series;
-        if (known.seriesIndex != null && (b.seriesIndex == null || b.seriesIndexAuto)) {
+        if (known.cleanTitle) {
+          b.title = known.cleanTitle;
+        }
+        if (known.seriesIndex != null && (known.authoritativeIndex || b.seriesIndex == null || b.seriesIndexAuto)) {
           b.seriesIndex = known.seriesIndex;
           b.seriesIndexAuto = false;
+          if (known.authoritativeIndex) b._authoritativeIndex = true;
+        }
+        if (known.subSeries) {
+          b.subSeries = known.subSeries;
+          b.subSeriesIndex = known.subSeriesIndex ?? known.seriesIndex ?? b.subSeriesIndex ?? null;
         }
         if (Array.isArray(known.genres) && known.genres.length) {
           const curG = Array.isArray(b.genres) ? b.genres.filter((g) => g && g !== 'General Fiction' && g !== 'Romance') : [];
@@ -1710,7 +3073,7 @@
       }
     }
 
-    // 1. Author frequency & token-set unification
+    // 1. Author frequency & token-set unification (handles inverted 2-3 token names and accent/hyphen variants)
     const authorCounts = new Map();
     for (const b of books) {
       const a = normalizeAuthor(b.author) || b.author || 'Unknown Author';
@@ -1720,36 +3083,56 @@
       }
     }
 
-    const tokenSignatureMap = new Map(); // sortedTokensKey -> bestAuthorName
+    const makeAuthorTokenSig = (name) => {
+      const toks = String(name || '')
+        .normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/['’‘`]/g, '')
+      .replace(/[^a-z0-9\s]/g, ' ')
+        .split(/\s+/)
+        .filter((t) => t.length >= 2);
+      return toks.length >= 2 && toks.length <= 3 ? [...toks].sort().join('|') : '';
+    };
+
+    const tokenSignatureMap = new Map(); // sortedTokensKey -> { name, count, hasDiacritics }
     for (const [aName, count] of authorCounts.entries()) {
-      const toks = normalizePersonTokens(aName);
-      if (toks.length === 2) {
-        const sig = [...toks].sort().join('|');
+      const sig = makeAuthorTokenSig(aName);
+      if (sig) {
+        const hasDiacritics = /[^\x00-\x7F]/.test(aName);
         const prev = tokenSignatureMap.get(sig);
-        if (!prev || count > prev.count) {
-          tokenSignatureMap.set(sig, { name: aName, count });
+        if (!prev || count > prev.count || (count === prev.count && hasDiacritics && !prev.hasDiacritics)) {
+          tokenSignatureMap.set(sig, { name: aName, count, hasDiacritics });
         }
       }
     }
 
     for (const b of books) {
       if (!b.author || b.author.includes(',')) continue;
-      const toks = normalizePersonTokens(b.author);
-      if (toks.length === 2) {
-        const sig = [...toks].sort().join('|');
+      const sig = makeAuthorTokenSig(b.author);
+      if (sig) {
         const best = tokenSignatureMap.get(sig);
-        if (best && best.name !== b.author && best.count > (authorCounts.get(b.author) || 0)) {
+        if (
+          best &&
+          best.name !== b.author &&
+          (best.count > (authorCounts.get(b.author) || 0) || (best.hasDiacritics && !/[^\x00-\x7F]/.test(b.author)))
+        ) {
           b.author = best.name;
         }
       }
     }
 
-    // 2. Same-author series variant unification (e.g. "Detective Roger 'Sami' Kierce" + "Sami Kierce" -> "Sami Kierce", "The Sun Eater" -> "Sun Eater")
+    // 2. Same-author series variant unification (e.g. "Rizzoli & Isle" / "Rizzoli and Isles" -> "Rizzoli & Isles", "The Sun Eater" -> "Sun Eater")
     const simplifySeriesCore = (s) =>
       String(s || '')
         .toLowerCase()
+        .replace(/&/g, ' and ')
+        .replace(/,/g, ' ')
+        .replace(/\bvillians\b/g, 'villains')
+        .replace(/\bisle\b/g, 'isles')
         .replace(/^(?:the|a|an)\s+/i, '')
         .replace(/^(?:detective|inspector|agent|chief\s+inspector|di|dci|dr\.?|doctor)\s+/i, '')
+        .replace(/\s+(?:investigate|society|mysteries|mystery|series)\s*$/i, '')
         .replace(/['"‘’“”]/g, '')
         .replace(/\s+/g, ' ')
         .trim();
@@ -1773,7 +3156,6 @@
     for (const [aKey, sMap] of byAuthorSeries.entries()) {
       const entries = Array.from(sMap.entries()); // [seriesName, count]
       if (entries.length < 2) continue;
-      // Prefer higher count, or shorter clean name without leading "The " / middle nickname clutter
       entries.sort((x, y) => y[1] - x[1] || x[0].replace(/^the\s+/i, '').length - y[0].replace(/^the\s+/i, '').length);
 
       for (let i = 0; i < entries.length; i++) {
@@ -1787,19 +3169,29 @@
           const coreB = simplifySeriesCore(candB);
           const toksB = coreB.split(' ').filter(Boolean);
 
-          // Exact match after stripping "The " or "Detective "
-          if (coreA === coreB) {
+          // Exact match after normalization
+          if (coreA && coreA === coreB) {
             const preferred = /^the\s+/i.test(candA) && !/^the\s+/i.test(candB) ? candB : candA;
             seriesRemap.set(`${aKey}::${candA}`, preferred);
             seriesRemap.set(`${aKey}::${candB}`, preferred);
             continue;
           }
 
-          // Subset token match for character names (at least 2 tokens, e.g. ["sami", "kierce"] subset of ["roger", "sami", "kierce"])
-          const shorter = toksA.length <= toksB.length ? { name: candA, toks: toksA } : { name: candB, toks: toksB };
-          const longer = toksA.length <= toksB.length ? { name: candB, toks: toksB } : { name: candA, toks: toksA };
+          // Subset token match for character/series names (at least 2 tokens, or 1 distinctive >= 6-char token for Disney Villains etc.)
+          const shorter = toksA.length <= toksB.length ? { name: candA, toks: toksA, count: entries[i][1] } : { name: candB, toks: toksB, count: entries[j][1] };
+          const longer = toksA.length <= toksB.length ? { name: candB, toks: toksB, count: entries[j][1] } : { name: candA, toks: toksA, count: entries[i][1] };
           if (shorter.toks.length >= 2 && shorter.toks.every((t) => longer.toks.includes(t))) {
-            seriesRemap.set(`${aKey}::${longer.name}`, shorter.name);
+            // Prefer higher-frequency series name (e.g. "Chief Inspector Armand Gamache" over "Armand Gamache" when more books use the canonical name)
+            const target = longer.count > shorter.count ? longer.name : shorter.name;
+            const source = target === longer.name ? shorter.name : longer.name;
+            seriesRemap.set(`${aKey}::${source}`, target);
+          } else if (
+            shorter.toks.length === 1 &&
+            shorter.toks[0].length >= 7 &&
+            longer.toks.includes(shorter.toks[0]) &&
+            entries[0][1] >= 2
+          ) {
+            seriesRemap.set(`${aKey}::${candB}`, entries[0][0]);
           }
         }
       }
@@ -1837,18 +3229,42 @@
         }
       }
     }
-    // 2B-i: Match ungrouped books whose title starts with an already-known series of the same author
+    // 2B-i: Match ungrouped books whose title starts with or ends with (<KnownSeries>) of the same author, and strip redundant trailing (<Series>) on grouped books
     for (const b of books) {
-      if (b.series) continue;
+      const rawT = decodeEntities(String(b.title || '')).trim();
+      if (b.series) {
+        const trailParen = rawT.match(/\s*\(([^()]{2,56})\)\s*$/);
+        if (trailParen) {
+          const parenCore = simplifySeriesCore(cleanSeriesName(trailParen[1], b.author) || trailParen[1]);
+          if (parenCore && parenCore === simplifySeriesCore(b.series)) {
+            const stripped = rawT.slice(0, trailParen.index).trim();
+            if (stripped.length >= 2) b.title = stripped;
+          }
+        }
+        continue;
+      }
       const aKey = (b.author || '').toLowerCase();
       const known = authorKnownSeries.get(aKey);
       if (!known || !known.length) continue;
-      const rawT = decodeEntities(String(b.title || '')).trim();
       for (const sName of known) {
         const esc = sName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         if (new RegExp(`^(?:the\\s+)?${esc}(?:\\s*[:\\-–—]|\\s+#?\\d+\\b)`, 'i').test(rawT)) {
           b.series = sName;
           break;
+        }
+      }
+      if (!b.series) {
+        const trailParen = rawT.match(/\s*\(([^()]{2,56})\)\s*$/);
+        if (trailParen) {
+          const parenCore = simplifySeriesCore(cleanSeriesName(trailParen[1], b.author) || trailParen[1]);
+          if (parenCore) {
+            const matchedKnown = known.find((sName) => simplifySeriesCore(sName) === parenCore);
+            if (matchedKnown) {
+              b.series = matchedKnown;
+              const stripped = rawT.slice(0, trailParen.index).trim();
+              if (stripped.length >= 2) b.title = stripped;
+            }
+          }
         }
       }
     }
@@ -1917,8 +3333,9 @@
       }
     }
 
-    // 4. Mandatory series volume numbering: EVERY book inside a series MUST receive a numeric seriesIndex!
+    // 4. Mandatory collision-free series volume numbering & nested sub-series metadata!
     assignSeriesVolumeNumbers(books);
+    assignSubSeriesMetadata(books);
 
     return books;
   }
@@ -1928,10 +3345,17 @@
     let t = decodeEntities(String(rawTitle || '')).trim();
     if (!t) return '';
 
-    // Strip leading series prefix like "Alex Cross 27 - Criss Cross" or "Dream Harbor 2: The Cinnamon Bun..."
+    // Strip leading bullets, author/bracketed series tags ("Connelly, Michael [Bosch] 09 Lost Light"), or leading volume numbers ("4: The Last Coyote")
+    t = t
+      .replace(/^[•·*\s]+/, '')
+      .replace(/^[^[\]]{0,42}\[[^[\]]{2,32}\]\s*#?\d{1,3}(?:\.\d+)?\s*[:_\-–—•]?\s*/i, '')
+      .replace(/^\d{1,3}(?:\.\d+)?\s*[:_\-–—•]+\s*(?=[A-ZÀ-Ỹ])/i, '');
+
+    // Strip leading series prefix like "Alex Cross 27 - Criss Cross" or trailing "(Gabriel Allon)"
     if (rawSeries) {
       const escS = rawSeries.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      t = t.replace(new RegExp(`^(?:the\\s+)?${escS}\\s*#?\\d+(?:\\.\\d+)?\\s*[:_\\-–—]+\\s*`, 'i'), '');
+      t = t.replace(new RegExp(`^(?:the\\s+)?${escS}\\s*(?:-\\s*)?#?\\d+(?:\\.\\d+)?(?:\\s*[:_\\-–—]+\\s*|\\s+)`, 'i'), '');
+      t = t.replace(new RegExp(`\\s*\\(\\s*(?:the\\s+)?${escS}(?:\\s+series)?\\s*\\)\\s*$`, 'i'), '');
     }
     t = t.replace(/^[A-Za-z][A-Za-z\s'.]{2,28}\s+\d{1,2}\s*[:_\-–—]+\s*(?=[A-Z])/i, '');
 
@@ -1941,9 +3365,9 @@
       .replace(/\s*\[[^\]]*\]/g, '')
       .replace(/\s*\(\d+\)\s*$/, '');
 
-    // Strip subtitle after ":" or " _ " when it's an edition/series/marketing subtitle
+    // Strip subtitle after ":" or " _ " when it's an edition/series/marketing subtitle (including "An Eve Dallas Thriller")
     t = t.replace(
-      /\s*(?::|_|—|–|\s-\s)\s*(?:a\s+[\w\s'’-]{0,32}(?:novel|mystery|thriller|story|suspense|romance)|[\w\s'’-]*edition|tiktok\s+made\s+me\s+buy\s+it.*|book\s+\d+.*)$/i,
+      /\s*(?::|_|—|–|\s-\s)\s*(?:an?\s+[\w\s'’-]{0,36}(?:novel|novella|mystery|thriller|story|suspense|romance)|[\w\s'’-]*edition|tiktok\s+made\s+me\s+buy\s+it.*|book\s+\d+.*)$/i,
       ''
     );
 
@@ -2108,8 +3532,17 @@
   function analyzeBookMetadata(raw = {}) {
     const fileFallback = parseFilenameMeta(raw.fileName || '');
 
-    let title = decodeEntities(String(raw.title || '')).trim();
-    if (!title || /^untitled$/i.test(title) || /^unknown$/i.test(title)) {
+    let title = decodeEntities(String(raw.title || ''))
+      .replace(/^Novels20\d{2}-/i, '')
+      .trim();
+    const compactTitle = title.replace(/[-\s]/g, '');
+    if (
+      !title ||
+      /^untitled$/i.test(title) ||
+      /^unknown$/i.test(title) ||
+      /^B0[A-Z0-9]{8}$/i.test(title) ||
+      /^(?:97[89])?\d{9}[\dX]$/i.test(compactTitle)
+    ) {
       title = fileFallback.title;
     }
 
@@ -2118,17 +3551,47 @@
       author = fileFallback.author;
     }
 
-    const description = decodeEntities(String(raw.description || '')).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-    let series = cleanSeriesName(raw.series || '', author);
-    let seriesIndex = raw.seriesIndex != null && !Number.isNaN(Number(raw.seriesIndex)) ? Number(raw.seriesIndex) : null;
+    // Strip leading "Author - Series NN - " or "Author - " if OPF title embedded it
+    if (title && /\s-\s/.test(title) && !isUnknownAuthor(author)) {
+      const tParts = title.split(/\s-\s/).map((s) => s.trim()).filter(Boolean);
+      if (tParts.length >= 2 && isSeriesSameAsAuthor(normalizeAuthor(tParts[0]), author)) {
+        if (tParts.length >= 3) {
+          const midM = tParts[1].match(/^(.+?)\s+(?:#|\[\s*#?)?0*(\d{1,3}(?:\.\d+)?)\]?$/);
+          if (midM && cleanSeriesName(midM[1], author)) {
+            title = tParts.slice(2).join(' - ');
+          } else {
+            title = tParts.slice(1).join(' - ');
+          }
+        } else {
+          title = tParts[1];
+        }
+      }
+    }
 
-    // If raw.series was rejected because it equaled the author name, clear bogus seriesIndex unless confirmed by real series
+    const description = decodeEntities(String(raw.description || '')).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    let rawSeriesStr = decodeEntities(String(raw.series || '')).trim();
+    let rawSubSeriesStr = decodeEntities(String(raw.subSeries || '')).trim();
+    if (!rawSubSeriesStr && /\s+(?:\/|·)\s+/.test(rawSeriesStr)) {
+      const [pSer, cSer] = rawSeriesStr.split(/\s+(?:\/|·)\s+/, 2);
+      if (pSer && cSer) {
+        rawSeriesStr = pSer.trim();
+        rawSubSeriesStr = cSer.trim();
+      }
+    }
+
+    let series = cleanSeriesName(rawSeriesStr, author);
+    let seriesIndex = raw.seriesIndex != null && !Number.isNaN(Number(raw.seriesIndex)) ? Number(raw.seriesIndex) : null;
+    let subSeries = cleanSeriesName(rawSubSeriesStr, author) || rawSubSeriesStr;
+    let subSeriesIndex =
+      raw.subSeriesIndex != null && !Number.isNaN(Number(raw.subSeriesIndex)) ? Number(raw.subSeriesIndex) : null;
+
+    // If raw.series was rejected because it equaled the author name or junk, clear bogus seriesIndex unless confirmed by real series
     if (raw.series && !series) {
       seriesIndex = fileFallback.series && !isSeriesSameAsAuthor(fileFallback.series, author) ? fileFallback.seriesIndex : null;
     }
 
+    const extracted = extractSeriesFromText(title, raw.fileName || '', description, author);
     if (!series) {
-      const extracted = extractSeriesFromText(title, raw.fileName || '', description, author);
       if (extracted.series) {
         series = extracted.series;
         seriesIndex = seriesIndex ?? extracted.seriesIndex;
@@ -2136,18 +3599,50 @@
       } else if (fileFallback.series && !isSeriesSameAsAuthor(fileFallback.series, author)) {
         series = cleanSeriesName(fileFallback.series, author);
         seriesIndex = seriesIndex ?? fileFallback.seriesIndex;
+        if (extracted.cleanTitle && extracted.cleanTitle.length >= 2) title = extracted.cleanTitle;
+      } else if (title && fileFallback.title) {
+        // OceanofPDF embedded series suffix: OPF title = "Nemesis Games", filename fallback = "Nemesis Games Expanse 5"
+        const normT = title.toLowerCase().replace(/[^a-z0-9\s]/g, '').replace(/\s+/g, ' ').trim();
+        const normF = fileFallback.title.toLowerCase().replace(/[^a-z0-9\s]/g, '').replace(/\s+/g, ' ').trim();
+        if (normT.length >= 3 && normF.startsWith(normT + ' ')) {
+          const tailWords = fileFallback.title.trim().slice(title.trim().length).replace(/^[\s:,\-–—_]+/, '').trim();
+          const tailM = tailWords.match(/^([A-Z0-9][\w\s'&.-]{2,42}?)\s+0*(\d{1,2}(?:\.\d+)?)$/);
+          if (tailM) {
+            const candTail = cleanSeriesName(tailM[1], author);
+            const idxTail = parseFloat(tailM[2]);
+            if (candTail && !Number.isNaN(idxTail) && idxTail > 0 && idxTail < 150) {
+              series = candTail;
+              seriesIndex = seriesIndex ?? idxTail;
+            }
+          }
+        }
       }
-    } else if (seriesIndex == null) {
-      const extracted = extractSeriesFromText(title, raw.fileName || '', description, author);
-      if (extracted.seriesIndex != null) seriesIndex = extracted.seriesIndex;
-      else if (fileFallback.seriesIndex != null) seriesIndex = fileFallback.seriesIndex;
+    } else {
+      if (extracted.cleanTitle && extracted.cleanTitle.length >= 2 && extracted.series) {
+        title = extracted.cleanTitle;
+      }
+      if (seriesIndex == null) {
+        if (extracted.seriesIndex != null) seriesIndex = extracted.seriesIndex;
+        else if (fileFallback.seriesIndex != null) seriesIndex = fileFallback.seriesIndex;
+      } else if (seriesIndex === 1) {
+        // Override Calibre 1.0 default if filename explicitly gives another volume number
+        const fnIdx = fileFallback.seriesIndex ?? extracted.seriesIndex;
+        if (fnIdx != null && fnIdx !== 1 && fnIdx > 0 && fnIdx < 500) {
+          seriesIndex = fnIdx;
+        }
+      }
+    }
+
+    if (!subSeries && (extracted.subSeries || fileFallback.subSeries)) {
+      subSeries = extracted.subSeries || fileFallback.subSeries || '';
+      subSeriesIndex = subSeriesIndex ?? extracted.subSeriesIndex ?? fileFallback.subSeriesIndex ?? null;
     }
 
     if (series && isSeriesSameAsAuthor(series, author)) {
       series = '';
     }
 
-    // Canonical override for well-known multi-variant series (e.g. J. D. Robb / Eve Dallas / In Death)
+    // Canonical authoritative override for well-known multi-variant series (e.g. J. D. Robb / In Death + curated multi-author bibliography)
     const knownMatch = resolveKnownAuthorSeries({
       title,
       author,
@@ -2158,12 +3653,28 @@
     if (knownMatch) {
       author = knownMatch.author;
       series = knownMatch.series;
-      if (seriesIndex == null && knownMatch.seriesIndex != null) {
+      if (knownMatch.cleanTitle) {
+        title = knownMatch.cleanTitle;
+      }
+      if (knownMatch.seriesIndex != null && (knownMatch.authoritativeIndex || seriesIndex == null)) {
         seriesIndex = knownMatch.seriesIndex;
+      }
+      if (knownMatch.subSeries) {
+        subSeries = knownMatch.subSeries;
+        subSeriesIndex = knownMatch.subSeriesIndex ?? knownMatch.seriesIndex ?? subSeriesIndex;
       }
     }
 
-    const subjects = Array.isArray(raw.subjects) ? raw.subjects : Array.isArray(raw.genres) ? raw.genres : [];
+    if (!series) {
+      seriesIndex = null;
+      subSeries = '';
+      subSeriesIndex = null;
+    }
+
+    const rawSubjects = Array.isArray(raw.subjects) ? raw.subjects : Array.isArray(raw.genres) ? raw.genres : [];
+    const subjects = Array.isArray(knownMatch?.genres) && knownMatch.genres.length
+      ? [...knownMatch.genres, ...rawSubjects.filter((s) => !/^romance$/i.test(String(s || '').trim()))]
+      : rawSubjects;
     const { genres, tags } = inferGenresAndTags({
       title,
       author,
@@ -2179,6 +3690,8 @@
       author: author || 'Unknown Author',
       series,
       seriesIndex,
+      subSeries: subSeries || '',
+      subSeriesIndex: subSeries ? (subSeriesIndex ?? seriesIndex ?? null) : null,
       genres,
       tags,
       description,
@@ -2690,11 +4203,13 @@
     isMostlyVietnamese,
     canonicalizeGenreName,
     IN_DEATH_VOLUMES,
+    CURATED_AUTHOR_SERIES_BOOKS,
     resolveKnownAuthorSeries,
     romanToInt,
     parseNumberWord,
     extractVolumeIndexHint,
     assignSeriesVolumeNumbers,
+    assignSubSeriesMetadata,
     unifyLibraryCatalog,
     normalizeBookDedupTitle,
     normalizeBookDedupAuthor,
