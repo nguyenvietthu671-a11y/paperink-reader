@@ -542,9 +542,12 @@ async function main() {
         const metadataMod = require('./public/js/metadata-enricher');
         const trService = serverTranslator;
         const junkDescRe = /the\s+agatha\s+christie\s+collection|agatha\s+raisin\s+has\s+already\s+come\s+a\s+long\s+way/i;
+        const currentSchema = Number(metadataMod.META_SCHEMA_VERSION || 0);
         for (const b of resReclass.books) {
           const ov = ovMap[b.id];
           if (!ov || ov.manual) continue;
+          ov.title = b.title || ov.title || '';
+          ov.fileName = b.fileName || ov.fileName || '';
           ov.author = b.author || ov.author;
           ov.series = b.series || '';
           ov.seriesIndex = b.series ? (b.seriesIndex ?? null) : null;
@@ -552,6 +555,7 @@ async function main() {
           ov.subSeriesIndex = b.subSeries ? (b.subSeriesIndex ?? null) : null;
           ov.genres = Array.isArray(b.genres) && b.genres.length ? b.genres : ['Classic & Literary Fiction'];
           ov.tags = Array.isArray(b.tags) ? b.tags : [];
+          ov.metaSchema = currentSchema;
           if (ov.description && junkDescRe.test(String(ov.description))) {
             ov.description = b.description || '';
             ov.descSource = null;
@@ -566,14 +570,39 @@ async function main() {
           ov.updatedAt = Date.now();
           updatedOverrides++;
         }
+
+        // Helper: infer readable title hint from legacy local_... IDs that lacked saved title/fileName
+        const inferHintFromOverrideId = (id, ov) => {
+          if (ov.title || ov.fileName) return ov.title || ov.fileName;
+          if (id === 'demo_scandal_in_bohemia') return 'A Scandal in Bohemia';
+          if (!String(id).startsWith('local_')) return '';
+          let stem = String(id)
+            .replace(/^local_/, '')
+            .replace(/_\d+$/, '')
+            .replace(/^_+OceanofPDF_com_/i, '')
+            .replace(/^_*(?:In_Death|Lucas_Davenport|Millennium|Fae_of_Snow___Ice|Hope_Street_Church|Penn_Cage|Sun_Eater)_*\d*(?:_\d+)?_*/i, '')
+            .replace(/_+/g, ' ')
+            .trim();
+          const normKey = stem.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+          if (normKey.length >= 4 && /robb|nora roberts/i.test(String(ov.author || '')) && metadataMod.IN_DEATH_VOLUMES) {
+            const cand = Object.keys(metadataMod.IN_DEATH_VOLUMES).filter((k) => k.startsWith(normKey));
+            if (cand.length === 1) return cand[0];
+          }
+          const authNorm = metadataMod.normalizeAuthor ? metadataMod.normalizeAuthor(ov.author || '') : String(ov.author || '');
+          const authKey = authNorm.split(',')[0].toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+          const curated = metadataMod.CURATED_AUTHOR_SERIES_BOOKS?.[authKey];
+          if (curated && normKey.length >= 4) {
+            const strippedArt = normKey.replace(/^(?:the|a|an)\s+/, '');
+            const cand = Object.keys(curated).filter((k) => k.startsWith(normKey) || (strippedArt.length >= 4 && k.startsWith(strippedArt)));
+            if (cand.length === 1) return cand[0];
+          }
+          return stem;
+        };
+
         // Also re-analyze any override-only (e.g. demo/offline-synced) book entries that are not in server files
+        const overrideEntries = [];
         for (const [id, ov] of Object.entries(ovMap)) {
           if (!ov || ov.manual || library.getBook(id)) continue;
-          const prevG = JSON.stringify(ov.genres || []);
-          const prevT = JSON.stringify(ov.tags || []);
-          const prevD = String(ov.description || '');
-          const prevA = String(ov.author || '');
-          const prevS = String(ov.series || '');
           if (ov.description && junkDescRe.test(String(ov.description))) {
             ov.description = '';
             ov.descSource = null;
@@ -588,29 +617,79 @@ async function main() {
               translatedCount++;
             }
           }
+          const isStaleSchema = Number(ov.metaSchema || 0) < currentSchema;
+          const hasStoredIdentity = Boolean(ov.title || ov.fileName);
+          const titleHint = inferHintFromOverrideId(id, ov);
+          const cleanS = metadataMod.cleanSeriesName ? metadataMod.cleanSeriesName(ov.series || '', ov.author || '') : ov.series || '';
           const re = metadataMod.analyzeBookMetadata({
-            title: ov.title || (id === 'demo_scandal_in_bohemia' ? 'A Scandal in Bohemia' : ''),
+            title: titleHint,
+            fileName: ov.fileName || '',
             author: ov.author || (id === 'demo_scandal_in_bohemia' ? 'Arthur Conan Doyle' : ''),
             description: ov.description || '',
-            series: metadataMod.cleanSeriesName ? metadataMod.cleanSeriesName(ov.series || '', ov.author || '') : ov.series || '',
-            seriesIndex: ov.seriesIndex ?? null,
+            series: cleanS,
+            seriesIndex: !cleanS || (isStaleSchema && hasStoredIdentity) ? null : ov.seriesIndex ?? null,
             subjects: Array.isArray(ov.genres) ? ov.genres.map(metadataMod.canonicalizeGenreName) : [],
             language: (ov.tags || []).includes('Tiếng Việt') ? 'vi' : '',
           });
-          ov.author = re.author || ov.author;
-          ov.series = re.series || '';
-          ov.seriesIndex = ov.series ? (re.seriesIndex ?? null) : null;
-          ov.genres = re.genres;
-          ov.tags = re.tags;
-          if (
-            prevG !== JSON.stringify(ov.genres) ||
-            prevT !== JSON.stringify(ov.tags) ||
-            prevD !== String(ov.description || '') ||
-            prevA !== String(ov.author || '') ||
-            prevS !== String(ov.series || '')
-          ) {
-            ov.updatedAt = Date.now();
-            updatedOverrides++;
+          overrideEntries.push({
+            id,
+            _ovRef: ov,
+            _keepDistinctWork: !hasStoredIdentity,
+            title: ov.title || titleHint || id,
+            fileName: ov.fileName || '',
+            author: re.author || ov.author || 'Unknown Author',
+            series: re.series || '',
+            seriesIndex: re.series ? (re.seriesIndex ?? null) : null,
+            subSeries: re.subSeries || '',
+            subSeriesIndex: re.subSeriesIndex ?? null,
+            genres: Array.isArray(re.genres) && re.genres.length ? re.genres : ['Classic & Literary Fiction'],
+            tags: Array.isArray(re.tags) ? re.tags : [],
+            description: ov.description || '',
+            _origIdx: ov.seriesIndex ?? null,
+            _origSub: ov.subSeries || '',
+            _origSubIdx: ov.subSeriesIndex ?? null,
+            _origAuthor: ov.author || '',
+            _origSeries: ov.series || '',
+            _origGenres: JSON.stringify(ov.genres || []),
+            _origTags: JSON.stringify(ov.tags || []),
+            _origDesc: String(ov.description || ''),
+          });
+        }
+
+        // Unify series & eliminate every collision across combined server + override-only entries
+        if (overrideEntries.length > 0 && metadataMod.unifyLibraryCatalog) {
+          const combined = [
+            ...resReclass.books.map((b) => ({
+              ...b,
+              _isServer: true,
+              _authoritativeIndex: b.seriesIndex != null,
+            })),
+            ...overrideEntries,
+          ];
+          metadataMod.unifyLibraryCatalog(combined);
+          for (const entry of overrideEntries) {
+            const ov = entry._ovRef;
+            ov.author = entry.author || ov.author;
+            ov.series = entry.series || '';
+            ov.seriesIndex = ov.series ? (entry.seriesIndex ?? null) : null;
+            ov.subSeries = ov.series ? (entry.subSeries || '') : '';
+            ov.subSeriesIndex = ov.subSeries ? (entry.subSeriesIndex ?? null) : null;
+            ov.genres = entry.genres;
+            ov.tags = entry.tags;
+            ov.metaSchema = currentSchema;
+            if (
+              entry._origGenres !== JSON.stringify(ov.genres) ||
+              entry._origTags !== JSON.stringify(ov.tags) ||
+              entry._origDesc !== String(ov.description || '') ||
+              entry._origAuthor !== String(ov.author || '') ||
+              entry._origSeries !== String(ov.series || '') ||
+              entry._origIdx !== (ov.seriesIndex ?? null) ||
+              entry._origSub !== String(ov.subSeries || '') ||
+              entry._origSubIdx !== (ov.subSeriesIndex ?? null)
+            ) {
+              ov.updatedAt = Date.now();
+              updatedOverrides++;
+            }
           }
         }
         // Translate any non-manual series descriptions saved in English

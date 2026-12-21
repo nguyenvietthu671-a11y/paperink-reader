@@ -871,8 +871,29 @@
         for (const [bookId, meta] of Object.entries(incoming.bookMetaOverrides)) {
           if (!meta || typeof meta !== 'object') continue;
           const cur = this.state.bookMetaOverrides[bookId];
-          if (!cur || (meta.updatedAt || 0) >= (cur.updatedAt || 0)) {
+          if (!cur) {
             this.state.bookMetaOverrides[bookId] = meta;
+            continue;
+          }
+          if (cur.manual && !meta.manual) continue;
+          const curSchema = Number(cur.metaSchema || 0);
+          const inSchema = Number(meta.metaSchema || 0);
+          if (!cur.manual && !meta.manual && inSchema !== curSchema) {
+            if (inSchema > curSchema) {
+              this.state.bookMetaOverrides[bookId] = {
+                ...meta,
+                title: meta.title || cur.title || '',
+                fileName: meta.fileName || cur.fileName || '',
+              };
+            }
+            continue;
+          }
+          if ((meta.updatedAt || 0) >= (cur.updatedAt || 0)) {
+            this.state.bookMetaOverrides[bookId] = {
+              ...meta,
+              title: meta.title || cur.title || '',
+              fileName: meta.fileName || cur.fileName || '',
+            };
           }
         }
       }
@@ -1236,6 +1257,7 @@
       }
 
       await this.ensureStarterSampleBook();
+      await this.upgradeStaleAutoOverridesIfNeeded();
 
       this.updateSyncStatusUI();
       this.renderCurrentRoute();
@@ -2585,16 +2607,38 @@
       const merged = { ...book };
       const metaMod = window.PaperInkMetadata;
       const manualOverride = Boolean(ov?.manual);
+      const schemaVer = Number(metaMod?.META_SCHEMA_VERSION || 0);
+      const isStaleAutoOv = Boolean(ov && !manualOverride && schemaVer > 0 && Number(ov.metaSchema || 0) < schemaVer && (merged.title || merged.fileName));
 
       if (ov && typeof ov === 'object') {
-        if (typeof ov.author === 'string' && ov.author.trim()) merged.author = ov.author.trim();
-        if (typeof ov.series === 'string') merged.series = ov.series.trim();
-        if (ov.seriesIndex !== undefined && (ov.seriesIndex !== null || manualOverride || merged.seriesIndex == null)) {
-          merged.seriesIndex = ov.seriesIndex;
-        }
-        if (typeof ov.subSeries === 'string') merged.subSeries = ov.subSeries.trim();
-        if (ov.subSeriesIndex !== undefined && (ov.subSeriesIndex !== null || manualOverride || merged.subSeriesIndex == null)) {
-          merged.subSeriesIndex = ov.subSeriesIndex;
+        if (!isStaleAutoOv) {
+          if (typeof ov.author === 'string' && ov.author.trim()) merged.author = ov.author.trim();
+          if (typeof ov.series === 'string') merged.series = ov.series.trim();
+          if (ov.seriesIndex !== undefined && (ov.seriesIndex !== null || manualOverride || merged.seriesIndex == null)) {
+            merged.seriesIndex = ov.seriesIndex;
+          }
+          if (typeof ov.subSeries === 'string') merged.subSeries = ov.subSeries.trim();
+          if (ov.subSeriesIndex !== undefined && (ov.subSeriesIndex !== null || manualOverride || merged.subSeriesIndex == null)) {
+            merged.subSeriesIndex = ov.subSeriesIndex;
+          }
+        } else if (!merged.isOnline && metaMod?.analyzeBookMetadata) {
+          // Offline book still carrying a pre-schema non-manual override: refresh author/series cleanly from EPUB metadata
+          const fresh = metaMod.analyzeBookMetadata({
+            title: merged.title,
+            author: merged.author,
+            fileName: merged.fileName || '',
+            description: merged.description || ov.description || '',
+            series: merged.series || '',
+            seriesIndex: null,
+            subjects: Array.isArray(merged.genres) ? merged.genres : [],
+            language: merged.language || '',
+            size: merged.size || 0,
+          });
+          if (fresh.author) merged.author = fresh.author;
+          merged.series = fresh.series || '';
+          merged.seriesIndex = merged.series ? (fresh.seriesIndex ?? null) : null;
+          merged.subSeries = merged.series ? (fresh.subSeries || '') : '';
+          merged.subSeriesIndex = merged.subSeries ? (fresh.subSeriesIndex ?? null) : null;
         }
         if (Array.isArray(ov.genres) && ov.genres.length) merged.genres = ov.genres;
         if (Array.isArray(ov.tags)) merged.tags = ov.tags;
@@ -6219,6 +6263,8 @@
           const existingOv = this.state.bookMetaOverrides[b.id] || {};
           if (!existingOv.manual) {
             const override = {
+              title: b.title || '',
+              fileName: b.fileName || '',
               author: analyzed.author || b.author || 'Unknown Author',
               series: analyzed.series || b.series || '',
               seriesIndex: analyzed.seriesIndex ?? b.seriesIndex ?? null,
@@ -6230,6 +6276,7 @@
               goodreadsRating: existingOv.goodreadsRating || b.goodreadsRating || null,
               goodreadsUrl: existingOv.goodreadsUrl || b.goodreadsUrl || null,
               descSource: existingOv.descSource || b.descSource || null,
+              metaSchema: metaMod.META_SCHEMA_VERSION || 0,
               updatedAt: Date.now(),
             };
             this.state.bookMetaOverrides[b.id] = override;
@@ -6275,6 +6322,8 @@
           ) {
             const nextOv = {
               ...(existingOv || {}),
+              title: m.title || existingOv?.title || '',
+              fileName: m.fileName || existingOv?.fileName || '',
               author: m.author || 'Unknown Author',
               series: m.series || '',
               seriesIndex: m.seriesIndex ?? null,
@@ -6283,6 +6332,7 @@
               genres: Array.isArray(m.genres) && m.genres.length ? m.genres : ['Classic & Literary Fiction'],
               tags: Array.isArray(m.tags) ? m.tags : [],
               description: m.description || existingOv?.description || '',
+              metaSchema: metaMod?.META_SCHEMA_VERSION || 0,
               updatedAt: Date.now(),
             };
             this.state.bookMetaOverrides[m.id] = nextOv;
@@ -6349,12 +6399,129 @@
     }
 
     /**
+     * Silently upgrades any persisted non-manual bookMetaOverrides created before the current
+     * META_SCHEMA_VERSION so stale duplicate volume numbers never persist after app updates.
+     */
+    async upgradeStaleAutoOverridesIfNeeded() {
+      const metaMod = window.PaperInkMetadata;
+      const schemaVer = Number(metaMod?.META_SCHEMA_VERSION || 0);
+      if (!schemaVer) return;
+      const ovMap = this.state.bookMetaOverrides || {};
+      const hasStale = Object.values(ovMap).some(
+        (ov) => ov && !ov.manual && Number(ov.metaSchema || 0) < schemaVer
+      );
+      if (!hasStale) return;
+      await this._runLocalCatalogClassification({ showProgress: false });
+    }
+
+    async _runLocalCatalogClassification({ showProgress = false } = {}) {
+      const metaMod = window.PaperInkMetadata;
+      const schemaVer = Number(metaMod?.META_SCHEMA_VERSION || 0);
+      const catalog = this.getMergedBooks();
+      if (!this.state.bookMetaOverrides) this.state.bookMetaOverrides = {};
+      let updatedCount = 0;
+
+      for (let i = 0; i < catalog.length; i++) {
+        const b = catalog[i];
+        const ov = this.state.bookMetaOverrides[b.id];
+        if (!ov?.manual && metaMod?.analyzeBookMetadata) {
+          const isStaleSchema = schemaVer > 0 && Number(ov?.metaSchema || 0) < schemaVer;
+          const cleanS = metaMod.cleanSeriesName ? metaMod.cleanSeriesName(b.series || '', b.author) : b.series || '';
+          const analyzed = metaMod.analyzeBookMetadata({
+            title: b.title,
+            author: b.author,
+            fileName: b.fileName || '',
+            description: b.description || '',
+            series: cleanS,
+            seriesIndex: !cleanS || isStaleSchema ? null : b.seriesIndex ?? null,
+            subSeries: !cleanS || isStaleSchema ? '' : b.subSeries || '',
+            subSeriesIndex: !cleanS || isStaleSchema ? null : b.subSeriesIndex ?? null,
+            subjects: [],
+            language: b.language || '',
+            size: b.size || 0,
+          });
+          if (analyzed.title && analyzed.title !== 'Untitled') b.title = analyzed.title;
+          b.author = analyzed.author || b.author || 'Unknown Author';
+          b.series = analyzed.series || '';
+          b.seriesIndex = b.series ? (analyzed.seriesIndex ?? null) : null;
+          b.subSeries = b.series ? (analyzed.subSeries || '') : '';
+          b.subSeriesIndex = b.subSeries ? (analyzed.subSeriesIndex ?? null) : null;
+          b.genres = Array.isArray(analyzed.genres) && analyzed.genres.length ? analyzed.genres : ['Classic & Literary Fiction'];
+          b.tags = Array.isArray(analyzed.tags) ? analyzed.tags : [];
+        }
+        if (showProgress) {
+          const pct = 18 + Math.round(((i + 1) / Math.max(1, catalog.length)) * 58);
+          this.updateLibraryProgressModal({
+            statusText: `Đang phân loại lại (${i + 1}/${catalog.length})`,
+            currentFile: b.title || b.fileName || '',
+            classified: i + 1,
+            percent: Math.min(76, pct),
+          });
+          if (i % 6 === 5) await new Promise((r) => setTimeout(r, 0));
+        }
+      }
+
+      if (metaMod?.unifyLibraryCatalog) {
+        metaMod.unifyLibraryCatalog(catalog);
+      }
+
+      const seriesSet = new Set();
+      let numberedBooks = 0;
+      for (const b of catalog) {
+        if (!b || !b.id) continue;
+        if (b.series) {
+          seriesSet.add(b.series.toLowerCase());
+          if (b.seriesIndex != null) numberedBooks++;
+        }
+        const prevOv = this.state.bookMetaOverrides[b.id];
+        if (prevOv?.manual) continue;
+        const nextOv = {
+          ...(prevOv || {}),
+          title: b.title || prevOv?.title || '',
+          fileName: b.fileName || prevOv?.fileName || '',
+          author: b.author || 'Unknown Author',
+          series: b.series || '',
+          seriesIndex: b.series ? (b.seriesIndex ?? null) : null,
+          subSeries: b.series ? (b.subSeries || '') : '',
+          subSeriesIndex: b.subSeries ? (b.subSeriesIndex ?? null) : null,
+          genres: Array.isArray(b.genres) && b.genres.length ? b.genres : ['Classic & Literary Fiction'],
+          tags: Array.isArray(b.tags) ? b.tags : [],
+          description: b.description || prevOv?.description || '',
+          goodreadsRating: prevOv?.goodreadsRating || b.goodreadsRating || null,
+          goodreadsUrl: prevOv?.goodreadsUrl || b.goodreadsUrl || null,
+          descSource: prevOv?.descSource || b.descSource || null,
+          metaSchema: schemaVer,
+          updatedAt: Date.now(),
+        };
+        const changed =
+          !prevOv ||
+          Number(prevOv.metaSchema || 0) !== schemaVer ||
+          prevOv.series !== nextOv.series ||
+          prevOv.seriesIndex !== nextOv.seriesIndex ||
+          prevOv.subSeries !== nextOv.subSeries ||
+          prevOv.subSeriesIndex !== nextOv.subSeriesIndex ||
+          JSON.stringify(prevOv.genres || []) !== JSON.stringify(nextOv.genres) ||
+          JSON.stringify(prevOv.tags || []) !== JSON.stringify(nextOv.tags);
+        if (changed) updatedCount++;
+        this.state.bookMetaOverrides[b.id] = nextOv;
+        if (this.offlineMap.has(b.id)) {
+          await this.persistMetaOverrideToOffline(b.id, nextOv);
+        }
+      }
+
+      if (updatedCount > 0 || showProgress) {
+        this.scheduleSync();
+        this.renderCurrentRoute();
+      }
+      return { total: catalog.length, updatedCount, seriesCount: seriesSet.size, numberedBooks };
+    }
+
+    /**
      * Reclassifies ALL non-manual books & series across server + local offline library
      * using the latest canonical genre rules, author priors, junk-series guards, and
      * sibling prefix clustering. Never touches manual overrides, progress, notes, or reviews.
      */
     async reclassifyEntireLibrary() {
-      const metaMod = window.PaperInkMetadata;
       const allBooksStart = this.getMergedBooks();
       this.openLibraryProgressModal({
         title: 'Phân loại lại sách & bộ truyện',
@@ -6389,95 +6556,9 @@
         } catch (_) {}
       }
 
-      // Step 2: Fresh local re-analysis across entire merged catalog (handles offline/demo/synced books too)
-      const catalog = this.getMergedBooks();
-      if (!this.state.bookMetaOverrides) this.state.bookMetaOverrides = {};
-      let updatedCount = 0;
-
-      for (let i = 0; i < catalog.length; i++) {
-        const b = catalog[i];
-        const ov = this.state.bookMetaOverrides[b.id];
-        if (!ov?.manual && metaMod?.analyzeBookMetadata) {
-          const cleanS = metaMod.cleanSeriesName ? metaMod.cleanSeriesName(b.series || '', b.author) : b.series || '';
-          const analyzed = metaMod.analyzeBookMetadata({
-            title: b.title,
-            author: b.author,
-            fileName: b.fileName || '',
-            description: b.description || '',
-            series: cleanS,
-            seriesIndex: cleanS ? (b.seriesIndex ?? null) : null,
-            subSeries: cleanS ? (b.subSeries || '') : '',
-            subSeriesIndex: cleanS ? (b.subSeriesIndex ?? null) : null,
-            subjects: [],
-            language: b.language || '',
-            size: b.size || 0,
-          });
-          if (analyzed.title && analyzed.title !== 'Untitled') b.title = analyzed.title;
-          b.author = analyzed.author || b.author || 'Unknown Author';
-          b.series = analyzed.series || '';
-          b.seriesIndex = b.series ? (analyzed.seriesIndex ?? null) : null;
-          b.subSeries = b.series ? (analyzed.subSeries || '') : '';
-          b.subSeriesIndex = b.subSeries ? (analyzed.subSeriesIndex ?? null) : null;
-          b.genres = Array.isArray(analyzed.genres) && analyzed.genres.length ? analyzed.genres : ['Classic & Literary Fiction'];
-          b.tags = Array.isArray(analyzed.tags) ? analyzed.tags : [];
-        }
-        const pct = 18 + Math.round(((i + 1) / Math.max(1, catalog.length)) * 58);
-        this.updateLibraryProgressModal({
-          statusText: `Đang phân loại lại (${i + 1}/${catalog.length})`,
-          currentFile: b.title || b.fileName || '',
-          classified: i + 1,
-          percent: Math.min(76, pct),
-        });
-        if (i % 6 === 5) await new Promise((r) => setTimeout(r, 0));
-      }
-
-      // Step 3: Catalog-wide sibling series clustering, genre consensus, and mandatory #1..#N numbering
-      if (metaMod?.unifyLibraryCatalog) {
-        metaMod.unifyLibraryCatalog(catalog);
-      }
-
-      const seriesSet = new Set();
-      let numberedBooks = 0;
-      for (const b of catalog) {
-        if (!b || !b.id) continue;
-        if (b.series) {
-          seriesSet.add(b.series.toLowerCase());
-          if (b.seriesIndex != null) numberedBooks++;
-        }
-        const prevOv = this.state.bookMetaOverrides[b.id];
-        if (prevOv?.manual) continue;
-        const nextOv = {
-          ...(prevOv || {}),
-          author: b.author || 'Unknown Author',
-          series: b.series || '',
-          seriesIndex: b.series ? (b.seriesIndex ?? null) : null,
-          subSeries: b.series ? (b.subSeries || '') : '',
-          subSeriesIndex: b.subSeries ? (b.subSeriesIndex ?? null) : null,
-          genres: Array.isArray(b.genres) && b.genres.length ? b.genres : ['Classic & Literary Fiction'],
-          tags: Array.isArray(b.tags) ? b.tags : [],
-          description: b.description || prevOv?.description || '',
-          goodreadsRating: prevOv?.goodreadsRating || b.goodreadsRating || null,
-          goodreadsUrl: prevOv?.goodreadsUrl || b.goodreadsUrl || null,
-          descSource: prevOv?.descSource || b.descSource || null,
-          updatedAt: Date.now(),
-        };
-        const changed =
-          !prevOv ||
-          prevOv.series !== nextOv.series ||
-          prevOv.seriesIndex !== nextOv.seriesIndex ||
-          JSON.stringify(prevOv.genres || []) !== JSON.stringify(nextOv.genres) ||
-          JSON.stringify(prevOv.tags || []) !== JSON.stringify(nextOv.tags);
-        if (changed) updatedCount++;
-        this.state.bookMetaOverrides[b.id] = nextOv;
-        if (this.offlineMap.has(b.id)) {
-          await this.persistMetaOverrideToOffline(b.id, nextOv);
-        }
-      }
-
-      this.scheduleSync();
-      this.renderCurrentRoute();
-
-      const summaryNote = `Đã phân loại lại ${catalog.length} sách (${updatedCount} cuốn được chuẩn hóa) · ${seriesSet.size} bộ truyện · ${numberedBooks} quyển đã đánh số tập.`;
+      // Step 2 & 3: Fresh local re-analysis + catalog-wide unification across entire merged catalog
+      const result = await this._runLocalCatalogClassification({ showProgress: true });
+      const summaryNote = `Đã phân loại lại ${result.total} sách (${result.updatedCount} cuốn được chuẩn hóa) · ${result.seriesCount} bộ truyện · ${result.numberedBooks} quyển đã đánh số tập.`;
       this.updateLibraryProgressModal({
         done: true,
         stage: 2,
@@ -6485,14 +6566,14 @@
         indeterminate: false,
         title: 'Hoàn tất phân loại lại thư viện',
         subtitle: 'Đã đồng bộ thể loại chuẩn & số thứ tự tập cho toàn bộ bộ truyện',
-        statusText: `Hoàn tất! ${catalog.length}/${catalog.length} sách đã được chuẩn hóa`,
+        statusText: `Hoàn tất! ${result.total}/${result.total} sách đã được chuẩn hóa`,
         currentFile: '',
-        classified: catalog.length,
+        classified: result.total,
         added: 0,
         skipped: 0,
         summaryNote,
       });
-      return { total: catalog.length, updatedCount, seriesCount: seriesSet.size, numberedBooks };
+      return result;
     }
 
     async importLocalEpubFiles(files, { silentSummary = false, reuseModal = false, deferClassify = false } = {}) {
@@ -7094,15 +7175,20 @@
           const result = await metaMod.enrichBookOnline(b, { serverBase: srvBase });
           if (!result) continue;
           const override = {
+            title: b.title || '',
+            fileName: b.fileName || '',
             author: result.author || b.author || 'Unknown Author',
             series: result.series || '',
             seriesIndex: result.seriesIndex ?? null,
+            subSeries: result.subSeries || b.subSeries || '',
+            subSeriesIndex: result.subSeriesIndex ?? b.subSeriesIndex ?? null,
             genres: Array.isArray(result.genres) && result.genres.length ? result.genres : ['General Fiction'],
             tags: Array.isArray(result.tags) ? result.tags : [],
             description: result.description || b.description || '',
             goodreadsRating: result.goodreadsRating || b.goodreadsRating || null,
             goodreadsUrl: result.goodreadsUrl || b.goodreadsUrl || null,
             descSource: result.descSource || 'goodreads',
+            metaSchema: metaMod.META_SCHEMA_VERSION || 0,
             updatedAt: Date.now(),
           };
           if (!this.state.bookMetaOverrides) this.state.bookMetaOverrides = {};
@@ -7156,15 +7242,20 @@
         const srvBase = this.isOnlineToServer ? this.activeServerOrigin || '.' : false;
         const result = await metaMod.enrichBookOnline(book, { serverBase: srvBase, force: !silent });
         const override = {
+          title: book.title || '',
+          fileName: book.fileName || '',
           author: result.author || book.author || 'Unknown Author',
           series: result.series || '',
           seriesIndex: result.seriesIndex ?? null,
+          subSeries: result.subSeries || book.subSeries || '',
+          subSeriesIndex: result.subSeriesIndex ?? book.subSeriesIndex ?? null,
           genres: Array.isArray(result.genres) && result.genres.length ? result.genres : ['General Fiction'],
           tags: Array.isArray(result.tags) ? result.tags : [],
           description: result.description || book.description || '',
           goodreadsRating: result.goodreadsRating || book.goodreadsRating || null,
           goodreadsUrl: result.goodreadsUrl || book.goodreadsUrl || null,
           descSource: result.descSource || 'goodreads',
+          metaSchema: metaMod.META_SCHEMA_VERSION || 0,
           updatedAt: Date.now(),
         };
         if (!this.state.bookMetaOverrides) this.state.bookMetaOverrides = {};

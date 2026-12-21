@@ -52,6 +52,7 @@
 
     let n = s
       .replace(/\[[^\]]*\]/g, ' ') // Strip Anna's Archive "[Hanff, Helene]" duplicate bracket
+      .replace(/\s+-\s+a\s+[a-z0-9\s'&.-]{3,38}\s+(?=[A-ZÀ-Ỹ][a-zà-ỹ]{2,}$)/i, ' ') // Strip Calibre mid-author series note e.g. "Jennifer - a Hope Street Church Stanley"
       .replace(/^\s*(?:by|as[_\s]+)\s*/i, '')
       .replace(/\s*\((?:author_?|aut|tác giả|novelist|fiction writer|freelance journalist)\)\s*/gi, '')
       .replace(/,?\s*\b(?:18|19|20)\d{2}\s*-\s*(?:(?:19|20)\d{2})?\b/g, '') // Strip catalog birth-death years like ", 1980-"
@@ -400,6 +401,7 @@
   function normalizeTitleLookupKey(title) {
     return decodeEntities(String(title || ''))
       .toLowerCase()
+      .replace(/[đĐ]/g, 'd')
       .normalize('NFKD')
       .replace(/[\u0300-\u036f]/g, '')
       .replace(/\s*\([^)]*\)\s*/g, ' ')
@@ -739,6 +741,7 @@
       'way of the guilty': ['Hope Street Church', 3],
       'root of all evil': ['Hope Street Church', 4],
       'harbor of deceit': ['Hope Street Church', 5],
+      'fate of the fallen': ['Hope Street Church', 5],
       'deeds of the deceitful': ['Hope Street Church', 6],
       'methods of malice': ['Hope Street Church', 7],
     },
@@ -746,7 +749,7 @@
       'path of the crooked': ['Hope Street Church', 1],
       'way of the wicked': ['Hope Street Church', 2],
       'way of the guilty': ['Hope Street Church', 3],
-      'stirring up strife': ['Hope Street Church', 3.5],
+      'stirring up strife': ['Hope Street Church', 0.5],
     },
     'tessonja odette': {
       'curse of the wolf king': ['Entangled with Fae', 1],
@@ -1191,6 +1194,43 @@
       'shadow of the soul': ['The Dog-Faced Gods', 2],
       'chosen seed': ['The Dog-Faced Gods', 3],
     },
+    'john sandford': {
+      'rules of prey': ['Lucas Davenport', 1],
+      'shadow prey': ['Lucas Davenport', 2],
+      'eyes of prey': ['Lucas Davenport', 3],
+      'silent prey': ['Lucas Davenport', 4],
+      'winter prey': ['Lucas Davenport', 5],
+      'night prey': ['Lucas Davenport', 6],
+      'mind prey': ['Lucas Davenport', 7],
+      'sudden prey': ['Lucas Davenport', 8],
+      'secret prey': ['Lucas Davenport', 9],
+      'certain prey': ['Lucas Davenport', 10],
+      'easy prey': ['Lucas Davenport', 11],
+      'chosen prey': ['Lucas Davenport', 12],
+      'mortal prey': ['Lucas Davenport', 13],
+      'naked prey': ['Lucas Davenport', 14],
+      'hidden prey': ['Lucas Davenport', 15],
+      'broken prey': ['Lucas Davenport', 16],
+      'invisible prey': ['Lucas Davenport', 17],
+      'phantom prey': ['Lucas Davenport', 18],
+      'wicked prey': ['Lucas Davenport', 19],
+      'storm prey': ['Lucas Davenport', 20],
+      'buried prey': ['Lucas Davenport', 21],
+      'stolen prey': ['Lucas Davenport', 22],
+      'silken prey': ['Lucas Davenport', 23],
+      'field of prey': ['Lucas Davenport', 24],
+      'gathering prey': ['Lucas Davenport', 25],
+      'extreme prey': ['Lucas Davenport', 26],
+      'golden prey': ['Lucas Davenport', 27],
+      'twisted prey': ['Lucas Davenport', 28],
+      'neon prey': ['Lucas Davenport', 29],
+      'masked prey': ['Lucas Davenport', 30],
+      'ocean prey': ['Lucas Davenport', 31],
+      'righteous prey': ['Lucas Davenport', 32],
+      'judgment prey': ['Lucas Davenport', 33],
+      'toxic prey': ['Lucas Davenport', 34],
+      'lethal prey': ['Lucas Davenport', 35],
+    },
   };
 
   function normalizeInDeathTitleLookup(title) {
@@ -1307,6 +1347,7 @@
     const primaryAuthorKey = normAuth
       .split(',')[0]
       .toLowerCase()
+      .replace(/[đĐ]/g, 'd')
       .normalize('NFKD')
       .replace(/[\u0300-\u036f]/g, '')
       .replace(/['’‘`]/g, '')
@@ -1332,6 +1373,15 @@
           entry = authorMap[tailSeg];
         }
       }
+      if (!entry) {
+        // Fallback: strip leading "<Series> NN" prefix (e.g. "Lucas Davenport 2: Shadow Prey", "Lucas Davenport [28] Twisted Prey")
+        const strippedSeriesPref = normalizeTitleLookupKey(
+          rawTitle.replace(/^[A-Za-z][A-Za-z\s'.]{2,32}(?:\[\s*#?\d+(?:\.\d+)?\s*\]|\s+#?\d+(?:\.\d+)?)\s*[:_\-–—•]?\s*/i, '')
+        );
+        if (strippedSeriesPref && strippedSeriesPref.length >= 3 && authorMap[strippedSeriesPref]) {
+          entry = authorMap[strippedSeriesPref];
+        }
+      }
       if (entry) {
         const [ser, idx, subSer, subIdx] = entry;
         return {
@@ -1354,6 +1404,7 @@
       return 'In Death';
     }
     let s = preDecoded
+      .replace(/^([^,;]+?),\s*#?\d+(?:\.\d+)?\s*;.*$/, '$1')
       .replace(/\s*\((?:unabridged|abridged|illustrated|annotated|disney)\)\s*/gi, (m) => (/disney/i.test(m) ? m : ' '))
       .replace(/\s*:\s*(?:summary|book analysis|conversation starters|study guide).*$/i, '')
       .replace(/\s+\bby\s+[A-Z][\w\s.'-]+$/i, '')
@@ -1380,6 +1431,12 @@
 
     if (author) {
       s = stripAuthorPrefixFromSeries(s, author);
+      if (/^ld$/i.test(s) && /john\s+sandford/i.test(author)) {
+        return 'Lucas Davenport';
+      }
+    }
+    if (/^4mk$/i.test(s)) {
+      return '4MK Thriller';
     }
     if (isInDeathSeriesAlias(s)) {
       return 'In Death';
@@ -2747,14 +2804,36 @@
     };
 
     for (const group of groups.values()) {
-      // Cluster group members by canonical work title so duplicate files of the exact same book move together
-      const workMap = new Map(); // workKey -> { workKey, books: [], rep: book }
+      // Cluster group members by canonical work title so duplicate files of the exact same book move together.
+      // Never merge two works that have different authors or conflicting non-null explicit volume numbers (e.g. truncated "Millennium 06 The Girl" vs "Millennium 2 The Girl").
+      const workMap = new Map(); // workKey -> { workKey, books: [], explicitNums: Set, rep: book }
       for (const b of group) {
-        const wKey = normalizeBookDedupTitle(b.title, b.series) || String(b.id || b.title || Math.random());
-        if (!workMap.has(wKey)) {
-          workMap.set(wKey, { workKey: wKey, books: [b] });
+        const baseTitleKey = normalizeBookDedupTitle(b.title, b.series);
+        const authKey = normalizeBookDedupAuthor(b.author);
+        const explicitHint = getExplicitFileOrTitleIdx(b);
+        const baseKey = b._keepDistinctWork
+          ? `${baseTitleKey || ''}::${authKey}::id:${b.id || Math.random()}`
+          : baseTitleKey
+          ? `${baseTitleKey}::${authKey}`
+          : String(b.id || b.title || Math.random());
+        let targetKey = baseKey;
+        if (baseTitleKey && explicitHint != null && workMap.has(baseKey)) {
+          const existing = workMap.get(baseKey);
+          const hasConflict = existing.explicitNums.size > 0 && !existing.explicitNums.has(explicitHint);
+          if (hasConflict) {
+            targetKey = `${baseKey}::#${explicitHint}`;
+          }
+        }
+        if (!workMap.has(targetKey)) {
+          workMap.set(targetKey, {
+            workKey: targetKey,
+            books: [b],
+            explicitNums: new Set(explicitHint != null ? [explicitHint] : []),
+          });
         } else {
-          workMap.get(wKey).books.push(b);
+          const entry = workMap.get(targetKey);
+          entry.books.push(b);
+          if (explicitHint != null) entry.explicitNums.add(explicitHint);
         }
       }
 
@@ -2764,9 +2843,16 @@
         let chosenIdx = null;
         let authoritative = false;
         let isAuto = false;
+        const normalizeSyntheticOffset = (n) => {
+          // Strip artificial .01-.09 collision offsets created on a prior un-deduplicated pass so deduplicated survivors snap back cleanly
+          if (n != null && Number.isFinite(n) && /\.\d*0[1-9]$/.test(n.toFixed(2))) {
+            return Math.floor(n);
+          }
+          return n;
+        };
         for (const b of w.books) {
           if (b._authoritativeIndex && b.seriesIndex != null && Number.isFinite(Number(b.seriesIndex))) {
-            chosenIdx = Number(b.seriesIndex);
+            chosenIdx = normalizeSyntheticOffset(Number(b.seriesIndex));
             authoritative = true;
             isAuto = false;
             break;
@@ -2775,7 +2861,7 @@
         if (chosenIdx == null) {
           for (const b of w.books) {
             const rawIdx = b.seriesIndex;
-            let num = rawIdx !== null && rawIdx !== undefined && rawIdx !== '' ? Number(rawIdx) : NaN;
+            let num = rawIdx !== null && rawIdx !== undefined && rawIdx !== '' ? normalizeSyntheticOffset(Number(rawIdx)) : NaN;
             // Override bogus Calibre 1.0 default when filename/title explicitly states another volume number (e.g. "Will Trent 10 - The Silent Wife")
             if (num === 1 && !b._authoritativeIndex) {
               const explicitIdx = getExplicitFileOrTitleIdx(b);
@@ -2994,6 +3080,82 @@
           }
           if (b.subSeriesIndex == null && idx != null) {
             b.subSeriesIndex = idx;
+          } else if (
+            idx != null &&
+            b.subSeriesIndex != null &&
+            /\.\d*0[1-9]$/.test(Number(b.subSeriesIndex).toFixed(2)) &&
+            Math.floor(Number(b.subSeriesIndex)) === idx &&
+            /^mạch truyện chính|^ngoại truyện/i.test(String(b.subSeries || ''))
+          ) {
+            b.subSeriesIndex = idx;
+          } else if (
+            b._authoritativeIndex &&
+            idx != null &&
+            !Number.isInteger(idx) &&
+            b.subSeriesIndex != null &&
+            Math.floor(idx) === Number(b.subSeriesIndex) &&
+            /^mạch truyện chính|^ngoại truyện/i.test(String(b.subSeries || ''))
+          ) {
+            // Sync fractional collision offset (e.g. 14.01) into auto main/novella subSeriesIndex
+            b.subSeriesIndex = idx;
+          }
+        }
+
+        // Guarantee zero subSeriesIndex collisions inside every subSeries branch
+        const subBuckets = new Map();
+        for (const b of group) {
+          if (!b.subSeries) continue;
+          const sk = String(b.subSeries).trim().toLowerCase();
+          if (!subBuckets.has(sk)) subBuckets.set(sk, []);
+          subBuckets.get(sk).push(b);
+        }
+        for (const subBooks of subBuckets.values()) {
+          if (subBooks.length < 2) continue;
+          const usedSub = new Set();
+          const bySubNum = new Map();
+          const missingSub = [];
+          for (const b of subBooks) {
+            const sn = b.subSeriesIndex != null && Number.isFinite(Number(b.subSeriesIndex)) ? Number(b.subSeriesIndex) : null;
+            if (sn != null && sn >= 0) {
+              if (!bySubNum.has(sn)) bySubNum.set(sn, []);
+              bySubNum.get(sn).push(b);
+            } else {
+              missingSub.push(b);
+            }
+          }
+          for (const [sn, claimants] of bySubNum.entries()) {
+            if (claimants.length === 1) {
+              usedSub.add(sn);
+              continue;
+            }
+            claimants.sort((a, b) => {
+              const sa = (a._authoritativeIndex ? 100 : 0) + (!a.seriesIndexAuto ? 20 : 0) - extractPubYearHint(a) * 0.001;
+              const sb = (b._authoritativeIndex ? 100 : 0) + (!b.seriesIndexAuto ? 20 : 0) - extractPubYearHint(b) * 0.001;
+              return sb - sa;
+            });
+            usedSub.add(sn);
+            for (let i = 1; i < claimants.length; i++) {
+              const loser = claimants[i];
+              if (loser._authoritativeIndex || (loser.seriesIndex != null && !Number.isInteger(loser.seriesIndex))) {
+                let offset = 1;
+                let alt = Number((sn + offset * 0.01).toFixed(2));
+                while (usedSub.has(alt)) {
+                  offset++;
+                  alt = Number((sn + offset * 0.01).toFixed(2));
+                }
+                usedSub.add(alt);
+                loser.subSeriesIndex = alt;
+              } else {
+                missingSub.push(loser);
+              }
+            }
+          }
+          let nextSubInt = 1;
+          for (const b of missingSub) {
+            while (usedSub.has(nextSubInt)) nextSubInt++;
+            usedSub.add(nextSubInt);
+            b.subSeriesIndex = nextSubInt;
+            nextSubInt++;
           }
         }
 
@@ -3085,6 +3247,7 @@
 
     const makeAuthorTokenSig = (name) => {
       const toks = String(name || '')
+        .replace(/[đĐ]/g, 'd')
         .normalize('NFKD')
         .replace(/[\u0300-\u036f]/g, '')
         .toLowerCase()
@@ -3132,7 +3295,7 @@
         .replace(/\bisle\b/g, 'isles')
         .replace(/^(?:the|a|an)\s+/i, '')
         .replace(/^(?:detective|inspector|agent|chief\s+inspector|di|dci|dr\.?|doctor)\s+/i, '')
-        .replace(/\s+(?:investigate|society|mysteries|mystery|series)\s*$/i, '')
+        .replace(/\s+(?:investigate|society|mysteries|mystery|thrillers?|series)\s*$/i, '')
         .replace(/['"‘’“”]/g, '')
         .replace(/\s+/g, ' ')
         .trim();
@@ -3345,10 +3508,11 @@
     let t = decodeEntities(String(rawTitle || '')).trim();
     if (!t) return '';
 
-    // Strip leading bullets, author/bracketed series tags ("Connelly, Michael [Bosch] 09 Lost Light"), or leading volume numbers ("4: The Last Coyote")
+    // Strip leading bullets, author/bracketed series tags ("Connelly, Michael [Bosch] 09 Lost Light", "Lucas Davenport [28] Twisted Prey"), or leading volume numbers ("4: The Last Coyote")
     t = t
       .replace(/^[•·*\s]+/, '')
       .replace(/^[^[\]]{0,42}\[[^[\]]{2,32}\]\s*#?\d{1,3}(?:\.\d+)?\s*[:_\-–—•]?\s*/i, '')
+      .replace(/^[A-Za-z][A-Za-z\s'.]{2,32}\[\s*#?\d{1,3}(?:\.\d+)?\s*\]\s*[:_\-–—•]?\s*/i, '')
       .replace(/^\d{1,3}(?:\.\d+)?\s*[:_\-–—•]+\s*(?=[A-ZÀ-Ỹ])/i, '');
 
     // Strip leading series prefix like "Alex Cross 27 - Criss Cross" or trailing "(Gabriel Allon)"
@@ -3361,18 +3525,19 @@
 
     // Strip parenthetical / bracketed series or edition suffixes
     t = t
-      .replace(/\s*\([^)]*(?:#\d|book\s+\d|series|novel|mystery|thriller|edition|vol\.?\s*\d|z-lib|1lib)[^)]*\)/gi, '')
+      .replace(/\s*\([^)]*(?:#\d|book\s+\d|series|novel|mystery|thriller|edition|thorndike|large\s+print|vol\.?\s*\d|z-lib|1lib)[^)]*\)/gi, '')
       .replace(/\s*\[[^\]]*\]/g, '')
       .replace(/\s*\(\d+\)\s*$/, '');
 
-    // Strip subtitle after ":" or " _ " when it's an edition/series/marketing subtitle (including "An Eve Dallas Thriller")
+    // Strip subtitle after ":" or " _ " when it's an edition/series/marketing subtitle (including "An Eve Dallas Thriller", "Thorndike Press")
     t = t.replace(
-      /\s*(?::|_|—|–|\s-\s)\s*(?:an?\s+[\w\s'’-]{0,36}(?:novel|novella|mystery|thriller|story|suspense|romance)|[\w\s'’-]*edition|tiktok\s+made\s+me\s+buy\s+it.*|book\s+\d+.*)$/i,
+      /\s*(?::|_|—|–|\s-\s)\s*(?:an?\s+[\w\s'’-]{0,36}(?:novel|novella|mystery|thriller|story|suspense|romance)|[\w\s'’-]*edition|thorndike(?:\s+press)?.*|large\s+print.*|tiktok\s+made\s+me\s+buy\s+it.*|book\s+\d+.*)$/i,
       ''
     );
 
     return t
       .toLowerCase()
+      .replace(/[đĐ]/g, 'd')
       .normalize('NFKD')
       .replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-z0-9]+/g, '')
@@ -4185,6 +4350,7 @@
   }
 
   return {
+    META_SCHEMA_VERSION: 202612212,
     normalizeAuthor,
     isSeriesSameAsAuthor,
     cleanSeriesName,

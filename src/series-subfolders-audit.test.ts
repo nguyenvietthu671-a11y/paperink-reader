@@ -152,3 +152,70 @@ test('UI & Backend hooks exist for series-subfolders-section, subseries drilldow
   assert.match(libJs, /subSeries:/);
   assert.match(libJs, /subSeriesIndex:/);
 });
+
+test('Zero duplicate volume numbers across Vietnamese đ/Đ titles, Sandford LD/bracketed editions, Thorndike editions, 4MK, Millennium & subSeries', () => {
+  const sample = [
+    // Vietnamese đ/Đ titles for Anne Tóc Đỏ (Lucy Maud Montgomery)
+    { id: 'anne1', title: 'Anne Tóc Đỏ Dưới Chái Nhà Xanh', author: 'L.M. Montgomery', fileName: 'Anne Tóc Đỏ Dưới Chái Nhà Xanh - L.M. Montgomery.epub' },
+    { id: 'anne2', title: 'Anne tóc đỏ làng Avonlea', author: 'Lucy Maud Montgomery', fileName: 'Anne tóc đỏ làng Avonlea - Lucy Maud Montgomery.epub' },
+    { id: 'anne3', title: 'Anne tóc đỏ ở đảo Hoàng tử Edward', author: 'Lucy Maud Montgomery', fileName: 'Anne tóc đỏ ở đảo Hoàng tử Edward - Lucy Maud Montgomery.epub' },
+    { id: 'anne4', title: 'Anne tóc đỏ dưới mái nhà bạch dương', author: 'Lucy Maud Montgomery', fileName: 'Anne tóc đỏ dưới mái nhà bạch dương - Lucy Maud Montgomery.epub' },
+    { id: 'anne5', title: 'Anne Tóc Đỏ Và Ngôi Nhà Mơ Ước', author: 'Lucy Maud Montgomery', fileName: 'Anne Tóc Đỏ Và Ngôi Nhà Mơ Ước - Lucy Maud Montgomery.epub' },
+    // John Sandford LD / Lucas Davenport [28] / Ocean Prey multi-series
+    { id: 'js13', title: 'Mortal Prey', author: 'John Sandford', series: 'LD', seriesIndex: 1 },
+    { id: 'js20', title: 'Storm Prey', author: 'John Sandford', series: 'LD', seriesIndex: 2 },
+    { id: 'js28a', title: 'Twisted Prey', author: 'John Sandford', series: 'Lucas Davenport', seriesIndex: 28 },
+    { id: 'js28b', title: 'Lucas Davenport [28] Twisted Prey', author: 'John Sandford', series: 'Lucas Davenport', seriesIndex: 28 },
+    { id: 'js31', title: 'Ocean Prey', author: 'John Sandford', series: 'Lucas Davenport, #31; Virgil Flowers', seriesIndex: 13 },
+    // Hope Street Church Jennifer Stanley vs Ellery Adams edition
+    { id: 'hsc05', title: 'Stirring Up Strife: A Hope Street Church Mystery', author: 'Jennifer - a Hope Street Church Stanley', series: 'Hope Street Church', seriesIndex: 1 },
+    { id: 'hsc1', title: 'The Path of the Crooked', author: 'Ellery Adams', series: 'Hope Street Church', seriesIndex: 1 },
+    // 4MK vs 4MK Thriller unification
+    { id: 'mk1', title: 'The Fourth Monkey', author: 'J. D. Barker', series: '4MK' },
+    { id: 'mk2', title: 'The Fifth to Die', author: 'J. D. Barker', series: '4MK' },
+    { id: 'mk3', title: 'The Sixth Wicked Child', author: 'J. D. Barker', series: '4MK Thriller', seriesIndex: 3 },
+    // Millennium truncated prefix with distinct authors must NEVER share a volume number
+    { id: 'mil2', title: 'Millennium 2 The Girl', author: 'Stieg Larsson', series: 'Millennium', seriesIndex: 9 },
+    { id: 'mil6', title: 'Millennium 06 The Girl', author: 'David Lagercrantz', series: 'Millennium', seriesIndex: 9 },
+  ];
+
+  const analyzed = sample.map((b) => ({ id: b.id, ...enricher.analyzeBookMetadata(b), fileName: b.fileName || '' }));
+  enricher.unifyLibraryCatalog(analyzed);
+  const deduped = enricher.deduplicateBooksCatalog(analyzed, new Set()).books;
+  enricher.assignSeriesVolumeNumbers(deduped);
+  enricher.assignSubSeriesMetadata(deduped);
+
+  const byId = Object.fromEntries(deduped.map((b) => [b.id, b]));
+  assert.equal(byId.anne1.series, 'Anne Tóc Đỏ (Anne of Green Gables)');
+  assert.deepEqual([byId.anne1.seriesIndex, byId.anne2.seriesIndex, byId.anne3.seriesIndex, byId.anne4.seriesIndex, byId.anne5.seriesIndex], [1, 2, 3, 4, 5]);
+
+  assert.equal(byId.js13.series, 'Lucas Davenport');
+  assert.equal(byId.js13.seriesIndex, 13);
+  assert.equal(byId.js20.series, 'Lucas Davenport');
+  assert.equal(byId.js20.seriesIndex, 20);
+  assert.equal(byId.js31.series, 'Lucas Davenport');
+  assert.equal(byId.js31.seriesIndex, 31);
+  // Two Twisted Prey editions must collapse to 1 work
+  assert.equal(deduped.filter((b) => b.title.toLowerCase().includes('twisted prey')).length, 1);
+
+  assert.equal(byId.hsc05.series, 'Hope Street Church');
+  assert.equal(byId.hsc05.author, 'Jennifer Stanley');
+  assert.notEqual(byId.hsc05.seriesIndex, byId.hsc1.seriesIndex);
+
+  assert.equal(byId.mk1.series, '4MK Thriller');
+  assert.equal(byId.mk1.seriesIndex, 1);
+  assert.equal(byId.mk2.seriesIndex, 2);
+  assert.equal(byId.mk3.seriesIndex, 3);
+
+  assert.notEqual(byId.mil2.seriesIndex, byId.mil6.seriesIndex);
+
+  // Verify subSeriesIndex collision resolution inside subSeries branches
+  const subTest = [
+    { id: 'x1', title: 'Test Book A', author: 'Test Author', series: 'Test Universe', seriesIndex: 4, subSeries: 'Branch A', subSeriesIndex: 4, _authoritativeIndex: true },
+    { id: 'x2', title: 'Test Book B', author: 'Test Author', series: 'Test Universe', seriesIndex: 4, subSeries: 'Branch A', subSeriesIndex: 4, _authoritativeIndex: true },
+    { id: 'x3', title: 'Test Book C', author: 'Test Author', series: 'Test Universe', seriesIndex: 1, subSeries: 'Branch B', subSeriesIndex: 1, _authoritativeIndex: true },
+  ];
+  enricher.assignSeriesVolumeNumbers(subTest);
+  enricher.assignSubSeriesMetadata(subTest);
+  assert.notEqual(subTest[0].subSeriesIndex, subTest[1].subSeriesIndex);
+});
