@@ -2433,20 +2433,37 @@
     return GENRE_LABELS_VI[canon] || raw;
   }
 
-  function isMostlyVietnamese(text) {
-    const s = String(text || '').trim();
+  function isSegmentVietnamese(seg) {
+    const s = String(seg || '').trim();
     if (!s || s.length < 18) return true;
     const letters = (s.match(/[a-zA-Z\u00c0-\u024f\u1e00-\u1eff]/g) || []).length;
     if (letters < 12) return true;
     const viChars = (s.match(/[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/gi) || []).length;
-    const viWordHits = (s.match(/\b(của|và|những|người|trong|một|được|không|với|truyện|cuốn|tác|giả|bộ|thể|loại|câu|chuyện|sách|tập|này|khi|đã|sẽ|về|cho|nhưng|rất|cùng|hay|đến|như|mình|bạn|đời|là|có|từ|sau|trước|giữa)\b/gi) || []).length;
-    const enWordHits = (s.match(/\b(the|and|with|that|this|from|have|will|into|about|their|when|where|which|who|his|her|she|him|for|but|not|are|was|were|been|novel|story|series|murder|detective|author|book|bestselling|years?|after|before|in|of|to|on|at|by|is|it|as|an|or|be|new|world|killer|hunts|rules)\b/gi) || []).length;
-    const ratio = viChars / letters;
-    if (ratio >= 0.045 || (viWordHits >= 3 && viWordHits >= enWordHits)) return true;
-    if (enWordHits >= 2 && viChars <= 1) return false;
-    if (enWordHits >= 4 && viWordHits <= 2 && ratio < 0.04) return false;
+    const viWordHits = (s.match(/\b(của|và|những|người|trong|một|được|không|với|truyện|cuốn|tác|giả|bộ|thể|loại|câu|chuyện|sách|tập|này|khi|đã|sẽ|về|cho|nhưng|rất|cùng|hay|đến|như|mình|bạn|đời|là|có|từ|sau|trước|giữa|khởi|đầu|tiểu|thuyết)\b/gi) || []).length;
+    const enWordHits = (s.match(/\b(the|and|with|that|this|from|have|has|will|into|about|their|when|where|which|who|his|her|she|him|for|but|not|are|was|were|been|novel|story|series|murder|detective|author|book|bestselling|years?|after|before|in|of|to|on|at|by|is|it|as|an|or|be|new|world|killer|hunts|rules|follows|following|between)\b/gi) || []).length;
     const asciiWords = (s.match(/\b[a-zA-Z]{3,}\b/g) || []).length;
     if (viChars === 0 && asciiWords >= 4) return false;
+    if (enWordHits >= 2 && viChars <= 1) return false;
+    if (enWordHits >= 4 && enWordHits > viWordHits * 1.4 && viChars / letters < 0.06) return false;
+    const ratio = viChars / letters;
+    if (ratio >= 0.045 || (viWordHits >= 3 && viWordHits >= enWordHits)) return true;
+    return true;
+  }
+
+  function isMostlyVietnamese(text) {
+    const s = String(text || '').trim();
+    if (!s || s.length < 18) return true;
+    if (!isSegmentVietnamese(s)) return false;
+    // Detect bilingual / half-translated descriptions (e.g. Vietnamese header paragraph + English blurb paragraph or sentence)
+    const paragraphs = s.split(/\n+/).map((p) => p.trim()).filter((p) => p.length >= 20);
+    for (const para of paragraphs) {
+      if (!isSegmentVietnamese(para)) return false;
+      // Also check mixed single-paragraph prefix: "Vietnamese intro: English blurb..." or sentences
+      const clauses = para.split(/(?<=[.!?])\s+|:\s+/).map((c) => c.trim()).filter((c) => c.length >= 26);
+      for (const c of clauses) {
+        if (!isSegmentVietnamese(c)) return false;
+      }
+    }
     return true;
   }
 

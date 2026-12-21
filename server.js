@@ -603,6 +603,7 @@ async function main() {
         const overrideEntries = [];
         for (const [id, ov] of Object.entries(ovMap)) {
           if (!ov || ov.manual || library.getBook(id)) continue;
+          const origDescBefore = String(ov.description || '');
           if (ov.description && junkDescRe.test(String(ov.description))) {
             ov.description = '';
             ov.descSource = null;
@@ -652,7 +653,7 @@ async function main() {
             _origSeries: ov.series || '',
             _origGenres: JSON.stringify(ov.genres || []),
             _origTags: JSON.stringify(ov.tags || []),
-            _origDesc: String(ov.description || ''),
+            _origDesc: origDescBefore,
           });
         }
 
@@ -692,10 +693,100 @@ async function main() {
             }
           }
         }
-        // Translate any non-manual series descriptions saved in English
+        // Helper: run async translation across a list with bounded concurrency
+        const translateBatchPool = async (items, fn, concurrency = 8) => {
+          let cursor = 0;
+          const runWorker = async () => {
+            while (cursor < items.length) {
+              const item = items[cursor++];
+              await fn(item);
+            }
+          };
+          await Promise.all(
+            Array.from({ length: Math.min(concurrency, Math.max(1, items.length)) }, runWorker)
+          );
+        };
+
+        // Translate all server library descriptions in library-index.json so PC & mobile never receive raw English descriptions
+        const libBooksToTranslate = (Array.isArray(library.allRawBooks) && library.allRawBooks.length ? library.allRawBooks : library.books || []).filter(
+          (b) => b && b.description && metadataMod.isMostlyVietnamese && !metadataMod.isMostlyVietnamese(b.description)
+        );
+        let libTranslatedCount = 0;
+        if (libBooksToTranslate.length > 0) {
+          await translateBatchPool(libBooksToTranslate, async (b) => {
+            const tr = await trService.translateToVi(b.description);
+            if (tr?.translated && tr.translated !== b.description) {
+              b.description = tr.translated;
+              libTranslatedCount++;
+              translatedCount++;
+            }
+          });
+          // Propagate translated descriptions to unique booksById view and persist library-index.json
+          for (const ub of library.books || []) {
+            if (ub && ub.description && metadataMod.isMostlyVietnamese && !metadataMod.isMostlyVietnamese(ub.description)) {
+              const matchRaw = library.booksById?.get(ub.id);
+              if (matchRaw?.description && metadataMod.isMostlyVietnamese(matchRaw.description)) {
+                ub.description = matchRaw.description;
+              } else {
+                const tr = await trService.translateToVi(ub.description);
+                if (tr?.translated && tr.translated !== ub.description) {
+                  ub.description = tr.translated;
+                  libTranslatedCount++;
+                }
+              }
+            }
+          }
+          if (libTranslatedCount > 0 && typeof library.saveIndex === 'function') {
+            await library.saveIndex().catch(() => {});
+          }
+        }
+
+        // Also translate cached Goodreads book & series descriptions in goodreads-cache.json
+        if (goodreads?.cache) {
+          let grCacheUpdated = 0;
+          const grBookEntries = Object.values(goodreads.cache.books || {}).filter(
+            (v) => v && v.description && metadataMod.isMostlyVietnamese && !metadataMod.isMostlyVietnamese(v.description)
+          );
+          await translateBatchPool(grBookEntries, async (v) => {
+            const tr = await trService.translateToVi(v.description);
+            if (tr?.translated && tr.translated !== v.description) {
+              v.descriptionOrig = v.descriptionOrig || v.description;
+              v.description = tr.translated;
+              grCacheUpdated++;
+              translatedCount++;
+            }
+          });
+          const grSeriesEntries = Object.values(goodreads.cache.series || {}).filter(
+            (v) => v && v.description && metadataMod.isMostlyVietnamese && !metadataMod.isMostlyVietnamese(v.description)
+          );
+          await translateBatchPool(grSeriesEntries, async (v) => {
+            const tr = await trService.translateToVi(v.description);
+            if (tr?.translated && tr.translated !== v.description) {
+              v.descriptionOrig = v.descriptionOrig || v.description;
+              v.description = tr.translated;
+              grCacheUpdated++;
+              translatedCount++;
+            }
+          });
+          if (grCacheUpdated > 0 && typeof goodreads.saveCache === 'function') {
+            await goodreads.saveCache().catch(() => {});
+          }
+        }
+
+        // Translate any non-manual series descriptions saved in English or mixed bilingual text
         const sMeta = stateStore.state.seriesMeta || {};
         for (const sm of Object.values(sMeta)) {
           if (!sm || sm.manual || !sm.description) continue;
+          // Normalize leftover raw English genre phrases inside synthesized intros before checking Vietnamese purity
+          if (metadataMod.getGenreLabelVi) {
+            for (const gKey of Object.keys(metadataMod.GENRE_LABELS_VI || {})) {
+              if (sm.description.includes(gKey)) {
+                sm.description = sm.description.split(gKey).join(metadataMod.getGenreLabelVi(gKey));
+                sm.updatedAt = Date.now();
+                updatedOverrides++;
+              }
+            }
+          }
           if (metadataMod.isMostlyVietnamese && !metadataMod.isMostlyVietnamese(sm.description)) {
             const tr = await trService.translateToVi(sm.description);
             if (tr?.translated && tr.translated !== sm.description) {
@@ -706,13 +797,14 @@ async function main() {
             }
           }
         }
-        if (updatedOverrides > 0) {
+        if (updatedOverrides > 0 || libTranslatedCount > 0) {
           stateStore.state.updatedAt = Date.now();
           await stateStore.flush().catch(() => {});
           cloudSync.syncPush().catch(() => {});
         }
         sendJson(res, 200, {
           ...resReclass,
+          books: library.books,
           purgedCache,
           updatedOverrides,
           translatedCount,

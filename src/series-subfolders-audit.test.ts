@@ -219,3 +219,17 @@ test('Zero duplicate volume numbers across Vietnamese đ/Đ titles, Sandford LD/
   enricher.assignSubSeriesMetadata(subTest);
   assert.notEqual(subTest[0].subSeriesIndex, subTest[1].subSeriesIndex);
 });
+
+test('isMostlyVietnamese rejects mixed Vietnamese+English paragraphs and clauses so hybrid blurbs are translated', () => {
+  const mixedPara =
+    'Sun Eater là bộ truyện thuộc thể loại Khoa học Viễn tưởng của tác giả Christopher Ruocchio.\n\n"[E]pic science fiction at its most genuinely epic." — James S. A. Corey. Hadrian Marlowe must embark on a dangerous journey across the stars.';
+  assert.equal(enricher.isMostlyVietnamese(mixedPara), false);
+
+  const mixedClause =
+    'Khởi đầu từ tập #1 "The Black Echo": For maverick LAPD homicide detective Harry Bosch, the body in the drainpipe at Mulholland Dam is more than another anonymous statistic.';
+  assert.equal(enricher.isMostlyVietnamese(mixedClause), false);
+
+  const pureVi =
+    'Sun Eater là bộ truyện thuộc thể loại Khoa học Viễn tưởng của tác giả Christopher Ruocchio (gồm 15 cuốn trong thư viện của bạn).\n\nĐế chế Sollan đang đứng trước cuộc chiến sinh tồn với chủng tộc Cielcin ngoài không gian.';
+  assert.equal(enricher.isMostlyVietnamese(pureVi), true);
+});

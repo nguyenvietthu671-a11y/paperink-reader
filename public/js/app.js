@@ -3617,6 +3617,23 @@
       }
 
       // 2. Fallback direct client translation via Google Translate client=gtx
+      const translateDirectUnit = async (unit) => {
+        const chunk = String(unit || '').trim().slice(0, 1400);
+        if (!chunk) return '';
+        const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=vi&dt=t&q=${encodeURIComponent(chunk)}`;
+        const res = await fetch(url);
+        if (!res.ok) return chunk;
+        const data = await res.json();
+        if (Array.isArray(data?.[0])) {
+          const tr = data[0]
+            .map((seg) => (Array.isArray(seg) && typeof seg[0] === 'string' ? seg[0] : ''))
+            .join('')
+            .trim();
+          return tr || chunk;
+        }
+        return chunk;
+      };
+
       try {
         const paragraphs = raw.split(/\n{2,}/);
         const out = [];
@@ -3627,23 +3644,31 @@
             out.push(trimmed);
             continue;
           }
-          const chunk = trimmed.slice(0, 1400);
-          const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=vi&dt=t&q=${encodeURIComponent(chunk)}`;
-          const res = await fetch(url);
-          if (!res.ok) {
-            out.push(trimmed);
-            continue;
+          const parts = trimmed.match(/[^.!?;…\n]+(?:[.!?;…]+["”’)]*|\n+|\s*$)/g) || [trimmed];
+          if (parts.length > 1) {
+            const anyVi = parts.some((p) => p.trim().length >= 16 && metaMod?.isMostlyVietnamese?.(p.trim()));
+            const anyNonVi = parts.some((p) => p.trim().length >= 16 && !metaMod?.isMostlyVietnamese?.(p.trim()));
+            if (anyVi && anyNonVi) {
+              const rebuilt = [];
+              for (const part of parts) {
+                const pt = part.trim();
+                if (!pt) continue;
+                const colonIdx = pt.indexOf(': ');
+                if (colonIdx > 8 && colonIdx < 160) {
+                  const pref = pt.slice(0, colonIdx + 1).trim();
+                  const suf = pt.slice(colonIdx + 2).trim();
+                  if (suf.length >= 18 && metaMod?.isMostlyVietnamese?.(pref) && !metaMod?.isMostlyVietnamese?.(suf)) {
+                    rebuilt.push(`${pref} ${await translateDirectUnit(suf)}`);
+                    continue;
+                  }
+                }
+                rebuilt.push(metaMod?.isMostlyVietnamese?.(pt) ? pt : await translateDirectUnit(pt));
+              }
+              out.push(rebuilt.join(' '));
+              continue;
+            }
           }
-          const data = await res.json();
-          if (Array.isArray(data?.[0])) {
-            const tr = data[0]
-              .map((seg) => (Array.isArray(seg) && typeof seg[0] === 'string' ? seg[0] : ''))
-              .join('')
-              .trim();
-            out.push(tr || trimmed);
-          } else {
-            out.push(trimmed);
-          }
+          out.push(await translateDirectUnit(trimmed));
         }
         return out.join('\n\n').trim() || raw;
       } catch (_) {
@@ -5088,6 +5113,14 @@
               : '';
           const seriesDescPreview =
             type === 'series' ? String(g.profile?.description || '').replace(/\s+/g, ' ').trim() : '';
+          if (
+            type === 'series' &&
+            seriesDescPreview &&
+            metaMod?.isMostlyVietnamese &&
+            !metaMod.isMostlyVietnamese(seriesDescPreview)
+          ) {
+            this.ensureVietnameseSeriesDesc(g.name, g.books);
+          }
           let authorSubText = '';
           if (type === 'author') {
             const ag = this.groupAuthorWorks(g.books);
@@ -6408,10 +6441,20 @@
       if (!schemaVer) return;
       const ovMap = this.state.bookMetaOverrides || {};
       const hasStale = Object.values(ovMap).some(
-        (ov) => ov && !ov.manual && Number(ov.metaSchema || 0) < schemaVer
+        (ov) => ov && !ov.manual && (Number(ov.metaSchema || 0) < schemaVer || (ov.description && !metaMod.isMostlyVietnamese?.(ov.description)))
       );
-      if (!hasStale) return;
-      await this._runLocalCatalogClassification({ showProgress: false });
+      if (hasStale) {
+        await this._runLocalCatalogClassification({ showProgress: false });
+      }
+      // Silently queue translation for any visible book still showing an English/mixed description when online
+      if (this.isOnlineToServer || navigator.onLine !== false) {
+        const pendingEnBooks = this.getMergedBooks()
+          .filter((b) => b && !this.state.bookMetaOverrides?.[b.id]?.manual && b.description && !metaMod.isMostlyVietnamese?.(b.description))
+          .slice(0, 12);
+        for (const b of pendingEnBooks) {
+          this.ensureVietnameseBookDesc(b.id);
+        }
+      }
     }
 
     async _runLocalCatalogClassification({ showProgress = false } = {}) {
@@ -7174,6 +7217,10 @@
           const srvBase = this.isOnlineToServer ? this.activeServerOrigin || '.' : false;
           const result = await metaMod.enrichBookOnline(b, { serverBase: srvBase });
           if (!result) continue;
+          let descVi = result.description || b.description || '';
+          if (descVi && metaMod?.isMostlyVietnamese && !metaMod.isMostlyVietnamese(descVi)) {
+            descVi = await this.translateDescriptionToVi(descVi);
+          }
           const override = {
             title: b.title || '',
             fileName: b.fileName || '',
@@ -7184,7 +7231,7 @@
             subSeriesIndex: result.subSeriesIndex ?? b.subSeriesIndex ?? null,
             genres: Array.isArray(result.genres) && result.genres.length ? result.genres : ['General Fiction'],
             tags: Array.isArray(result.tags) ? result.tags : [],
-            description: result.description || b.description || '',
+            description: descVi,
             goodreadsRating: result.goodreadsRating || b.goodreadsRating || null,
             goodreadsUrl: result.goodreadsUrl || b.goodreadsUrl || null,
             descSource: result.descSource || 'goodreads',
@@ -7241,6 +7288,10 @@
       try {
         const srvBase = this.isOnlineToServer ? this.activeServerOrigin || '.' : false;
         const result = await metaMod.enrichBookOnline(book, { serverBase: srvBase, force: !silent });
+        let descVi = result.description || book.description || '';
+        if (descVi && metaMod?.isMostlyVietnamese && !metaMod.isMostlyVietnamese(descVi)) {
+          descVi = await this.translateDescriptionToVi(descVi);
+        }
         const override = {
           title: book.title || '',
           fileName: book.fileName || '',
@@ -7251,7 +7302,7 @@
           subSeriesIndex: result.subSeriesIndex ?? book.subSeriesIndex ?? null,
           genres: Array.isArray(result.genres) && result.genres.length ? result.genres : ['General Fiction'],
           tags: Array.isArray(result.tags) ? result.tags : [],
-          description: result.description || book.description || '',
+          description: descVi,
           goodreadsRating: result.goodreadsRating || book.goodreadsRating || null,
           goodreadsUrl: result.goodreadsUrl || book.goodreadsUrl || null,
           descSource: result.descSource || 'goodreads',
@@ -7938,6 +7989,10 @@
           // Do not overwrite manual user overrides
           return;
         }
+        let descVi = res.description || '';
+        if (descVi && metaMod?.isMostlyVietnamese && !metaMod.isMostlyVietnamese(descVi)) {
+          descVi = await this.translateDescriptionToVi(descVi);
+        }
         const baseProf = metaMod.synthesizeSeriesOverview ? metaMod.synthesizeSeriesOverview(seriesName, books) : null;
         const resSpecific = Array.isArray(res.genres) ? res.genres.filter((g) => g && g !== 'General Fiction') : [];
         const baseSpecific = Array.isArray(baseProf?.genres) ? baseProf.genres.filter((g) => g && g !== 'General Fiction') : [];
@@ -7950,7 +8005,7 @@
           seriesUrl: res.seriesUrl || '',
           genres: finalGenres,
           tags: Array.isArray(res.tags) ? res.tags : ['Theo bộ'],
-          description: res.description || '',
+          description: descVi,
           enrichedOnline: Boolean(res.enrichedOnline),
           manual: false,
           updatedAt: Date.now(),
