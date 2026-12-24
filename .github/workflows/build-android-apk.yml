@@ -1,0 +1,59 @@
+name: Build PaperInk Android APK
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "android/**"
+      - ".github/workflows/build-android-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Build PaperInk Android APK
+        working-directory: android
+        run: gradle assembleDebug --stacktrace
+
+      - name: Prepare PaperInk.apk artifact
+        run: |
+          mkdir -p dist-apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist-apk/PaperInk.apk
+          ls -lh dist-apk/PaperInk.apk
+
+      - name: Upload PaperInk.apk as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PaperInk-Android-APK
+          path: dist-apk/PaperInk.apk
+          retention-days: 90
+
+      - name: Publish direct-download GitHub Release (android-latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view android-latest >/dev/null 2>&1; then
+            gh release upload android-latest dist-apk/PaperInk.apk --clobber
+          else
+            gh release create android-latest dist-apk/PaperInk.apk \
+              --title "PaperInk Android (Native S Pen Eraser)" \
+              --notes "Bản cài đặt Android gốc cho Samsung Galaxy S25 Ultra / Tab S: nhận diện trực tiếp nút thân bút S Pen ở tầng phần cứng (giữ nút = Tẩy tức thì 0ms, thả nút = tự động quay về Bút, không bị Chrome cướp sang bôi đen chữ)."
+          fi

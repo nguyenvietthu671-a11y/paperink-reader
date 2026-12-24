@@ -490,13 +490,50 @@
 
     registerServiceWorker() {
       if ('serviceWorker' in navigator && window.isSecureContext) {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
+        navigator.serviceWorker
+          .register('./sw.js')
+          .then((reg) => {
+            document.addEventListener('visibilitychange', () => {
+              if (document.visibilityState === 'visible') {
+                reg.update().catch(() => {});
+              }
+            });
+          })
+          .catch(() => {});
       }
       window.addEventListener('beforeinstallprompt', (e) => {
         e.preventDefault();
         this.deferredInstallPrompt = e;
         document.getElementById('pwa-install-btn')?.classList.remove('hidden');
       });
+
+      // Native Android Back gesture / button integration for PaperInk.apk
+      window.__paperInkHandleNativeBack = () => {
+        const dictSheet = document.getElementById('dict-sheet');
+        if (dictSheet?.classList.contains('open')) {
+          this.dictUI?.close?.();
+          return true;
+        }
+        const openModal = document.querySelector('.apple-modal.open, .apple-sheet.open');
+        if (openModal) {
+          this.closeAllSheets?.();
+          return true;
+        }
+        if (this.inkCanvas?.detailOpen) {
+          this.inkCanvas.setDetailOpen(false);
+          return true;
+        }
+        if (this.inkCanvas?.active) {
+          this.inkCanvas.setActive(false);
+          return true;
+        }
+        const readerView = document.getElementById('reader-view');
+        if (readerView && !readerView.classList.contains('hidden')) {
+          this.closeReader?.();
+          return true;
+        }
+        return false;
+      };
     }
 
     isStaticWebHost() {
@@ -1820,6 +1857,21 @@
       root.setAttribute('data-theme', themeName);
       root.classList.toggle('paper-grain-on', Boolean(s.paperGrain));
       root.classList.toggle('grayscale-on', Boolean(s.grayscale) || themeName === 'eink');
+
+      // Sync Android status/navigation bars smoothly when running inside PaperInk.apk
+      if (window.PaperInkAndroid?.setSystemBarTheme) {
+        try {
+          const isDark = isDarkThemeName(themeName);
+          const bgMap = {
+            apple: '#F8F9FA',
+            sepia: '#F4ECD8',
+            eink: '#F2F2EE',
+            dark: '#141518',
+            amoled: '#000000',
+          };
+          window.PaperInkAndroid.setSystemBarTheme(isDark, bgMap[themeName] || (isDark ? '#141518' : '#F8F9FA'));
+        } catch (_) {}
+      }
 
       root.style.setProperty('--reader-font', this.resolveFontStack(s.fontFamily, false));
       root.style.setProperty('--reader-heading-font', this.resolveFontStack(s.headingFont, true));

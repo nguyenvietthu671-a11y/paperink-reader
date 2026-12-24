@@ -750,7 +750,18 @@
       }, 4200);
     }
 
+    isNativeAndroidBridge() {
+      return Boolean(
+        window.PaperInkAndroid && typeof window.PaperInkAndroid.isBarrelPressed === 'function'
+      );
+    }
+
     isSPenSideButtonPressed(e) {
+      if (e && e.pointerType === 'pen' && this.isNativeAndroidBridge()) {
+        try {
+          return Boolean(window.PaperInkAndroid.isBarrelPressed());
+        } catch (_) {}
+      }
       if (window.PaperInkLasso?.isSPenSideButtonPressed) {
         return window.PaperInkLasso.isSPenSideButtonPressed(e);
       }
@@ -843,7 +854,7 @@
         now: performance.now(),
         drawingActive: Boolean(this.drawing && this._gestureIsEraser),
         erasedAny: Boolean(erasedAny || this.erasedDuringGesture),
-        androidHoverOneShot: Boolean(this.isAndroid),
+        androidHoverOneShot: Boolean(this.isAndroid && !this.isNativeAndroidBridge()),
       });
       if (res) {
         this._barrelState = res.state;
@@ -2997,11 +3008,70 @@
         }
       };
 
+      // Native Android APK Hardware S Pen Barrel Bridge (0ms direct MotionEvent.BUTTON_STYLUS_PRIMARY!)
+      window.__paperInkNativeBarrel = (pressedRaw, clientX, clientY) => {
+        if (!this.bookId || this.spenMode !== 'ink') return;
+        const pressed = Boolean(pressedRaw);
+        this.lastPenEventAt = Date.now();
+        this._oneShotHoverEraser = false;
+        this._barrelState.wasPressed = pressed;
+        this._barrelState.activeEraser = pressed;
+        this._barrelState.oneShotArmed = false;
+
+        if (pressed !== this.barrelEraserActive) {
+          this.barrelEraserActive = pressed;
+          if (!pressed && this.tool === 'eraser') {
+            this.selectTool(this.lastNonEraserTool || 'fountain', false);
+          } else {
+            this.syncBarrelVisualFast(this.isMomentaryEraserActive());
+          }
+        }
+
+        if (typeof clientX === 'number' && typeof clientY === 'number' && clientX > 0 && clientY > 0) {
+          this._lastHoverClient = { x: clientX, y: clientY };
+        }
+
+        // Mid-stroke instant bidirectional Pen <-> Eraser flip even if nib hasn't moved 1px yet!
+        if (this.drawing && this.activePointerType === 'pen' && !this.lassoInteraction && this.tool !== 'lasso') {
+          const lm = this._lastMoveClient;
+          if (lm) {
+            const synthEv = {
+              pointerType: 'pen',
+              clientX: lm.x,
+              clientY: lm.y,
+              pressure: 0.52,
+              buttons: pressed ? 33 : 1,
+            };
+            const m = this.getStageMetrics(false);
+            if (pressed && !this._gestureIsEraser) {
+              flipActiveGestureToEraser(synthEv, lm.nx, lm.ny, m);
+            } else if (!pressed && this._gestureIsEraser && !this._thumbHoldEraser) {
+              flipActiveGestureToPen(synthEv, lm.nx, lm.ny);
+            }
+          }
+          return;
+        }
+
+        // Hover cursor immediate feedback
+        if (!this.drawing) {
+          if (pressed) {
+            this.setPenInRange(true);
+            const pt = this._lastHoverClient;
+            if (pt) {
+              this.updateEraserCursor({ pointerType: 'pen', clientX: pt.x, clientY: pt.y, buttons: 32 }, false);
+            }
+          } else {
+            this.updateEraserCursor(null, !this._thumbHoldEraser && this.tool !== 'eraser');
+          }
+        }
+      };
+
       // Wacom EMR S Pen Hover & Zero-Latency Momentary Barrel Button Detection (Galaxy S25 Ultra & Galaxy Book5 360)
       const onStagePenHover = (e) => {
         if (!this.bookId || e.pointerType !== 'pen') return;
         this.penHovering = true;
         this.lastPenEventAt = Date.now();
+        this._lastHoverClient = { x: e.clientX, y: e.clientY };
         if (!this.spenDetectedInSession) {
           this.spenDetectedInSession = true;
           this.syncQuickPillUI();

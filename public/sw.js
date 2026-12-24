@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'paperink-shell-v52';
+const SHELL_CACHE = 'paperink-shell-v53';
 const RUNTIME_CACHE = 'paperink-runtime-v1';
 
 const SHELL_ASSETS = [

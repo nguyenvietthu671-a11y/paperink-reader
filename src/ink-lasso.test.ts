@@ -236,5 +236,16 @@ test('HTML & JS hooks exist for Lasso, S Pen button toggle, per-file pen prefs, 
   assert.ok(inkCanvasJs.includes('flipActiveGestureToPen('));
   assert.ok(inkCanvasJs.includes("'selectstart'"));
   assert.ok(inkCanvasJs.includes('spen-barrel-active'));
+  assert.ok(inkCanvasJs.includes('isNativeAndroidBridge()'));
+  assert.ok(inkCanvasJs.includes('__paperInkNativeBarrel'));
   assert.ok(!inkCanvasJs.includes('toggleBarrelEraserTool('), 'Barrel button must be momentary (never sticky toggle)');
+
+  const mainKt = fs.readFileSync(
+    path.join(rootDir, 'android/app/src/main/java/com/paperink/reader/MainActivity.kt'),
+    'utf8'
+  );
+  assert.ok(mainKt.includes('BUTTON_STYLUS_PRIMARY'));
+  assert.ok(mainKt.includes('isBarrelPressed()'));
+  assert.ok(mainKt.includes('__paperInkNativeBarrel'));
+  assert.ok(mainKt.includes('cloneWithoutBarrelFlags'));
 });
