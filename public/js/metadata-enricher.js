@@ -5,6 +5,13 @@
     root.PaperInkMetadata = factory();
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  const viProse =
+    typeof module === 'object' && module.exports
+      ? require('./vi-prose-polisher')
+      : typeof globalThis !== 'undefined' && globalThis.PaperInkViProse
+      ? globalThis.PaperInkViProse
+      : null;
+
   function decodeEntities(str) {
     if (!str || typeof str !== 'string') return '';
     return str
@@ -2629,7 +2636,7 @@
     const viWordHits = (s.match(/\b(của|và|những|người|trong|một|được|không|với|truyện|cuốn|tác|giả|bộ|thể|loại|câu|chuyện|sách|tập|này|khi|đã|sẽ|về|cho|nhưng|rất|cùng|hay|đến|như|mình|bạn|đời|là|có|từ|sau|trước|giữa|khởi|đầu|tiểu|thuyết)\b/gi) || []).length;
     const enWordHits = (s.match(/\b(the|and|with|that|this|from|have|has|will|into|about|their|when|where|which|who|his|her|she|him|for|but|not|are|was|were|been|novel|story|series|murder|detective|author|book|bestselling|years?|after|before|in|of|to|on|at|by|is|it|as|an|or|be|new|world|killer|hunts|rules|follows|following|between)\b/gi) || []).length;
     const asciiWords = (s.match(/\b[a-zA-Z]{3,}\b/g) || []).length;
-    if (viChars === 0 && asciiWords >= 4) return false;
+    if (viChars === 0 && (asciiWords >= 4 || (asciiWords >= 3 && enWordHits >= 1))) return false;
     if (enWordHits >= 2 && viChars <= 1) return false;
     if (enWordHits >= 4 && enWordHits > viWordHits * 1.4 && viChars / letters < 0.06) return false;
     const ratio = viChars / letters;
@@ -4092,6 +4099,11 @@
       size: Number(raw.size) || 0,
     });
 
+    const finalDescription =
+      description && viProse?.polishVietnameseBookProse && isMostlyVietnamese(description)
+        ? viProse.polishVietnameseBookProse(description, { kind: 'book' }) || description
+        : description;
+
     return {
       title,
       author: author || 'Unknown Author',
@@ -4101,7 +4113,7 @@
       subSeriesIndex: subSeries ? (subSeriesIndex ?? seriesIndex ?? null) : null,
       genres,
       tags,
-      description,
+      description: finalDescription,
       language: (raw.language || (tags.includes('Tiếng Việt') ? 'vi' : 'en')).slice(0, 12).toLowerCase(),
     };
   }
@@ -4438,31 +4450,41 @@
     }
     tags = tags.slice(0, 6);
 
-    // ALWAYS generate series overview descriptions in Vietnamese
-    const genreLabelsVi = genres
-      .filter((g) => g && g !== 'General Fiction')
-      .slice(0, 2)
-      .map((g) => getGenreLabelVi(g));
-    const genreClause = genreLabelsVi.length ? ` thuộc thể loại ${genreLabelsVi.join(' & ')}` : '';
-    const authorClause = !isUnknownAuthor(primaryAuthor) ? ` của tác giả ${primaryAuthor}` : '';
-    const countClause = safeBooks.length > 0 ? ` (hiện có ${safeBooks.length} cuốn trong thư viện của bạn)` : '';
-    const introLine = `${seriesName} là bộ truyện${genreClause}${authorClause}${countClause}.`;
-    let description = introLine;
-    if (firstWithDesc) {
-      const rawSnippet = firstWithDesc.description.trim();
-      if (isMostlyVietnamese(rawSnippet)) {
-        const snippet = rawSnippet.slice(0, 520);
+    // ALWAYS generate polished literary Vietnamese series overview descriptions
+    const curatedOverview = viProse?.getCuratedSeriesDescriptionVi
+      ? viProse.getCuratedSeriesDescriptionVi(seriesName)
+      : '';
+    let description = curatedOverview;
+    if (!description) {
+      const genreLabelsVi = genres
+        .filter((g) => g && g !== 'General Fiction')
+        .slice(0, 2)
+        .map((g) => getGenreLabelVi(g));
+      const genreClause = genreLabelsVi.length ? ` thuộc thể loại ${genreLabelsVi.join(' · ')}` : '';
+      const authorClause = !isUnknownAuthor(primaryAuthor) ? ` của tác giả ${primaryAuthor}` : '';
+      const countClause = safeBooks.length > 0 ? ` (hiện có ${safeBooks.length} tập trong thư viện của bạn)` : '';
+      const introLine = `${seriesName} là bộ tiểu thuyết${genreClause}${authorClause}${countClause}.`;
+      description = introLine;
+      if (firstWithDesc) {
+        const rawSnippet = firstWithDesc.description.trim();
         const bookLabel =
           firstWithDesc.seriesIndex != null
-            ? `Tập #${firstWithDesc.seriesIndex} (${firstWithDesc.title})`
-            : firstWithDesc.title;
-        description = `${introLine}\n\nNội dung mở đầu — ${bookLabel}: ${snippet}`;
-      } else {
-        const bookLabel =
-          firstWithDesc.seriesIndex != null
-            ? `Tập #${firstWithDesc.seriesIndex} (${firstWithDesc.title})`
-            : firstWithDesc.title;
-        description = `${introLine}\n\nBộ truyện mở đầu với ${bookLabel}. Hệ thống sẽ tự động dịch phần mô tả chi tiết sang tiếng Việt khi có kết nối mạng.`;
+            ? `tập #${firstWithDesc.seriesIndex} “${firstWithDesc.title}”`
+            : `“${firstWithDesc.title}”`;
+        if (isMostlyVietnamese(rawSnippet)) {
+          const polished = viProse?.polishVietnameseBookProse
+            ? viProse.polishVietnameseBookProse(rawSnippet, { kind: 'book' })
+            : rawSnippet;
+          const clipped = viProse?.trimIncompleteEnding
+            ? viProse.trimIncompleteEnding(polished.slice(0, 620))
+            : polished.slice(0, 560);
+          description = `${introLine}\n\nMở đầu với ${bookLabel}: ${clipped}`;
+        } else {
+          description = `${introLine}\n\nBộ truyện mở đầu với ${bookLabel}. Hệ thống sẽ tự động chuyển ngữ và trau chuốt phần giới thiệu chi tiết sang tiếng Việt khi có kết nối mạng.`;
+        }
+      }
+      if (viProse?.polishVietnameseBookProse) {
+        description = viProse.polishVietnameseBookProse(description, { kind: 'series' }) || description;
       }
     }
 
@@ -4592,7 +4614,11 @@
   }
 
   return {
-    META_SCHEMA_VERSION: 202612242,
+    META_SCHEMA_VERSION: 202612243,
+    polishVietnameseBookProse: viProse?.polishVietnameseBookProse || ((t) => String(t || '')),
+    getCuratedSeriesDescriptionVi: viProse?.getCuratedSeriesDescriptionVi || (() => ''),
+    formatGoodreadsSubtitleVi: viProse?.formatGoodreadsSubtitleVi || (() => ''),
+    preprocessEnglishBookBlurb: viProse?.preprocessEnglishBookBlurb || ((t) => String(t || '')),
     normalizeAuthor,
     isSeriesSameAsAuthor,
     cleanSeriesName,

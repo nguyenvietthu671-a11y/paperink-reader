@@ -3593,10 +3593,14 @@
       return true;
     }
 
-    async translateDescriptionToVi(text) {
+    async translateDescriptionToVi(text, kind = 'book') {
       const raw = String(text || '').trim();
       const metaMod = window.PaperInkMetadata;
-      if (!raw || metaMod?.isMostlyVietnamese?.(raw)) return raw;
+      const proseMod = window.PaperInkViProse;
+      if (!raw) return '';
+      if (metaMod?.isMostlyVietnamese?.(raw)) {
+        return proseMod?.polishVietnameseBookProse ? proseMod.polishVietnameseBookProse(raw, { kind }) || raw : raw;
+      }
 
       // 1. Prefer server-cached /api/translate endpoint when connected
       if (this.isOnlineToServer) {
@@ -3605,12 +3609,13 @@
           const res = await fetch(`${prefix}/api/translate`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ text: raw, target: 'vi' }),
+            body: JSON.stringify({ text: raw, target: 'vi', kind }),
           });
           if (res.ok) {
             const data = await res.json();
             if (data?.translated && data.translated.trim()) {
-              return data.translated.trim();
+              const t = data.translated.trim();
+              return proseMod?.polishVietnameseBookProse ? proseMod.polishVietnameseBookProse(t, { kind }) || t : t;
             }
           }
         } catch (_) {}
@@ -3635,7 +3640,8 @@
       };
 
       try {
-        const paragraphs = raw.split(/\n{2,}/);
+        const prepared = proseMod?.preprocessEnglishBookBlurb ? proseMod.preprocessEnglishBookBlurb(raw) || raw : raw;
+        const paragraphs = prepared.split(/\n{2,}/);
         const out = [];
         for (const para of paragraphs) {
           const trimmed = para.trim();
@@ -3670,7 +3676,8 @@
           }
           out.push(await translateDirectUnit(trimmed));
         }
-        return out.join('\n\n').trim() || raw;
+        const joined = out.join('\n\n').trim() || raw;
+        return proseMod?.polishVietnameseBookProse ? proseMod.polishVietnameseBookProse(joined, { kind }) || joined : joined;
       } catch (_) {
         return raw;
       }
@@ -3733,7 +3740,7 @@
 
       this.translatingDescKeys.add(lockKey);
       try {
-        const translated = await this.translateDescriptionToVi(desc);
+        const translated = await this.translateDescriptionToVi(desc, 'series');
         if (translated && translated !== desc && !this.state.seriesMeta?.[sKey]?.manual) {
           if (!this.state.seriesMeta) this.state.seriesMeta = {};
           this.state.seriesMeta[sKey] = {
@@ -7691,6 +7698,18 @@
           : Array.isArray(saved.genres) && saved.genres.length
           ? saved.genres
           : base.genres;
+        const proseMod = window.PaperInkViProse;
+        const curatedVi = !saved.manual && proseMod?.getCuratedSeriesDescriptionVi
+          ? proseMod.getCuratedSeriesDescriptionVi(seriesName)
+          : '';
+        let resolvedDesc =
+          curatedVi ||
+          (typeof saved.description === 'string' && saved.description.trim()
+            ? saved.description.trim()
+            : base.description);
+        if (!saved.manual && !curatedVi && resolvedDesc && proseMod?.polishVietnameseBookProse && metaMod?.isMostlyVietnamese?.(resolvedDesc)) {
+          resolvedDesc = proseMod.polishVietnameseBookProse(resolvedDesc, { kind: 'series' }) || resolvedDesc;
+        }
         return {
           ...base,
           author: saved.author || base.author,
@@ -7698,10 +7717,7 @@
           seriesUrl: saved.seriesUrl || '',
           genres: mergedGenres,
           tags: Array.isArray(saved.tags) && saved.tags.length ? saved.tags : base.tags,
-          description:
-            typeof saved.description === 'string' && saved.description.trim()
-              ? saved.description.trim()
-              : base.description,
+          description: resolvedDesc,
           enrichedOnline: Boolean(saved.enrichedOnline),
           manual: Boolean(saved.manual),
           updatedAt: saved.updatedAt || 0,
@@ -8175,7 +8191,15 @@
       const isReadingNow = this.reader.bookMeta?.id === bookId && !document.getElementById('reader-view')?.classList.contains('hidden');
       const genres = Array.isArray(book.genres) ? book.genres.slice(0, 6) : [];
       const tags = Array.isArray(book.tags) ? book.tags.slice(0, 8) : [];
-      const desc = (book.description || '').trim();
+      const rawDesc = (book.description || '').trim();
+      const isManualBookDesc = Boolean(this.state.bookMetaOverrides?.[bookId]?.manual);
+      const desc =
+        !isManualBookDesc &&
+        rawDesc &&
+        window.PaperInkViProse?.polishVietnameseBookProse &&
+        window.PaperInkMetadata?.isMostlyVietnamese?.(rawDesc)
+          ? window.PaperInkViProse.polishVietnameseBookProse(rawDesc, { kind: 'book' }) || rawDesc
+          : rawDesc;
       const statusLabel = pct >= 96 ? 'Đã hoàn thành' : pct > 0 || book.progress?.updatedAt ? `Đang đọc · ${pct}%` : 'Chưa bắt đầu';
       const isEnriching = this.enrichingBookIds.has(bookId);
       const isCollapsed = Boolean(this.state.descCollapsed?.book);

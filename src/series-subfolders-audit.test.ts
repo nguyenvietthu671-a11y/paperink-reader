@@ -433,3 +433,58 @@ test('Donna Andrews, Gabrielle Meyer, Elly Griffiths, Tonya Kappes, junk-series 
   assert.equal(byId.gen2.series, 'Silver Teapot');
   assert.equal(byId.gen2.seriesIndex, 2);
 });
+
+test('Vietnamese literary prose polisher refines series & book descriptions cleanly while preserving real film references', () => {
+  const viProse = require('../public/js/vi-prose-polisher.js');
+
+  // 1. Curated series descriptions cover major library series & aliases in refined Vietnamese (no "loạt phim"/"bộ phim")
+  const iqDesc = viProse.getCuratedSeriesDescriptionVi('IQ');
+  assert.ok(iqDesc.includes('Isaiah Quintabe') && !iqDesc.includes('Roland Smith'));
+  const megDesc = viProse.getCuratedSeriesDescriptionVi('Meg Langslow');
+  assert.ok(megDesc.includes('Donna Andrews') && !/loạt phim|bộ phim/i.test(megDesc));
+  const boschAlias = viProse.getCuratedSeriesDescriptionVi('Harry Bosch');
+  assert.equal(boschAlias, viProse.getCuratedSeriesDescriptionVi('Harry Bosch Universe'));
+
+  // 2. Goodreads subtitle formatting in Vietnamese
+  assert.equal(
+    viProse.formatGoodreadsSubtitleVi('63 primary works • 78 total works'),
+    'gồm 63 tập chính truyện và 15 ngoại truyện trên Goodreads'
+  );
+  assert.equal(
+    viProse.formatGoodreadsSubtitleVi('2 primary works • 2 total works'),
+    'gồm 2 tập chính truyện trên Goodreads'
+  );
+
+  // 3. Machine-translation idioms -> polished Vietnamese literary prose
+  const uglyBook =
+    'Từ Nhà xuất bản hàng tuầnThật là một trò tung hứng thú vị! Trong bộ phim kinh dị tâm lý mới nhất của tác giả sách bán chạy số 1 New York Times, cảnh sát giết người Eve Dallas và đối tác cũ tại Ashland, HOẶC truy lùng kẻ giết người hàng loạt bằng điện thoại có ổ ghi. Kiệt sức vì sự kiệt sức của công ty, nhà nghiên cứu bệnh bạch cầu điều tra vụ án lạnh lùng tại Đơn vị Vụ án Lạnh. Tải xuống từ Thư viện Z https://z-library.sk';
+  const polished = viProse.polishVietnameseBookProse(uglyBook, { kind: 'book' });
+  assert.ok(!/Nhà xuất bản hàng tuần/i.test(polished));
+  assert.ok(!/bộ phim kinh dị/i.test(polished));
+  assert.ok(!/cảnh sát giết người/i.test(polished));
+  assert.ok(!/Ashland,\s*HOẶC/i.test(polished));
+  assert.ok(!/điện thoại có ổ ghi/i.test(polished));
+  assert.ok(!/bệnh bạch cầu/i.test(polished));
+  assert.ok(!/z-library\.sk/i.test(polished));
+  assert.ok(polished.includes('thám tử đội trọng án'));
+  assert.ok(polished.includes('Ashland, bang Oregon'));
+  assert.ok(polished.includes('điện thoại dùng một lần'));
+  assert.ok(polished.includes('nhà nghiên cứu bướm học'));
+  assert.ok(polished.includes('Đội Điều tra Án Tồn đọng'));
+  // Idempotent
+  assert.equal(viProse.polishVietnameseBookProse(polished, { kind: 'book' }), polished);
+
+  // 4. Preserve genuine movie references inside book plots!
+  const realMoviePlot =
+    'Cuốn tiểu thuyết hấp dẫn đã truyền cảm hứng cho bộ phim với sự tham gia của Clint Eastwood và có đoạn phim giám sát rất quan trọng.';
+  const kept = viProse.polishVietnameseBookProse(realMoviePlot, { kind: 'book' });
+  assert.ok(kept.includes('truyền cảm hứng cho bộ phim với sự tham gia của Clint Eastwood'));
+  assert.ok(kept.includes('đoạn phim giám sát'));
+
+  // 5. Trim abruptly truncated mid-sentence blurb cleanly
+  const truncated =
+    'Thám tử Ana Dolabra được triệu tập đến một tòa tháp bị khóa kín từ bên trong để giải mã bí ẩn mất tích đầy khó hiểu. Cuộc điều tra mở ra những âm mưu rúng động cả đế chế giữa bầu không khí kỳ ảo căng thẳng. Nhưng';
+  const trimmed = viProse.polishVietnameseBookProse(truncated, { kind: 'book' });
+  assert.ok(trimmed.endsWith('căng thẳng.'));
+  assert.ok(!trimmed.endsWith('Nhưng'));
+});

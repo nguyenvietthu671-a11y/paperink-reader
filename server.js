@@ -12,6 +12,7 @@ const { ServerCloudSync } = require('./lib/cloud-sync');
 const { AuthManager } = require('./lib/auth');
 const { GoodreadsService, canonicalSeriesKey } = require('./lib/goodreads');
 const { TranslatorService } = require('./lib/translator');
+const viProse = require('./public/js/vi-prose-polisher');
 
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -561,10 +562,15 @@ async function main() {
             ov.descSource = null;
           }
           if (ov.description && metadataMod.isMostlyVietnamese && !metadataMod.isMostlyVietnamese(ov.description)) {
-            const tr = await trService.translateToVi(ov.description);
+            const tr = await trService.translateToVi(ov.description, { kind: 'book' });
             if (tr?.translated && tr.translated !== ov.description) {
               ov.description = tr.translated;
               translatedCount++;
+            }
+          } else if (ov.description && viProse?.polishVietnameseBookProse) {
+            const polished = viProse.polishVietnameseBookProse(ov.description, { kind: 'book' });
+            if (polished && polished !== ov.description) {
+              ov.description = polished;
             }
           }
           ov.updatedAt = Date.now();
@@ -612,10 +618,15 @@ async function main() {
             ov.description =
               'Khi Quốc vương kế vị xứ Bohemia tìm cách thu hồi bức ảnh nhạy cảm từ nữ danh ca opera tài sắc Irene Adler, thám tử Sherlock Holmes cùng bác sĩ Watson bước vào cuộc đấu trí khó quên giữa lòng Luân Đôn thời Victoria. (Bản mẫu cổ điển thuộc phạm vi công cộng để bạn trải nghiệm ngay hiệu ứng lật gập trang 3D, bút S Pen, tùy chỉnh phông chữ & từ điển Anh–Việt trên PaperInk.)';
           } else if (ov.description && metadataMod.isMostlyVietnamese && !metadataMod.isMostlyVietnamese(ov.description)) {
-            const tr = await trService.translateToVi(ov.description);
+            const tr = await trService.translateToVi(ov.description, { kind: 'book' });
             if (tr?.translated && tr.translated !== ov.description) {
               ov.description = tr.translated;
               translatedCount++;
+            }
+          } else if (ov.description && viProse?.polishVietnameseBookProse) {
+            const polished = viProse.polishVietnameseBookProse(ov.description, { kind: 'book' });
+            if (polished && polished !== ov.description) {
+              ov.description = polished;
             }
           }
           const isStaleSchema = Number(ov.metaSchema || 0) < currentSchema;
@@ -714,48 +725,67 @@ async function main() {
           );
         };
 
-        // Translate all server library descriptions in library-index.json so PC & mobile never receive raw English descriptions
-        const libBooksToTranslate = (Array.isArray(library.allRawBooks) && library.allRawBooks.length ? library.allRawBooks : library.books || []).filter(
+        // Translate & polish all server library descriptions in library-index.json so PC & mobile always receive refined Vietnamese
+        const allServerRecords = Array.isArray(library.allRawBooks) && library.allRawBooks.length ? library.allRawBooks : library.books || [];
+        const libBooksToTranslate = allServerRecords.filter(
           (b) => b && b.description && metadataMod.isMostlyVietnamese && !metadataMod.isMostlyVietnamese(b.description)
         );
         let libTranslatedCount = 0;
+        let libPolishedCount = 0;
         if (libBooksToTranslate.length > 0) {
           await translateBatchPool(libBooksToTranslate, async (b) => {
-            const tr = await trService.translateToVi(b.description);
+            const tr = await trService.translateToVi(b.description, { kind: 'book' });
             if (tr?.translated && tr.translated !== b.description) {
               b.description = tr.translated;
               libTranslatedCount++;
               translatedCount++;
             }
           });
-          // Propagate translated descriptions to unique booksById view and persist library-index.json
-          for (const ub of library.books || []) {
-            if (ub && ub.description && metadataMod.isMostlyVietnamese && !metadataMod.isMostlyVietnamese(ub.description)) {
-              const matchRaw = library.booksById?.get(ub.id);
-              if (matchRaw?.description && metadataMod.isMostlyVietnamese(matchRaw.description)) {
-                ub.description = matchRaw.description;
-              } else {
-                const tr = await trService.translateToVi(ub.description);
-                if (tr?.translated && tr.translated !== ub.description) {
-                  ub.description = tr.translated;
-                  libTranslatedCount++;
-                }
-              }
+        }
+        // Polish Vietnamese phrasing across every server book record
+        if (viProse?.polishVietnameseBookProse) {
+          for (const b of allServerRecords) {
+            if (!b || !b.description) continue;
+            const polished = viProse.polishVietnameseBookProse(b.description, { kind: 'book' });
+            if (polished && polished !== b.description) {
+              b.description = polished;
+              libPolishedCount++;
             }
           }
-          if (libTranslatedCount > 0 && typeof library.saveIndex === 'function') {
-            await library.saveIndex().catch(() => {});
+        }
+        // Sync updated descriptions into unique library.books view & persist library-index.json
+        for (const ub of library.books || []) {
+          if (!ub || !ub.description) continue;
+          const matchRaw = library.booksById?.get(ub.id);
+          if (matchRaw?.description && matchRaw.description !== ub.description) {
+            ub.description = matchRaw.description;
+            libPolishedCount++;
+          } else if (metadataMod.isMostlyVietnamese && !metadataMod.isMostlyVietnamese(ub.description)) {
+            const tr = await trService.translateToVi(ub.description, { kind: 'book' });
+            if (tr?.translated && tr.translated !== ub.description) {
+              ub.description = tr.translated;
+              libTranslatedCount++;
+            }
+          } else if (viProse?.polishVietnameseBookProse) {
+            const polished = viProse.polishVietnameseBookProse(ub.description, { kind: 'book' });
+            if (polished && polished !== ub.description) {
+              ub.description = polished;
+              libPolishedCount++;
+            }
           }
         }
+        if ((libTranslatedCount > 0 || libPolishedCount > 0) && typeof library.saveIndex === 'function') {
+          await library.saveIndex().catch(() => {});
+        }
 
-        // Also translate cached Goodreads book & series descriptions in goodreads-cache.json
+        // Also translate & polish cached Goodreads book & series descriptions in goodreads-cache.json
         if (goodreads?.cache) {
           let grCacheUpdated = 0;
           const grBookEntries = Object.values(goodreads.cache.books || {}).filter(
             (v) => v && v.description && metadataMod.isMostlyVietnamese && !metadataMod.isMostlyVietnamese(v.description)
           );
           await translateBatchPool(grBookEntries, async (v) => {
-            const tr = await trService.translateToVi(v.description);
+            const tr = await trService.translateToVi(v.description, { kind: 'book' });
             if (tr?.translated && tr.translated !== v.description) {
               v.descriptionOrig = v.descriptionOrig || v.description;
               v.description = tr.translated;
@@ -763,11 +793,21 @@ async function main() {
               translatedCount++;
             }
           });
+          if (viProse?.polishVietnameseBookProse) {
+            for (const v of Object.values(goodreads.cache.books || {})) {
+              if (!v || !v.description) continue;
+              const polished = viProse.polishVietnameseBookProse(v.description, { kind: 'book' });
+              if (polished && polished !== v.description) {
+                v.description = polished;
+                grCacheUpdated++;
+              }
+            }
+          }
           const grSeriesEntries = Object.values(goodreads.cache.series || {}).filter(
             (v) => v && v.description && metadataMod.isMostlyVietnamese && !metadataMod.isMostlyVietnamese(v.description)
           );
           await translateBatchPool(grSeriesEntries, async (v) => {
-            const tr = await trService.translateToVi(v.description);
+            const tr = await trService.translateToVi(v.description, { kind: 'series' });
             if (tr?.translated && tr.translated !== v.description) {
               v.descriptionOrig = v.descriptionOrig || v.description;
               v.description = tr.translated;
@@ -775,16 +815,109 @@ async function main() {
               translatedCount++;
             }
           });
+          for (const [sk, v] of Object.entries(goodreads.cache.series || {})) {
+            if (!v) continue;
+            const curatedS = viProse?.getCuratedSeriesDescriptionVi ? viProse.getCuratedSeriesDescriptionVi(v.name || sk) : '';
+            if (curatedS && v.description !== curatedS) {
+              v.description = curatedS;
+              v.source = v.seriesUrl ? 'goodreads+curated-vi' : 'curated-vi';
+              grCacheUpdated++;
+            } else if (v.description && viProse?.polishVietnameseBookProse) {
+              const polished = viProse.polishVietnameseBookProse(v.description, { kind: 'series' });
+              if (polished && polished !== v.description) {
+                v.description = polished;
+                grCacheUpdated++;
+              }
+            }
+          }
           if (grCacheUpdated > 0 && typeof goodreads.saveCache === 'function') {
             await goodreads.saveCache().catch(() => {});
           }
         }
 
-        // Translate any non-manual series descriptions saved in English or mixed bilingual text
-        const sMeta = stateStore.state.seriesMeta || {};
-        for (const sm of Object.values(sMeta)) {
+        // Upgrade, translate & polish all non-manual seriesMeta entries + ensure every active series has a clean literary overview
+        if (!stateStore.state.seriesMeta) stateStore.state.seriesMeta = {};
+        const sMeta = stateStore.state.seriesMeta;
+        const activeSeriesByKey = new Map();
+        const collectActiveSeries = (b) => {
+          const sName = String(b?.series || '').trim();
+          if (!sName) return;
+          const sk = canonicalSeriesKey(sName);
+          if (!sk) return;
+          if (!activeSeriesByKey.has(sk)) {
+            activeSeriesByKey.set(sk, { name: sName, books: [] });
+          }
+          activeSeriesByKey.get(sk).books.push(b);
+        };
+        for (const b of library.books || []) collectActiveSeries(b);
+        for (const [id, ov] of Object.entries(ovMap)) {
+          if (ov && !library.getBook(id)) collectActiveSeries(ov);
+        }
+
+        // Prune obsolete non-manual junk / duplicate alias seriesMeta keys that have no active books
+        const obsoleteJunkKeys = new Set([
+          'magic &',
+          'correspondent a',
+          'five gilded age stories inspired',
+          'terry mccaleb 01',
+          'dallas',
+          'eve dallas',
+          'ana and din',
+          'after',
+          'homefront sleuths cozy',
+          'william warwick chronicle',
+          "detective roger 'sami' kierce",
+          "antique hunter's",
+          'secret, book and scone',
+          'harry bosch',
+        ]);
+        for (const sk of Object.keys(sMeta)) {
+          if (sMeta[sk]?.manual) continue;
+          if (obsoleteJunkKeys.has(sk) && !activeSeriesByKey.has(sk)) {
+            delete sMeta[sk];
+            updatedOverrides++;
+          }
+        }
+
+        // Ensure every active series with a curated literary Vietnamese overview gets populated in seriesMeta
+        for (const [sk, info] of activeSeriesByKey.entries()) {
+          const existing = sMeta[sk];
+          if (existing?.manual) continue;
+          const curatedDesc = viProse?.getCuratedSeriesDescriptionVi
+            ? viProse.getCuratedSeriesDescriptionVi(info.name)
+            : '';
+          if (curatedDesc) {
+            const synth = metadataMod.synthesizeSeriesOverview
+              ? metadataMod.synthesizeSeriesOverview(info.name, info.books)
+              : null;
+            const prevDesc = existing?.description || '';
+            sMeta[sk] = {
+              ...(existing || {}),
+              name: info.name,
+              author: synth?.author && !/^unknown/i.test(synth.author) ? synth.author : existing?.author || '',
+              genres: synth?.genres?.length ? synth.genres : existing?.genres || ['General Fiction'],
+              tags: synth?.tags?.length ? synth.tags : existing?.tags || ['Theo bộ'],
+              description: curatedDesc,
+              source: existing?.seriesUrl ? 'goodreads+curated-vi' : 'curated-vi',
+              enrichedOnline: true,
+              manual: false,
+              updatedAt: Date.now(),
+            };
+            if (prevDesc !== curatedDesc) updatedOverrides++;
+          }
+        }
+
+        for (const [sk, sm] of Object.entries(sMeta)) {
           if (!sm || sm.manual || !sm.description) continue;
-          // Normalize leftover raw English genre phrases inside synthesized intros before checking Vietnamese purity
+          const curatedDesc = viProse?.getCuratedSeriesDescriptionVi
+            ? viProse.getCuratedSeriesDescriptionVi(sm.name || sk)
+            : '';
+          if (curatedDesc && sm.description !== curatedDesc) {
+            sm.description = curatedDesc;
+            sm.updatedAt = Date.now();
+            updatedOverrides++;
+            continue;
+          }
           if (metadataMod.getGenreLabelVi) {
             for (const gKey of Object.keys(metadataMod.GENRE_LABELS_VI || {})) {
               if (sm.description.includes(gKey)) {
@@ -795,7 +928,7 @@ async function main() {
             }
           }
           if (metadataMod.isMostlyVietnamese && !metadataMod.isMostlyVietnamese(sm.description)) {
-            const tr = await trService.translateToVi(sm.description);
+            const tr = await trService.translateToVi(sm.description, { kind: 'series' });
             if (tr?.translated && tr.translated !== sm.description) {
               sm.description = tr.translated;
               sm.updatedAt = Date.now();
@@ -803,8 +936,16 @@ async function main() {
               translatedCount++;
             }
           }
+          if (viProse?.polishVietnameseBookProse) {
+            const polished = viProse.polishVietnameseBookProse(sm.description, { kind: 'series' });
+            if (polished && polished !== sm.description) {
+              sm.description = polished;
+              sm.updatedAt = Date.now();
+              updatedOverrides++;
+            }
+          }
         }
-        if (updatedOverrides > 0 || libTranslatedCount > 0) {
+        if (updatedOverrides > 0 || libTranslatedCount > 0 || libPolishedCount > 0) {
           stateStore.state.updatedAt = Date.now();
           await stateStore.flush().catch(() => {});
           cloudSync.syncPush().catch(() => {});
@@ -815,6 +956,7 @@ async function main() {
           purgedCache,
           updatedOverrides,
           translatedCount,
+          libPolishedCount,
           state: stateStore.getState(),
         });
         return;
@@ -1000,7 +1142,10 @@ async function main() {
           sendJson(res, 200, { ok: true, translated: '', cached: false, skipped: true });
           return;
         }
-        const result = await serverTranslator.translateToVi(text, { force: Boolean(body?.force) });
+        const result = await serverTranslator.translateToVi(text, {
+          force: Boolean(body?.force),
+          kind: body?.kind === 'series' ? 'series' : 'book',
+        });
         sendJson(res, 200, result);
         return;
       }

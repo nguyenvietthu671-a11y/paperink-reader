@@ -119,8 +119,8 @@ test('getGenreLabelVi returns Vietnamese labels for canonical genres and synthes
     },
   ]);
   assert.equal(metadata.isMostlyVietnamese(ov1.description), true);
-  assert.match(ov1.description, /là bộ truyện/);
-  assert.match(ov1.description, /Trinh thám & Điều tra/);
+  assert.match(ov1.description, /là bộ (?:truyện|tiểu thuyết)/);
+  assert.match(ov1.description, /Trinh thám/i);
   assert.doesNotMatch(ov1.description, /is a .* series/i);
 
   const ov2 = metadata.synthesizeSeriesOverview('Sherlock Holmes', [
@@ -133,7 +133,7 @@ test('getGenreLabelVi returns Vietnamese labels for canonical genres and synthes
     },
   ]);
   assert.equal(metadata.isMostlyVietnamese(ov2.description), true);
-  assert.match(ov2.description, /Nội dung mở đầu/);
+  assert.match(ov2.description, /Mở đầu với tập #1|Nội dung mở đầu/);
 });
 
 test('demo book, Goodreads series fallback, translator chunking, and Author folders wiring are in place', () => {
