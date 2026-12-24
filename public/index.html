@@ -488,16 +488,22 @@
       </div>
     </header>
 
-    <!-- Samsung Notes-Style Expandable Pen Settings & Curated Color Palette Panel -->
+    <!-- Samsung Notes One UI Expandable Pen Settings & Color Popover -->
     <div id="pen-detail-panel" class="pen-detail-panel glass-chrome" role="dialog" aria-label="Tùy chỉnh nét bút và bảng màu S Pen">
       <div class="pen-detail-head">
         <div class="pen-detail-title-wrap">
+          <span id="pen-detail-dot" class="pen-detail-dot" aria-hidden="true"></span>
           <strong id="pen-detail-title">Bút máy</strong>
-          <span class="pen-detail-sub">Chạm vào loại bút lần nữa để ẩn/hiện</span>
+          <span id="pen-detail-meta" class="pen-detail-meta tabular">2.4px · 96%</span>
         </div>
-        <button class="pen-mini-btn" id="pen-detail-close" type="button" aria-label="Thu gọn bảng bút">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
-        </button>
+        <div class="pen-detail-head-actions">
+          <button class="pen-mini-btn danger sn-clear-pill" id="pen-clear-btn" type="button" title="Xóa toàn bộ nét viết trên trang này" aria-label="Xóa trang viết">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+          </button>
+          <button class="pen-mini-btn sn-close-btn" id="pen-detail-close" type="button" title="Đóng bảng tùy chỉnh" aria-label="Thu gọn bảng bút">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+        </div>
       </div>
 
       <!-- Live Samsung Notes Ink Wave Preview -->
@@ -505,7 +511,19 @@
         <canvas id="pen-preview-canvas" class="pen-preview-canvas" aria-label="Xem trước nét bút"></canvas>
       </div>
 
-      <!-- Stroke Width & Opacity Controls -->
+      <!-- Clean One UI 2-Tab Switcher (keeps popover airy & uncluttered) -->
+      <div id="pen-detail-tabs" class="sn-detail-tabs" role="tablist" aria-label="Chuyển mục tùy chỉnh bút">
+        <button class="sn-detail-tab active" data-pen-tab="stroke" role="tab" aria-selected="true" type="button">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3 17c4-8 6 4 10-4s4 4 8-4"/></svg>
+          <span>Nét &amp; Nắn thẳng</span>
+        </button>
+        <button class="sn-detail-tab" data-pen-tab="color" role="tab" aria-selected="false" type="button">
+          <span class="rainbow-wheel sn-tab-wheel" aria-hidden="true"></span>
+          <span>Màu &amp; Quang phổ</span>
+        </button>
+      </div>
+
+      <!-- Stroke Width, Opacity & Hold-to-Straighten Controls -->
       <div id="pen-stroke-controls" class="pen-detail-block">
         <div class="pen-quick-sizes" role="group" aria-label="Cỡ nét nhanh">
           <button class="pen-size-btn" data-pensize="1.2" type="button" title="Siêu mảnh (1.2)"><span style="width:4px;height:4px"></span></button>
@@ -515,15 +533,17 @@
           <button class="pen-size-btn" data-pensize="8.0" type="button" title="Rất đậm (8.0)"><span style="width:16px;height:16px"></span></button>
         </div>
 
-        <div class="pen-slider-row">
-          <label for="pen-width-slider">Độ dày</label>
-          <input id="pen-width-slider" class="apple-range pen-compact-range" type="range" min="0.8" max="12" step="0.2" value="2.4" />
-          <span id="pen-width-val" class="tabular">2.4px</span>
-        </div>
-        <div class="pen-slider-row">
-          <label for="pen-opacity-slider">Độ đậm</label>
-          <input id="pen-opacity-slider" class="apple-range pen-compact-range" type="range" min="15" max="100" step="1" value="96" />
-          <span id="pen-opacity-val" class="tabular">96%</span>
+        <div class="sn-sliders-card">
+          <div class="pen-slider-row">
+            <label for="pen-width-slider">Độ dày</label>
+            <input id="pen-width-slider" class="apple-range pen-compact-range" type="range" min="0.8" max="12" step="0.2" value="2.4" />
+            <span id="pen-width-val" class="tabular">2.4px</span>
+          </div>
+          <div class="pen-slider-row">
+            <label for="pen-opacity-slider">Độ đậm</label>
+            <input id="pen-opacity-slider" class="apple-range pen-compact-range" type="range" min="15" max="100" step="1" value="96" />
+            <span id="pen-opacity-val" class="tabular">96%</span>
+          </div>
         </div>
 
         <div id="pen-hold-straight-box" class="pen-straight-card">
@@ -556,24 +576,27 @@
           <button class="seg-opt active" data-eraser-mode="stroke" type="button">Tẩy theo nét</button>
           <button class="seg-opt" data-eraser-mode="area" type="button">Tẩy vùng</button>
         </div>
-        <div class="pen-slider-row" style="margin-top:8px">
-          <label for="pen-eraser-size">Cỡ tẩy</label>
-          <input id="pen-eraser-size" class="apple-range pen-compact-range" type="range" min="10" max="44" step="2" value="18" />
-          <span id="pen-eraser-size-val" class="tabular">18px</span>
+        <div class="sn-sliders-card">
+          <div class="pen-slider-row">
+            <label for="pen-eraser-size">Cỡ tẩy</label>
+            <input id="pen-eraser-size" class="apple-range pen-compact-range" type="range" min="10" max="44" step="2" value="18" />
+            <span id="pen-eraser-size-val" class="tabular">18px</span>
+          </div>
         </div>
+        <button class="apple-pill-btn secondary small danger-text sn-erase-all-btn" id="pen-eraser-clear-btn" type="button">Xóa toàn bộ nét trang này</button>
       </div>
 
       <!-- Lasso Selection Guide & Actions -->
       <div id="pen-lasso-controls" class="pen-detail-block hidden">
-        <p class="lasso-detail-hint">Khoanh vòng tròn quanh chữ viết tay để chọn. Sau khi chọn, kéo vùng để di chuyển, kéo 4 góc để phóng to/thu nhỏ, kéo nút tròn phía trên để xoay.</p>
+        <p class="lasso-detail-hint">Khoanh vòng quanh chữ viết tay để chọn. Kéo để di chuyển, kéo 4 góc để đổi cỡ, kéo nút tròn phía trên để xoay.</p>
         <div class="lasso-detail-actions">
-          <button class="apple-pill-btn secondary small" id="pen-lasso-select-all" type="button">Chọn tất cả nét trang này</button>
+          <button class="apple-pill-btn secondary small" id="pen-lasso-select-all" type="button">Chọn tất cả nét</button>
           <button class="apple-pill-btn secondary small danger-text" id="pen-lasso-delete-sel" type="button">Xóa vùng chọn</button>
         </div>
       </div>
 
       <!-- Curated Color Palettes + Interactive 360° Spectrum Wheel -->
-      <div id="pen-colors-section" class="pen-detail-block">
+      <div id="pen-colors-section" class="pen-detail-block hidden">
         <div class="pen-pal-head">
           <span class="pen-pal-label">Bảng màu &amp; Vòng quang phổ</span>
           <span id="pen-custom-hex" class="pen-active-hex-pill tabular">Auto</span>
@@ -610,8 +633,11 @@
       </div>
 
       <!-- Favorite Pens Quick Strip -->
-      <div class="pen-detail-block">
-        <div class="pen-pal-label" style="margin-bottom:6px">Bút yêu thích (chọn nhanh 1 chạm)</div>
+      <div id="pen-favorites-section" class="pen-detail-block sn-fav-block">
+        <div class="pen-pal-head">
+          <span class="pen-pal-label">Bút yêu thích</span>
+          <span class="sn-fav-hint">Chạm để dùng ngay</span>
+        </div>
         <div id="pen-favorites-row" class="pen-favorites-row"></div>
       </div>
     </div>
@@ -629,7 +655,7 @@
         </button>
       </div>
       <div id="spen-pill-ink-tools" class="spen-pill-ink-tools">
-        <button class="spen-pill-main" id="spen-pill-open-btn" type="button" title="Mở bảng ngòi bút &amp; vòng quang phổ màu">
+        <button class="spen-pill-main" id="spen-pill-open-btn" type="button" title="Mở thanh bút Samsung Notes">
           <span id="spen-pill-color-dot" class="spen-pill-color-dot"></span>
           <span id="spen-pill-tool-name" class="spen-pill-tool-name">Máy</span>
         </button>
@@ -642,50 +668,113 @@
       </div>
     </div>
 
-    <!-- Samsung Notes-Style 6-Pen Floating S Pen Toolbar (Viewport-safe, zero horizontal overflow!) -->
-    <div id="pen-toolbar" class="pen-toolbar glass-chrome" role="toolbar" aria-label="Thanh bút S Pen ghi chú trực tiếp">
-      <div class="pen-row-top">
-        <div class="pen-tools-group" role="group" aria-label="Chọn loại bút">
-          <button class="pen-tool-btn active" data-pentool="fountain" type="button" title="Bút máy (Fountain Pen — thanh đậm theo góc ngòi & lực nhấn)">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="1.6"/></svg>
+    <!-- Samsung Notes One UI Floating S Pen Toolbar (Illustrated Color-Tinted Nibs, Pinned Actions, Zero Overflow!) -->
+    <div id="pen-toolbar" class="pen-toolbar glass-chrome" role="toolbar" aria-label="Thanh bút Samsung Notes S Pen">
+      <div class="sn-toolbar-main">
+        <div class="pen-tools-group sn-pen-rack" role="group" aria-label="Chọn loại bút">
+          <!-- Fountain Pen (Bút máy) -->
+          <button class="pen-tool-btn sn-nib-btn active" data-pentool="fountain" type="button" title="Bút máy (Chạm lần nữa để chỉnh cỡ nét &amp; màu)">
+            <svg class="sn-pen-svg" viewBox="0 0 28 36" fill="none" aria-hidden="true">
+              <path class="nib-metal" d="M14 2.5L9.4 13.8L11.2 18.2H16.8L18.6 13.8L14 2.5Z" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/>
+              <line x1="14" y1="3.2" x2="14" y2="12.2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+              <circle cx="14" cy="13.2" r="1.45" class="nib-ink"/>
+              <rect x="9.6" y="18.2" width="8.8" height="3.2" rx="1.1" class="nib-ink"/>
+              <path class="nib-body" d="M9.6 21.4H18.4L19.4 35.5H8.6L9.6 21.4Z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+              <rect x="10.2" y="25.2" width="7.6" height="3" rx="1" class="nib-ink" opacity="0.88"/>
+            </svg>
+            <span class="sn-nib-dot" aria-hidden="true"></span>
           </button>
-          <button class="pen-tool-btn" data-pentool="ballpoint" type="button" title="Bút bi (Ballpoint — nét đều sắc nét)">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
+
+          <!-- Ballpoint Pen (Bút bi) -->
+          <button class="pen-tool-btn sn-nib-btn" data-pentool="ballpoint" type="button" title="Bút bi (Nét đều sắc nét — chạm lần nữa để tùy chỉnh)">
+            <svg class="sn-pen-svg" viewBox="0 0 28 36" fill="none" aria-hidden="true">
+              <circle cx="14" cy="3.6" r="1.5" class="nib-ink"/>
+              <path class="nib-metal" d="M14 4.8L11.6 12.2H16.4L14 4.8Z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+              <path class="nib-body" d="M10.8 12.2H17.2L18.3 20.6H9.7L10.8 12.2Z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+              <path class="nib-ink" d="M9.7 20.6H18.3L18.9 35.5H9.1L9.7 20.6Z" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round"/>
+              <line x1="11.8" y1="24.5" x2="16.2" y2="24.5" stroke="#fff" stroke-width="1.2" stroke-linecap="round" opacity="0.65"/>
+            </svg>
+            <span class="sn-nib-dot" aria-hidden="true"></span>
           </button>
-          <button class="pen-tool-btn" data-pentool="calligraphy" type="button" title="Bút thư pháp (Calligraphy Brush — nét cọ nghệ thuật)">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><line x1="16" y1="8" x2="2" y2="22"/><line x1="17.5" y1="15" x2="9" y2="15"/></svg>
+
+          <!-- Calligraphy Brush (Bút thư pháp) -->
+          <button class="pen-tool-btn sn-nib-btn" data-pentool="calligraphy" type="button" title="Bút thư pháp (Nét cọ thanh đậm — chạm lần nữa để tùy chỉnh)">
+            <svg class="sn-pen-svg" viewBox="0 0 28 36" fill="none" aria-hidden="true">
+              <path class="nib-ink" d="M14 2.4C11.4 6.2 9.4 10.6 10.2 15.2H17.8C18.6 10.6 16.6 6.2 14 2.4Z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+              <rect x="9.8" y="15.2" width="8.4" height="4.4" rx="1.2" class="nib-metal" stroke="currentColor" stroke-width="1.2"/>
+              <path class="nib-body" d="M10.4 19.6H17.6L18.6 35.5H9.4L10.4 19.6Z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+              <rect x="11.2" y="23.5" width="5.6" height="6.2" rx="2.4" class="nib-ink" opacity="0.85"/>
+            </svg>
+            <span class="sn-nib-dot" aria-hidden="true"></span>
           </button>
-          <button class="pen-tool-btn" data-pentool="pencil" type="button" title="Bút chì (Graphite Pencil — vân than mềm)">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+
+          <!-- Graphite Pencil (Bút chì) -->
+          <button class="pen-tool-btn sn-nib-btn" data-pentool="pencil" type="button" title="Bút chì (Vân than tự nhiên — chạm lần nữa để tùy chỉnh)">
+            <svg class="sn-pen-svg" viewBox="0 0 28 36" fill="none" aria-hidden="true">
+              <path d="M14 3L12.1 8.4H15.9L14 3Z" class="nib-ink"/>
+              <path class="nib-wood" d="M12.1 8.4L9.2 16.4H18.8L15.9 8.4H12.1Z" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round"/>
+              <path class="nib-ink" d="M9.2 16.4L11.6 18.2L14 16.4L16.4 18.2L18.8 16.4V35.5H9.2V16.4Z" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round"/>
+              <line x1="12.4" y1="18.2" x2="12.4" y2="35" stroke="#fff" stroke-width="1" opacity="0.38"/>
+              <line x1="15.6" y1="18.2" x2="15.6" y2="35" stroke="#000" stroke-width="1" opacity="0.22"/>
+            </svg>
+            <span class="sn-nib-dot" aria-hidden="true"></span>
           </button>
-          <button class="pen-tool-btn" data-pentool="highlighter" type="button" title="Bút dạ quang (Chisel Highlighter — kẻ & nhấn giữ 0.3s để nắn thẳng dòng)">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>
+
+          <!-- Chisel Highlighter (Bút dạ quang) -->
+          <button class="pen-tool-btn sn-nib-btn" data-pentool="highlighter" type="button" title="Bút dạ quang (Kẻ &amp; giữ yên để nắn thẳng dòng)">
+            <svg class="sn-pen-svg" viewBox="0 0 28 36" fill="none" aria-hidden="true">
+              <path class="nib-ink" d="M9.8 6.8L18.2 3.2V12.2H9.8V6.8Z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+              <path class="nib-body" d="M8.6 12.2H19.4L20.6 17.5V35.5H7.4V17.5L8.6 12.2Z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+              <rect x="9.6" y="19.5" width="8.8" height="10.2" rx="2" class="nib-ink" opacity="0.92"/>
+            </svg>
+            <span class="sn-nib-dot" aria-hidden="true"></span>
           </button>
-          <button class="pen-tool-btn" data-pentool="eraser" type="button" title="Tẩy (Hoặc ấn nút trên thân S Pen để chuyển sang tẩy)">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
+
+          <span class="sn-vdiv" aria-hidden="true"></span>
+
+          <!-- Two-Tone Block Eraser (Tẩy) -->
+          <button class="pen-tool-btn sn-util-btn" data-pentool="eraser" type="button" title="Tẩy (Chạm lần nữa để chọn tẩy nét/tẩy vùng · Hoặc ấn nút thân S Pen)">
+            <svg class="sn-pen-svg sn-eraser-svg" viewBox="0 0 28 36" fill="none" aria-hidden="true">
+              <path class="nib-eraser-rubber" d="M8.4 10.2C8.4 7.8 10.3 6 12.7 6H15.3C17.7 6 19.6 7.8 19.6 10.2V17.8H8.4V10.2Z" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/>
+              <path class="nib-body" d="M7.6 17.8H20.4V35.5H7.6V17.8Z" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/>
+              <line x1="10.6" y1="22.8" x2="17.4" y2="22.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" opacity="0.45"/>
+              <line x1="10.6" y1="26.4" x2="15.4" y2="26.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" opacity="0.32"/>
+            </svg>
           </button>
-          <button class="pen-tool-btn" data-pentool="lasso" type="button" title="Lasso khoanh vùng chọn chữ viết tay (Di chuyển, Phóng to/Thu nhỏ, Xoay)">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 22a5 5 0 0 1-2-4"/><path d="M3.3 14A6.8 6.8 0 0 1 2 10c0-4.4 4.5-8 10-8s10 3.6 10 8-4.5 8-10 8a12 12 0 0 1-5-1"/><circle cx="5" cy="16" r="2"/></svg>
+
+          <!-- Lasso Selection (Khoanh vùng) -->
+          <button class="pen-tool-btn sn-util-btn" data-pentool="lasso" type="button" title="Khoanh vùng Lasso (Di chuyển, Phóng to/Thu nhỏ, Xoay chữ viết tay)">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <ellipse cx="12" cy="10.2" rx="8.2" ry="6.2" stroke-dasharray="3.2 2.6"/>
+              <circle cx="6.2" cy="16.4" r="2.2" fill="var(--accent)" stroke="currentColor" stroke-width="1.4"/>
+              <path d="M7.8 18.2c.6 1.5 1.8 2.4 3.4 2.6"/>
+            </svg>
           </button>
         </div>
 
-        <div class="pen-actions-group">
+        <span class="sn-vdiv sn-vdiv-actions" aria-hidden="true"></span>
+
+        <div class="pen-actions-group sn-pinned-actions">
           <button class="pen-mini-btn" id="pen-undo-btn" type="button" title="Hoàn tác" aria-label="Hoàn tác">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
           </button>
           <button class="pen-mini-btn" id="pen-redo-btn" type="button" title="Làm lại" aria-label="Làm lại">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>
           </button>
-          <button class="pen-mini-btn danger" id="pen-clear-btn" type="button" title="Xóa toàn bộ nét trên trang này" aria-label="Xóa trang viết">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
-          </button>
-          <button class="pen-mini-btn pen-collapse-btn" id="pen-done-btn" type="button" title="Thu gọn thanh bút (S Pen vẫn giữ nguyên chế độ)" aria-label="Thu gọn thanh bút">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+          <button class="pen-mini-btn pen-collapse-btn" id="pen-done-btn" type="button" title="Thu gọn thanh bút (S Pen vẫn sẵn sàng viết)" aria-label="Thu gọn thanh bút">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
           </button>
         </div>
       </div>
 
-      <div class="pen-row-bottom">
+      <div class="sn-toolbar-sub">
+        <div class="spen-mode-seg toolbar-mode-seg" role="radiogroup" aria-label="Chế độ S Pen">
+          <button class="spen-mode-btn active" data-spen-mode="ink" type="button" title="S Pen dùng để viết &amp; vẽ">Dùng bút</button>
+          <button class="spen-mode-btn" data-spen-mode="text" type="button" title="S Pen dùng để bôi đen tra từ &amp; nhập chữ">Nhập chữ</button>
+        </div>
+
+        <span class="sn-vdiv sn-vdiv-sub" aria-hidden="true"></span>
+
         <div class="pen-colors-strip-wrap">
           <div id="pen-quick-colors" class="pen-colors-group" role="group" aria-label="Chọn nhanh màu mực"></div>
           <button class="pen-spectrum-trigger" id="pen-spectrum-btn" type="button" title="Chọn màu theo vòng quang phổ" aria-label="Mở vòng quang phổ chọn màu">
@@ -693,17 +782,11 @@
           </button>
         </div>
 
-        <div class="pen-right-pills">
-          <button class="pen-chip-btn pen-expand-btn" id="pen-expand-btn" type="button" title="Cỡ nét, bảng màu &amp; vòng quang phổ">
-            <span id="pen-expand-dot" class="pen-expand-dot"></span>
-            <span id="pen-expand-val" class="tabular">2.4</span>
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>
-          </button>
-          <div class="spen-mode-seg toolbar-mode-seg" role="radiogroup" aria-label="Chế độ S Pen">
-            <button class="spen-mode-btn active" data-spen-mode="ink" type="button" title="S Pen dùng để viết &amp; vẽ">Dùng bút</button>
-            <button class="spen-mode-btn" data-spen-mode="text" type="button" title="S Pen dùng để bôi đen tra từ &amp; nhập chữ">Nhập chữ</button>
-          </div>
-        </div>
+        <button class="pen-chip-btn pen-expand-btn" id="pen-expand-btn" type="button" title="Mở bảng chỉnh cỡ nét, nắn thẳng &amp; màu mực">
+          <span id="pen-expand-dot" class="pen-expand-dot"></span>
+          <span id="pen-expand-val" class="tabular">2.4</span>
+          <svg class="sn-expand-chev" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>
+        </button>
       </div>
     </div>
 

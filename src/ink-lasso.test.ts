@@ -178,9 +178,16 @@ test('HTML & JS hooks exist for Lasso, S Pen button toggle, per-file pen prefs, 
   assert.match(html, /id="set-para-gap"[^>]*max="3\.5"/);
   assert.ok(html.includes('id="pen-hold-straight-toggle"'));
   assert.ok(html.includes('id="pen-hold-straight-sec"'));
+  assert.ok(html.includes('class="sn-pen-svg"'));
+  assert.ok(html.includes('id="pen-detail-tabs"'));
+  assert.ok(html.includes('data-pen-tab="stroke"'));
+  assert.ok(html.includes('data-pen-tab="color"'));
+  assert.ok(html.includes('id="pen-eraser-clear-btn"'));
 
   const inkCanvasJs = fs.readFileSync(path.join(rootDir, 'public/js/ink-canvas.js'), 'utf8');
   assert.ok(inkCanvasJs.includes('snapCurrentStrokeStraight()'));
   assert.ok(inkCanvasJs.includes('this.holdStraightenEnabled && this.isDrawingPenTool(this.currentStroke.tool)'));
   assert.ok(inkCanvasJs.includes('this.getHoldStraightenMs()'));
+  assert.ok(inkCanvasJs.includes('syncPenNibColors()'));
+  assert.ok(inkCanvasJs.includes('setDetailTab('));
 });

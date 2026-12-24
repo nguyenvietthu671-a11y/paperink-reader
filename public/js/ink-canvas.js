@@ -393,6 +393,7 @@
 
       this.active = false;
       this.detailOpen = false;
+      this.detailTab = 'stroke'; // 'stroke' | 'color'
       // S-Pen 2 Modes: 'ink' (Dùng bút viết/highlight) vs 'text' (Nhập chữ & Bôi đen tra từ) — never forces quitting S-Pen!
       this.spenMode = localStorage.getItem('paperink_spen_mode') === 'text' ? 'text' : 'ink';
       this.sPenOnly = localStorage.getItem('paperink_spen_smart_mode') !== '0';
@@ -430,8 +431,8 @@
       this.toolPrefs = {
         fountain: { width: 2.4, opacity: 0.96, color: 'auto' },
         ballpoint: { width: 1.8, opacity: 0.98, color: '#0B57D0' },
-        calligraphy: { width: 3.8, opacity: 0.95, color: 'auto' },
-        pencil: { width: 2.8, opacity: 0.68, color: 'auto' },
+        calligraphy: { width: 3.8, opacity: 0.95, color: '#7627BB' },
+        pencil: { width: 2.8, opacity: 0.68, color: '#546E7A' },
         highlighter: { width: 4.4, opacity: 0.36, color: '#FDD835' },
         eraser: { width: 4.0, opacity: 1.0, color: 'auto' },
         lasso: { width: 2.4, opacity: 0.96, color: 'auto' },
@@ -840,6 +841,10 @@
         const availH = Math.max(180, safeBottomY - stageTop);
         const ratio = Math.min(1, Math.max(0.72, availH / naturalH));
         rv.style.setProperty('--pen-stage-scale', ratio.toFixed(4));
+        if (tbRect.height > 0 && this.detailPanel) {
+          const panelBottom = Math.max(96, Math.round(window.innerHeight - tbRect.top + 10));
+          this.detailPanel.style.setProperty('--pen-detail-bottom', `${panelBottom}px`);
+        }
         this.invalidateStageMetrics();
       });
     }
@@ -1047,8 +1052,43 @@
       this.detailPanel?.classList.toggle('open', this.detailOpen);
       document.getElementById('pen-expand-btn')?.classList.toggle('active', this.detailOpen);
       if (this.detailOpen) {
+        if (this.toolbar && this.detailPanel) {
+          const tbRect = this.toolbar.getBoundingClientRect();
+          if (tbRect.height > 0) {
+            const panelBottom = Math.max(96, Math.round(window.innerHeight - tbRect.top + 10));
+            this.detailPanel.style.setProperty('--pen-detail-bottom', `${panelBottom}px`);
+          }
+        }
         this.renderPreviewWave();
+        if (this.detailTab === 'color' && this.activePaletteId === 'spectrum' && this.spectrumWheel) {
+          requestAnimationFrame(() => {
+            this.spectrumWheel.setHex(resolveStrokeColor(this.color), true);
+            this.renderRecentColors();
+          });
+        }
       }
+      document.getElementById('pen-spectrum-btn')?.classList.toggle(
+        'active',
+        Boolean(this.detailOpen && this.detailTab === 'color' && this.activePaletteId === 'spectrum')
+      );
+    }
+
+    setDetailTab(tab) {
+      this.detailTab = tab === 'color' ? 'color' : 'stroke';
+      this.syncToolbarUI();
+    }
+
+    syncPenNibColors() {
+      const drawingTools = new Set(['fountain', 'ballpoint', 'calligraphy', 'pencil', 'highlighter']);
+      document.querySelectorAll('.pen-tool-btn[data-pentool]').forEach((btn) => {
+        const t = this.normalizeTool(btn.dataset.pentool);
+        if (!drawingTools.has(t)) return;
+        const rawColor =
+          t === this.tool
+            ? this.color
+            : this.toolPrefs?.[t]?.color || (t === 'highlighter' ? '#FDD835' : t === 'ballpoint' ? '#0B57D0' : 'auto');
+        btn.style.setProperty('--nib-ink', resolveStrokeColor(rawColor));
+      });
     }
 
     setSPenOnly(flag) {
@@ -2161,7 +2201,9 @@
 
       fullEl?.classList.toggle('hidden', isSpectrum);
       specPanel?.classList.toggle('hidden', !isSpectrum);
-      document.getElementById('pen-spectrum-btn')?.classList.toggle('active', Boolean(this.detailOpen && isSpectrum));
+      document
+        .getElementById('pen-spectrum-btn')
+        ?.classList.toggle('active', Boolean(this.detailOpen && this.detailTab === 'color' && isSpectrum));
 
       const makeDot = (c) => {
         const isAuto = c.hex === 'auto';
@@ -2315,30 +2357,48 @@
       document.querySelectorAll('.pen-tool-btn').forEach((btn) => {
         btn.classList.toggle('active', this.normalizeTool(btn.dataset.pentool) === effectiveTool);
       });
+      this.syncPenNibColors();
+
       const titleEl = document.getElementById('pen-detail-title');
       if (titleEl) {
         titleEl.textContent = this.barrelEraserActive
           ? 'Tẩy (Đang ấn nút S Pen)'
           : TOOL_META[this.tool]?.label || 'Bút S Pen';
       }
+      const metaEl = document.getElementById('pen-detail-meta');
+      if (metaEl) {
+        metaEl.textContent = isEraser
+          ? `${this.eraserMode === 'area' ? 'Vùng' : 'Theo nét'} · ${this.eraserSize}px`
+          : isLasso
+          ? 'Chọn & biến đổi'
+          : `${Number(this.width).toFixed(1)}px · ${Math.round(this.opacity * 100)}%`;
+      }
       const expandLbl = document.getElementById('pen-expand-val');
       if (expandLbl) {
         expandLbl.textContent = isEraser ? `${this.eraserSize}px` : isLasso ? 'Lasso' : `${Number(this.width).toFixed(1)}`;
       }
+      const dotBg = isEraser
+        ? 'repeating-linear-gradient(45deg,#999 0 3px,#f0f0f0 3px 6px)'
+        : isLasso
+        ? 'conic-gradient(from 45deg, var(--accent) 0 50%, var(--md-primary-container) 50%)'
+        : this.color === 'auto'
+        ? 'linear-gradient(135deg,#1d1d1f 50%,#e4dfd5 50%)'
+        : this.color;
       const swatchDot = document.getElementById('pen-expand-dot');
-      if (swatchDot) {
-        swatchDot.style.background = isLasso
-          ? 'conic-gradient(from 45deg, var(--accent) 0 50%, var(--md-primary-container) 50%)'
-          : this.color === 'auto'
-          ? 'linear-gradient(135deg,#1d1d1f 50%,#e4dfd5 50%)'
-          : this.color;
-      }
+      if (swatchDot) swatchDot.style.background = dotBg;
+      const detailDot = document.getElementById('pen-detail-dot');
+      if (detailDot) detailDot.style.background = dotBg;
+
       const delLassoBtn = document.getElementById('pen-lasso-delete-sel');
       if (delLassoBtn) delLassoBtn.disabled = !this.selectedStrokeIndices?.length;
       const undoBtn = document.getElementById('pen-undo-btn');
       const redoBtn = document.getElementById('pen-redo-btn');
+      const clearBtn = document.getElementById('pen-clear-btn');
+      const eraserClearBtn = document.getElementById('pen-eraser-clear-btn');
       if (undoBtn) undoBtn.disabled = this.undoStack.length === 0 && this.strokes.length === 0;
       if (redoBtn) redoBtn.disabled = this.redoStack.length === 0;
+      if (clearBtn) clearBtn.disabled = this.strokes.length === 0;
+      if (eraserClearBtn) eraserClearBtn.disabled = this.strokes.length === 0;
       this.syncQuickPillUI();
     }
 
@@ -2347,10 +2407,12 @@
       const isEraser = effectiveTool === 'eraser';
       const isLasso = effectiveTool === 'lasso';
       const isHighlighter = effectiveTool === 'highlighter';
+      const isDrawingPen = !isEraser && !isLasso;
 
       document.querySelectorAll('.pen-tool-btn').forEach((btn) => {
         btn.classList.toggle('active', this.normalizeTool(btn.dataset.pentool) === effectiveTool);
       });
+      this.syncPenNibColors();
 
       const titleEl = document.getElementById('pen-detail-title');
       if (titleEl) {
@@ -2358,15 +2420,27 @@
           ? 'Tẩy (Đang ấn nút S Pen)'
           : TOOL_META[this.tool]?.label || 'Bút S Pen';
       }
-
-      const swatchDot = document.getElementById('pen-expand-dot');
-      if (swatchDot) {
-        swatchDot.style.background = isLasso
-          ? 'conic-gradient(from 45deg, var(--accent) 0 50%, var(--md-primary-container) 50%)'
-          : this.color === 'auto'
-          ? 'linear-gradient(135deg,#1d1d1f 50%,#e4dfd5 50%)'
-          : this.color;
+      const metaEl = document.getElementById('pen-detail-meta');
+      if (metaEl) {
+        metaEl.textContent = isEraser
+          ? `${this.eraserMode === 'area' ? 'Vùng' : 'Theo nét'} · ${this.eraserSize}px`
+          : isLasso
+          ? 'Chọn & biến đổi'
+          : `${Number(this.width).toFixed(1)}px · ${Math.round(this.opacity * 100)}%`;
       }
+
+      const dotBg = isEraser
+        ? 'repeating-linear-gradient(45deg,#999 0 3px,#f0f0f0 3px 6px)'
+        : isLasso
+        ? 'conic-gradient(from 45deg, var(--accent) 0 50%, var(--md-primary-container) 50%)'
+        : this.color === 'auto'
+        ? 'linear-gradient(135deg,#1d1d1f 50%,#e4dfd5 50%)'
+        : this.color;
+      const swatchDot = document.getElementById('pen-expand-dot');
+      if (swatchDot) swatchDot.style.background = dotBg;
+      const detailDot = document.getElementById('pen-detail-dot');
+      if (detailDot) detailDot.style.background = dotBg;
+
       const expandLbl = document.getElementById('pen-expand-val');
       if (expandLbl) {
         expandLbl.textContent = isEraser ? `${this.eraserSize}px` : isLasso ? 'Lasso' : `${Number(this.width).toFixed(1)}`;
@@ -2394,12 +2468,20 @@
         btn.classList.toggle('active', Math.abs(parseFloat(btn.dataset.pensize) - this.width) < 0.35);
       });
 
-      // Toggle tool-specific rows
-      document.getElementById('pen-stroke-controls')?.classList.toggle('hidden', isEraser || isLasso);
+      // Toggle One UI popover tabs & tool-specific panels cleanly
+      const activeTab = this.detailTab === 'color' ? 'color' : 'stroke';
+      document.getElementById('pen-detail-tabs')?.classList.toggle('hidden', !isDrawingPen);
+      document.querySelectorAll('[data-pen-tab]').forEach((tabBtn) => {
+        const isAct = tabBtn.dataset.penTab === activeTab;
+        tabBtn.classList.toggle('active', isAct);
+        tabBtn.setAttribute('aria-selected', String(isAct));
+      });
+      document.getElementById('pen-stroke-controls')?.classList.toggle('hidden', !isDrawingPen || activeTab !== 'stroke');
+      document.getElementById('pen-colors-section')?.classList.toggle('hidden', !isDrawingPen || activeTab !== 'color');
+      document.getElementById('pen-favorites-section')?.classList.toggle('hidden', !isDrawingPen);
       document.getElementById('pen-eraser-controls')?.classList.toggle('hidden', !isEraser);
       document.getElementById('pen-lasso-controls')?.classList.toggle('hidden', !isLasso);
       document.getElementById('pen-highlighter-row')?.classList.toggle('hidden', !isHighlighter);
-      document.getElementById('pen-colors-section')?.classList.toggle('hidden', isEraser || isLasso);
 
       const delLassoBtn = document.getElementById('pen-lasso-delete-sel');
       if (delLassoBtn) delLassoBtn.disabled = !this.selectedStrokeIndices?.length;
@@ -2446,8 +2528,12 @@
       }
       const undoBtn = document.getElementById('pen-undo-btn');
       const redoBtn = document.getElementById('pen-redo-btn');
+      const clearBtn = document.getElementById('pen-clear-btn');
+      const eraserClearBtn = document.getElementById('pen-eraser-clear-btn');
       if (undoBtn) undoBtn.disabled = this.undoStack.length === 0 && this.strokes.length === 0;
       if (redoBtn) redoBtn.disabled = this.redoStack.length === 0;
+      if (clearBtn) clearBtn.disabled = this.strokes.length === 0;
+      if (eraserClearBtn) eraserClearBtn.disabled = this.strokes.length === 0;
 
       this.syncQuickPillUI();
       this.renderPaletteTabs();
@@ -2472,6 +2558,13 @@
         this.invalidateStageMetrics();
         if (this.active && this.bookId) this.updateStageClearance();
       });
+
+      // Sync dynamic 'auto' pen nib colors & preview wave whenever user switches Light/Sepia/Dark/AMOLED theme
+      const themeObs = new MutationObserver(() => {
+        this.syncPenNibColors();
+        if (this.detailOpen) this.renderPreviewWave();
+      });
+      themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
       // Close pen-detail-panel when tapping anywhere outside pen-detail-panel and pen-toolbar
       document.addEventListener('pointerdown', (e) => {
@@ -3168,12 +3261,13 @@
       document.getElementById('pen-spectrum-btn')?.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (this.detailOpen && this.activePaletteId === 'spectrum') {
+        if (this.detailOpen && this.detailTab === 'color' && this.activePaletteId === 'spectrum') {
           this.setDetailOpen(false);
         } else {
           if (this.tool === 'eraser' || this.tool === 'lasso') {
             this.selectTool(this.lastNonEraserTool || 'fountain', false);
           }
+          this.detailTab = 'color';
           this.activePaletteId = 'spectrum';
           this.setDetailOpen(true);
           this.saveCurrentBookPenPrefs();
@@ -3207,6 +3301,11 @@
 
       // Delegated clicks inside toolbar + detail panel (colors, palettes, sizes, favorites, eraser modes)
       const handlePenUI = (e) => {
+        const detailTabBtn = e.target.closest('[data-pen-tab]');
+        if (detailTabBtn) {
+          this.setDetailTab(detailTabBtn.dataset.penTab || 'stroke');
+          return;
+        }
         const colorBtn = e.target.closest('.pen-color-dot[data-pencolor]');
         if (colorBtn) {
           this.color = colorBtn.dataset.pencolor || 'auto';
@@ -3346,11 +3445,13 @@
 
       document.getElementById('pen-undo-btn')?.addEventListener('click', () => this.undo());
       document.getElementById('pen-redo-btn')?.addEventListener('click', () => this.redo());
-      document.getElementById('pen-clear-btn')?.addEventListener('click', () => {
+      const triggerClearPage = () => {
         if (this.strokes.length && confirm('Xóa toàn bộ nét viết S Pen trên trang này?')) {
           this.clearPage();
         }
-      });
+      };
+      document.getElementById('pen-clear-btn')?.addEventListener('click', triggerClearPage);
+      document.getElementById('pen-eraser-clear-btn')?.addEventListener('click', triggerClearPage);
       document.getElementById('pen-spen-only-btn')?.addEventListener('click', () => {
         this.setSPenOnly(!this.sPenOnly);
         this.toast?.(
