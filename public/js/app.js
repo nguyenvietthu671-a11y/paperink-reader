@@ -490,9 +490,18 @@
 
     registerServiceWorker() {
       if ('serviceWorker' in navigator && window.isSecureContext) {
+        const hadController = Boolean(navigator.serviceWorker.controller);
+        let swReloaded = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (hadController && !swReloaded) {
+            swReloaded = true;
+            window.location.reload();
+          }
+        });
         navigator.serviceWorker
-          .register('./sw.js')
+          .register('./sw.js', { updateViaCache: 'none' })
           .then((reg) => {
+            reg.update().catch(() => {});
             document.addEventListener('visibilitychange', () => {
               if (document.visibilityState === 'visible') {
                 reg.update().catch(() => {});

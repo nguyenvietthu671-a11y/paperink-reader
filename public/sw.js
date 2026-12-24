@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'paperink-shell-v53';
+const SHELL_CACHE = 'paperink-shell-v54';
 const RUNTIME_CACHE = 'paperink-runtime-v1';
 
 const SHELL_ASSETS = [
@@ -88,10 +88,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // App shell: network-first when online, instant fallback to cache when offline
+  // App shell: network-first with ETag revalidation (`no-cache`) so installed app/PWA
+  // receives new updates immediately without ever needing reinstall, with offline cache fallback
   if (url.origin === self.location.origin) {
     event.respondWith(
-      fetch(req)
+      fetch(req, { cache: 'no-cache' })
         .then((fresh) => {
           if (fresh && fresh.ok) {
             const copy = fresh.clone();
