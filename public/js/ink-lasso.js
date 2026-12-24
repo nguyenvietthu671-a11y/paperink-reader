@@ -280,59 +280,94 @@
   }
 
   /**
-   * Checks whether the S Pen side barrel button / secondary stylus button is pressed.
+   * Checks whether the S Pen side barrel button / Wacom hardware eraser is CURRENTLY pressed.
+   * Crucially distinguishes `pointerup`/`pointercancel` (where `e.button` reports the button
+   * that was JUST RELEASED) from `pointerdown`/`pointermove`/`pointerrawupdate`, using the
+   * live `e.buttons` bitmask (bit 32 = eraser/stylus primary, bit 2 = secondary/barrel) for
+   * zero-latency release detection!
    */
   function isSPenSideButtonPressed(e) {
     if (!e || e.pointerType !== 'pen') return false;
-    if (e.button === 5 || e.button === 2) return true;
-    if (typeof e.buttons === 'number' && ((e.buttons & 32) !== 0 || (e.buttons & 2) !== 0)) {
+    const type = typeof e.type === 'string' ? e.type : '';
+    const hasButtons = typeof e.buttons === 'number';
+    const bitPressed = hasButtons && ((e.buttons & 32) !== 0 || (e.buttons & 2) !== 0);
+    if (type === 'pointerup' || type === 'pointercancel') {
+      return bitPressed;
+    }
+    if (bitPressed) return true;
+    if (type === 'pointerdown' || (!type && (!hasButtons || e.buttons === 0))) {
+      if (e.button === 5 || e.button === 2) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Checks whether the S Pen nib is physically touching the screen surface (primary contact),
+   * separating hover barrel-button presses (`buttons: 2|32, pressure: 0`) from active contact
+   * (`buttons & 1` or `pressure > 0`).
+   */
+  function isPenNibTouching(e) {
+    if (!e || e.pointerType !== 'pen') return false;
+    const type = typeof e.type === 'string' ? e.type : '';
+    if (type === 'pointerup' || type === 'pointercancel') {
+      return typeof e.buttons === 'number' && (e.buttons & 1) !== 0;
+    }
+    if (typeof e.buttons === 'number' && (e.buttons & 1) !== 0) return true;
+    if (typeof e.pressure === 'number' && e.pressure > 0) return true;
+    if (type === 'pointerdown' && e.button === 0 && (typeof e.pressure !== 'number' || e.pressure > 0)) {
       return true;
     }
     return false;
   }
 
   /**
-   * Pure state transition helper for S Pen side barrel button click-to-toggle vs hold-to-erase.
+   * Pure zero-latency momentary state machine for S Pen side barrel button:
+   * - Pressed  -> immediately enters Eraser (`enter-eraser`, activeEraser: true)
+   * - Released -> immediately returns to Pen (`exit-eraser`, activeEraser: false)
+   * Zero hold timers, zero accidental toggle lock.
    */
-  function stepBarrelState(state, { pressed, now = Date.now(), drawingActive = false, erasedAny = false, holdThresholdMs = 520 }) {
+  function stepBarrelState(state, { pressed, now = Date.now(), drawingActive = false, erasedAny = false }) {
     const prev = state || {
       wasPressed: false,
       pressStartAt: 0,
       erasedWhileHeld: false,
-      latchedEraser: false,
+      activeEraser: false,
     };
 
-    const next = { ...prev };
-    let action = 'none'; // 'none' | 'toggle-eraser'
-
     if (pressed) {
-      if (!prev.wasPressed) {
-        next.wasPressed = true;
-        next.pressStartAt = now;
-        next.erasedWhileHeld = Boolean(erasedAny);
-      } else if (erasedAny || drawingActive) {
-        next.erasedWhileHeld = true;
-      }
-      next.latchedEraser = true;
-      return { state: next, action };
+      const entering = !prev.wasPressed;
+      return {
+        state: {
+          wasPressed: true,
+          pressStartAt: entering ? now : prev.pressStartAt || now,
+          erasedWhileHeld: Boolean(prev.erasedWhileHeld || erasedAny || drawingActive),
+          activeEraser: true,
+        },
+        action: entering ? 'enter-eraser' : 'none',
+      };
     }
 
-    // Transition from pressed -> released
     if (prev.wasPressed) {
-      const heldDuration = Math.max(0, now - (prev.pressStartAt || now));
-      const usedAsHoldErase = prev.erasedWhileHeld || erasedAny || heldDuration > holdThresholdMs;
-      next.wasPressed = false;
-      next.pressStartAt = 0;
-      next.erasedWhileHeld = false;
-      next.latchedEraser = false;
-
-      if (!usedAsHoldErase) {
-        // Short click on barrel button while hovering -> actively toggle Eraser tool!
-        action = 'toggle-eraser';
-      }
+      return {
+        state: {
+          wasPressed: false,
+          pressStartAt: 0,
+          erasedWhileHeld: false,
+          activeEraser: false,
+        },
+        action: 'exit-eraser',
+      };
     }
 
-    return { state: next, action };
+    return {
+      state: {
+        wasPressed: false,
+        pressStartAt: 0,
+        erasedWhileHeld: false,
+        activeEraser: false,
+      },
+      action: 'none',
+    };
   }
 
   /**
@@ -423,6 +458,7 @@
     hitTestSelectionHandle,
     transformStrokePx,
     isSPenSideButtonPressed,
+    isPenNibTouching,
     stepBarrelState,
     sanitizeBookPenPrefs,
     extractLayoutSettings,

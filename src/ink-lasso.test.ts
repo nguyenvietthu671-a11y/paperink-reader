@@ -117,26 +117,49 @@ test('Lasso selection handles detect move, corner resize, and top rotation handl
   assert.equal(lasso.hitTestSelectionHandle(400, 400, box, 0, 18), null);
 });
 
-test('S Pen barrel button detection & active eraser toggle vs hold-to-erase transitions', () => {
+test('S Pen barrel button momentary detection: pressed = eraser, released = instant auto pen (zero pointerup false-positive)', () => {
+  // Active pressed states on pointerdown / pointermove / pointerrawupdate
+  assert.equal(lasso.isSPenSideButtonPressed({ type: 'pointerdown', pointerType: 'pen', button: 5, buttons: 32 }), true);
+  assert.equal(lasso.isSPenSideButtonPressed({ type: 'pointerdown', pointerType: 'pen', button: 2, buttons: 2 }), true);
+  assert.equal(lasso.isSPenSideButtonPressed({ type: 'pointermove', pointerType: 'pen', button: -1, buttons: 32 }), true);
+  assert.equal(lasso.isSPenSideButtonPressed({ type: 'pointermove', pointerType: 'pen', button: -1, buttons: 33 }), true);
+  assert.equal(lasso.isSPenSideButtonPressed({ type: 'pointerrawupdate', pointerType: 'pen', button: -1, buttons: 2 }), true);
+  assert.equal(lasso.isSPenSideButtonPressed({ type: 'pointerrawupdate', pointerType: 'pen', button: -1, buttons: 3 }), true);
   assert.equal(lasso.isSPenSideButtonPressed({ pointerType: 'pen', button: 5, buttons: 0 }), true);
-  assert.equal(lasso.isSPenSideButtonPressed({ pointerType: 'pen', button: 0, buttons: 32 }), true);
-  assert.equal(lasso.isSPenSideButtonPressed({ pointerType: 'pen', button: 2, buttons: 2 }), true);
   assert.equal(lasso.isSPenSideButtonPressed({ pointerType: 'mouse', button: 2, buttons: 2 }), false);
 
-  // Case 1: Quick barrel press & release in hover -> actively toggle eraser!
-  let st = null;
-  let step = lasso.stepBarrelState(st, { pressed: true, now: 1000, drawingActive: false, erasedAny: false });
-  assert.equal(step.action, 'none');
-  assert.equal(step.state.latchedEraser, true);
+  // CRITICAL: On pointerup when releasing barrel button, browser sets e.button=2|5 while e.buttons=0|1 -> MUST be false immediately!
+  assert.equal(lasso.isSPenSideButtonPressed({ type: 'pointerup', pointerType: 'pen', button: 2, buttons: 0 }), false);
+  assert.equal(lasso.isSPenSideButtonPressed({ type: 'pointerup', pointerType: 'pen', button: 5, buttons: 0 }), false);
+  assert.equal(lasso.isSPenSideButtonPressed({ type: 'pointerup', pointerType: 'pen', button: 2, buttons: 1 }), false);
+  assert.equal(lasso.isSPenSideButtonPressed({ type: 'pointermove', pointerType: 'pen', button: -1, buttons: 0 }), false);
+  assert.equal(lasso.isSPenSideButtonPressed({ type: 'pointermove', pointerType: 'pen', button: -1, buttons: 1 }), false);
+  // Lifting nib while STILL holding barrel button keeps eraser active
+  assert.equal(lasso.isSPenSideButtonPressed({ type: 'pointerup', pointerType: 'pen', button: 0, buttons: 32 }), true);
 
-  step = lasso.stepBarrelState(step.state, { pressed: false, now: 1180, drawingActive: false, erasedAny: false });
-  assert.equal(step.action, 'toggle-eraser');
+  // Nib touching vs hover barrel-button chord separation
+  assert.equal(lasso.isPenNibTouching({ type: 'pointerdown', pointerType: 'pen', button: 2, buttons: 2, pressure: 0 }), false);
+  assert.equal(lasso.isPenNibTouching({ type: 'pointermove', pointerType: 'pen', button: -1, buttons: 3, pressure: 0.4 }), true);
+  assert.equal(lasso.isPenNibTouching({ type: 'pointermove', pointerType: 'pen', button: -1, buttons: 2, pressure: 0 }), false);
 
-  // Case 2: Long hold while erasing strokes -> returns cleanly back without extra toggle!
+  // Pure momentary state machine: pressed -> enter-eraser, released (short OR long!) -> exit-eraser (auto pen!)
+  let step = lasso.stepBarrelState(null, { pressed: true, now: 1000, drawingActive: false, erasedAny: false });
+  assert.equal(step.action, 'enter-eraser');
+  assert.equal(step.state.activeEraser, true);
+
+  // Short release (50ms later) MUST exit eraser immediately back to pen (NEVER lock into eraser!)
+  step = lasso.stepBarrelState(step.state, { pressed: false, now: 1050, drawingActive: false, erasedAny: false });
+  assert.equal(step.action, 'exit-eraser');
+  assert.equal(step.state.activeEraser, false);
+
+  // Long hold while erasing -> release exits cleanly back to pen
   let holdStep = lasso.stepBarrelState(null, { pressed: true, now: 2000, drawingActive: true, erasedAny: false });
+  assert.equal(holdStep.action, 'enter-eraser');
   holdStep = lasso.stepBarrelState(holdStep.state, { pressed: true, now: 2250, drawingActive: true, erasedAny: true });
-  holdStep = lasso.stepBarrelState(holdStep.state, { pressed: false, now: 2400, drawingActive: false, erasedAny: true });
   assert.equal(holdStep.action, 'none');
+  holdStep = lasso.stepBarrelState(holdStep.state, { pressed: false, now: 2400, drawingActive: false, erasedAny: true });
+  assert.equal(holdStep.action, 'exit-eraser');
+  assert.equal(holdStep.state.activeEraser, false);
 });
 
 test('Per-book pen prefs & layout default extractor preserve fields cleanly', () => {
@@ -190,4 +213,8 @@ test('HTML & JS hooks exist for Lasso, S Pen button toggle, per-file pen prefs, 
   assert.ok(inkCanvasJs.includes('this.getHoldStraightenMs()'));
   assert.ok(inkCanvasJs.includes('syncPenNibColors()'));
   assert.ok(inkCanvasJs.includes('setDetailTab('));
+  assert.ok(inkCanvasJs.includes('pointerrawupdate'));
+  assert.ok(inkCanvasJs.includes('syncBarrelVisualFast('));
+  assert.ok(inkCanvasJs.includes('flipActiveGestureToPen('));
+  assert.ok(!inkCanvasJs.includes('toggleBarrelEraserTool('), 'Barrel button must be momentary (never sticky toggle)');
 });

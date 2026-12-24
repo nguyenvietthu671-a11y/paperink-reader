@@ -378,6 +378,12 @@
         : null;
 
       this._stageMetrics = null;
+      this._stageMetricsAt = 0;
+      this._toolBtnMap = new Map();
+      this._pillEraserEl = null;
+      this._pillNameEl = null;
+      this._pillDotEl = null;
+      this._detailTitleEl = null;
       this._liveRafId = 0;
       this._liveNeedsFullClear = false;
       this._committedRafId = 0;
@@ -410,7 +416,7 @@
       this._rangeDecayTimer = null;
       this._pillIdleTimer = null;
       this._loadedPrefBookId = null;
-      this._barrelState = { wasPressed: false, pressStartAt: 0, erasedWhileHeld: false, latchedEraser: false };
+      this._barrelState = { wasPressed: false, pressStartAt: 0, erasedWhileHeld: false, activeEraser: false };
       this._lastBarrelToggleAt = 0;
 
       this.tool = 'fountain'; // fountain | ballpoint | calligraphy | pencil | highlighter | eraser | lasso
@@ -492,10 +498,23 @@
         },
       });
 
+      this.cacheToolbarRefs();
       this.bindEvents();
       this.renderPaletteTabs();
       this.syncSPenModeClasses();
       this.syncToolbarUI();
+    }
+
+    cacheToolbarRefs() {
+      this._toolBtnMap = new Map();
+      document.querySelectorAll('.pen-tool-btn[data-pentool]').forEach((btn) => {
+        this._toolBtnMap.set(this.normalizeTool(btn.dataset.pentool), btn);
+      });
+      this._pillEraserEl = document.getElementById('spen-pill-eraser-btn');
+      this._pillNameEl = document.getElementById('spen-pill-tool-name');
+      this._pillDotEl = document.getElementById('spen-pill-color-dot');
+      this._detailTitleEl = document.getElementById('pen-detail-title');
+      this.eraserCursor = document.getElementById('spen-eraser-cursor');
     }
 
     loadRecentColors() {
@@ -636,7 +655,10 @@
 
     getStageMetrics(forceRefresh = false) {
       if (!this.stage) return null;
-      if (!forceRefresh && this._stageMetrics) return this._stageMetrics;
+      const now = performance.now();
+      if (!forceRefresh && this._stageMetrics && now - this._stageMetricsAt < 450) {
+        return this._stageMetrics;
+      }
       const rect = this.stage.getBoundingClientRect();
       const perf = window.PaperInkPerf;
       this._stageMetrics = perf
@@ -651,11 +673,13 @@
             scaleX: Math.max(0.2, rect.width / Math.max(1, this.stage.clientWidth || rect.width)),
             scaleY: Math.max(0.2, rect.height / Math.max(1, this.stage.clientHeight || rect.height)),
           };
+      this._stageMetricsAt = now;
       return this._stageMetrics;
     }
 
     invalidateStageMetrics() {
       this._stageMetrics = null;
+      this._stageMetricsAt = 0;
     }
 
     isPointInActiveSelection(clientX, clientY) {
@@ -716,46 +740,114 @@
         return window.PaperInkLasso.isSPenSideButtonPressed(e);
       }
       if (!e || e.pointerType !== 'pen') return false;
-      if (e.button === 5 || e.button === 2) return true;
-      if (typeof e.buttons === 'number' && ((e.buttons & 32) !== 0 || (e.buttons & 2) !== 0)) {
-        return true;
-      }
+      const type = typeof e.type === 'string' ? e.type : '';
+      const hasButtons = typeof e.buttons === 'number';
+      const bitPressed = hasButtons && ((e.buttons & 32) !== 0 || (e.buttons & 2) !== 0);
+      if (type === 'pointerup' || type === 'pointercancel') return bitPressed;
+      if (bitPressed) return true;
+      if (type === 'pointerdown' && (e.button === 5 || e.button === 2)) return true;
       return false;
     }
 
-    toggleBarrelEraserTool(announce = true) {
-      const now = Date.now();
-      if (now - this._lastBarrelToggleAt < 220) return;
-      this._lastBarrelToggleAt = now;
-      const nextTool = this.tool === 'eraser' ? (this.lastNonEraserTool || 'fountain') : 'eraser';
-      this.selectTool(nextTool, false);
-      if (announce) {
-        this.toast?.(
-          nextTool === 'eraser'
-            ? 'S Pen → Đã chuyển sang Tẩy'
-            : `S Pen → Quay lại ${TOOL_META[nextTool]?.label || 'Bút'}`
-        );
+    isPenNibTouching(e) {
+      if (window.PaperInkLasso?.isPenNibTouching) {
+        return window.PaperInkLasso.isPenNibTouching(e);
+      }
+      if (!e || e.pointerType !== 'pen') return true;
+      if (e.type === 'pointerup' || e.type === 'pointercancel') {
+        return typeof e.buttons === 'number' && (e.buttons & 1) !== 0;
+      }
+      if (typeof e.buttons === 'number' && (e.buttons & 1) !== 0) return true;
+      if (typeof e.pressure === 'number' && e.pressure > 0) return true;
+      return false;
+    }
+
+    /**
+     * Ultra-low-latency visual sync for momentary Pen <-> Eraser flips (< 0.05ms):
+     * uses cached DOM references without querySelectorAll or heavy palette/nib re-renders.
+     */
+    syncBarrelVisualFast(isBarrelEraser) {
+      const effectiveTool = isBarrelEraser ? 'eraser' : this.tool;
+      if (this._toolBtnMap && this._toolBtnMap.size > 0) {
+        this._toolBtnMap.forEach((btn, toolKey) => {
+          const shouldBeActive = toolKey === effectiveTool;
+          if (btn.classList.contains('active') !== shouldBeActive) {
+            btn.classList.toggle('active', shouldBeActive);
+          }
+        });
+      }
+      if (this.detailOpen && this._detailTitleEl) {
+        this._detailTitleEl.textContent = isBarrelEraser
+          ? 'Tẩy (Giữ nút S Pen)'
+          : TOOL_META[this.tool]?.label || 'Bút S Pen';
+      }
+      if (this.quickPill && !this.quickPill.classList.contains('hidden')) {
+        const isEraser = effectiveTool === 'eraser';
+        this._pillEraserEl?.classList.toggle('active', isEraser);
+        if (this._pillNameEl) {
+          const shortNames = {
+            fountain: 'Máy',
+            ballpoint: 'Bi',
+            calligraphy: 'Cọ',
+            pencil: 'Chì',
+            highlighter: 'Dạ quang',
+            eraser: 'Tẩy',
+            lasso: 'Lasso',
+          };
+          this._pillNameEl.textContent = isBarrelEraser ? 'Tẩy' : shortNames[this.tool] || 'Bút';
+        }
+        if (this._pillDotEl) {
+          this._pillDotEl.style.background = isEraser
+            ? 'repeating-linear-gradient(45deg,#888 0 3px,#eee 3px 6px)'
+            : this.tool === 'lasso'
+            ? 'conic-gradient(from 45deg, var(--accent) 0 50%, var(--md-primary-container) 50%)'
+            : this.color === 'auto'
+            ? 'linear-gradient(135deg,#1d1d1f 50%,#e4dfd5 50%)'
+            : this.color;
+        }
       }
     }
 
+    /**
+     * Momentary S Pen side-button controller:
+     * - Button pressed  -> INSTANT Eraser
+     * - Button released -> INSTANT Auto Pen (never locks user into Eraser!)
+     */
     processBarrelButtonTransition(e, erasedAny = false) {
       if (!e || e.pointerType !== 'pen' || this.spenMode !== 'ink') return false;
       const pressed = this.isSPenSideButtonPressed(e);
       const res = window.PaperInkLasso?.stepBarrelState?.(this._barrelState, {
         pressed,
-        now: Date.now(),
+        now: performance.now(),
         drawingActive: Boolean(this.drawing && this._gestureIsEraser),
         erasedAny: Boolean(erasedAny || this.erasedDuringGesture),
-        holdThresholdMs: 560,
       });
-      if (!res) return pressed;
-      this._barrelState = res.state;
-      if (res.action === 'toggle-eraser') {
-        this.toggleBarrelEraserTool(true);
+      if (res) {
+        this._barrelState = res.state;
+        if (res.action === 'enter-eraser') {
+          if (!this.barrelEraserActive) {
+            this.barrelEraserActive = true;
+            this.syncBarrelVisualFast(true);
+          }
+        } else if (res.action === 'exit-eraser') {
+          const wasActive = this.barrelEraserActive;
+          this.barrelEraserActive = false;
+          if (this.tool === 'eraser') {
+            this.selectTool(this.lastNonEraserTool || 'fountain', false);
+          } else if (wasActive) {
+            this.syncBarrelVisualFast(false);
+          }
+        }
+      } else if (pressed !== this.barrelEraserActive) {
+        this.barrelEraserActive = pressed;
+        this.syncBarrelVisualFast(pressed);
       }
       return pressed;
     }
 
+    /**
+     * Synchronous zero-frame-lag eraser cursor updater (no rAF wait when switching modes!).
+     */
     updateEraserCursor(e, forceHide = false) {
       const el = this.eraserCursor || document.getElementById('spen-eraser-cursor');
       if (!el || !this.stage) return;
@@ -767,47 +859,48 @@
           cancelAnimationFrame(this._eraserCursorRaf);
           this._eraserCursorRaf = 0;
         }
-        el.classList.add('hidden');
+        if (!el.classList.contains('hidden')) el.classList.add('hidden');
         if (this.barrelEraserActive) {
           this.barrelEraserActive = false;
-          this.syncToolbarDynamicState();
+          this.syncBarrelVisualFast(false);
         }
         return;
       }
 
       const sidePressed = this.isSPenSideButtonPressed(e);
-      const showCursor = sidePressed || (e.pointerType === 'pen' && (this.tool === 'eraser' || this._gestureIsEraser));
       if (sidePressed !== this.barrelEraserActive) {
         this.barrelEraserActive = sidePressed;
-        this.syncToolbarDynamicState();
+        this.syncBarrelVisualFast(sidePressed);
       }
 
+      const showCursor = sidePressed || (e.pointerType === 'pen' && (this.tool === 'eraser' || this._gestureIsEraser));
       if (!showCursor) {
         this._eraserCursorPending = null;
-        el.classList.add('hidden');
+        if (this._eraserCursorRaf) {
+          cancelAnimationFrame(this._eraserCursorRaf);
+          this._eraserCursorRaf = 0;
+        }
+        if (!el.classList.contains('hidden')) el.classList.add('hidden');
         return;
       }
 
-      this._eraserCursorPending = { clientX: e.clientX, clientY: e.clientY, sidePressed };
-      if (this._eraserCursorRaf) return;
-      this._eraserCursorRaf = requestAnimationFrame(() => {
-        this._eraserCursorRaf = 0;
-        const p = this._eraserCursorPending;
-        if (!p || !this.eraserCursor) return;
-        const m = this.getStageMetrics(false);
-        if (!m || m.rectW <= 0 || m.rectH <= 0) return;
-        const localX = (p.clientX - m.left) / m.scaleX;
-        const localY = (p.clientY - m.top) / m.scaleY;
-        const diam = Math.max(20, (this.eraserSize || 18) * 2);
-        if (this._lastEraserDiam !== diam) {
-          this._lastEraserDiam = diam;
-          el.style.width = `${diam}px`;
-          el.style.height = `${diam}px`;
-        }
-        el.style.transform = `translate3d(${Math.round(localX - diam / 2)}px, ${Math.round(localY - diam / 2)}px, 0)`;
-        el.classList.toggle('barrel-active', p.sidePressed);
+      const m = this.getStageMetrics(false);
+      if (!m || m.rectW <= 0 || m.rectH <= 0) return;
+      const localX = (e.clientX - m.left) / m.scaleX;
+      const localY = (e.clientY - m.top) / m.scaleY;
+      const diam = Math.max(20, (this.eraserSize || 18) * 2);
+      if (this._lastEraserDiam !== diam) {
+        this._lastEraserDiam = diam;
+        el.style.width = `${diam}px`;
+        el.style.height = `${diam}px`;
+      }
+      el.style.transform = `translate3d(${Math.round(localX - diam / 2)}px, ${Math.round(localY - diam / 2)}px, 0)`;
+      if (el.classList.contains('barrel-active') !== sidePressed) {
+        el.classList.toggle('barrel-active', sidePressed);
+      }
+      if (el.classList.contains('hidden')) {
         el.classList.remove('hidden');
-      });
+      }
     }
 
     updateStageClearance() {
@@ -1002,7 +1095,10 @@
         : raw;
       if (!prefs) return;
 
-      this.tool = prefs.tool === 'lasso' ? (prefs.lastNonEraserTool || 'fountain') : this.normalizeTool(prefs.tool);
+      this.tool =
+        prefs.tool === 'lasso' || prefs.tool === 'eraser'
+          ? prefs.lastNonEraserTool || 'fountain'
+          : this.normalizeTool(prefs.tool);
       this.lastNonEraserTool = prefs.lastNonEraserTool || 'fountain';
       this.color = prefs.color || 'auto';
       this.width = prefs.width ?? 2.4;
@@ -2584,30 +2680,173 @@
       document.addEventListener('pointerenter', detectGlobalPen, { capture: true, passive: true });
       document.addEventListener('pointerdown', detectGlobalPen, { capture: true, passive: true });
 
-      // Suppress browser/OS context menu & actively toggle S Pen eraser when pressing S Pen side barrel button!
+      // Suppress browser/OS right-click context menu on S Pen barrel press — NEVER lock/toggle into Eraser!
       const handlePenContextMenu = (e) => {
         if (!this.bookId || this.spenMode !== 'ink') return;
-        const penRecent = e.pointerType === 'pen' || this.penHovering || this.penDown || Date.now() - this.lastPenEventAt < 800;
-        if (this.barrelEraserActive || penRecent) {
+        const penRecent =
+          e.pointerType === 'pen' ||
+          this.penHovering ||
+          this.penDown ||
+          this.barrelEraserActive ||
+          Date.now() - this.lastPenEventAt < 800;
+        if (penRecent) {
           e.preventDefault();
           e.stopPropagation();
-          if (!this.drawing && !this.erasedDuringGesture) {
-            this.toggleBarrelEraserTool(true);
-          }
         }
       };
       this.stage.addEventListener('contextmenu', handlePenContextMenu, { capture: true });
-      document.addEventListener('contextmenu', (e) => {
-        if (this.bookId && this.spenMode === 'ink' && (e.pointerType === 'pen' || this.penHovering || Date.now() - this.lastPenEventAt < 500)) {
-          e.preventDefault();
-          e.stopPropagation();
-          if (!this.drawing && !this.erasedDuringGesture) {
-            this.toggleBarrelEraserTool(true);
+      document.addEventListener(
+        'contextmenu',
+        (e) => {
+          if (
+            this.bookId &&
+            this.spenMode === 'ink' &&
+            (e.pointerType === 'pen' ||
+              this.penHovering ||
+              this.barrelEraserActive ||
+              Date.now() - this.lastPenEventAt < 500)
+          ) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+        },
+        { capture: true }
+      );
+
+      const getStageCssCoords = (ev, forceRefresh = false) => {
+        const m = this.getStageMetrics(forceRefresh);
+        const perf = window.PaperInkPerf;
+        if (perf) {
+          const c = perf.clientToStageCoords(m, ev.clientX, ev.clientY);
+          return { metrics: m, px: c.px, py: c.py, nx: c.nx, ny: c.ny };
+        }
+        const dx = ev.clientX - m.left;
+        const dy = ev.clientY - m.top;
+        return {
+          metrics: m,
+          px: dx / m.scaleX,
+          py: dy / m.scaleY,
+          nx: Math.max(0, Math.min(1, dx / m.rectW)),
+          ny: Math.max(0, Math.min(1, dy / m.rectH)),
+        };
+      };
+
+      const startPenStrokeAt = (ev, nx, ny) => {
+        const perf = window.PaperInkPerf;
+        const activeDrawTool = this.tool === 'eraser' ? this.lastNonEraserTool || 'fountain' : this.tool;
+        if (activeDrawTool === 'lasso') return;
+        const rawP =
+          ev.pointerType === 'pen' && typeof ev.pressure === 'number' && ev.pressure > 0 ? ev.pressure : 0.52;
+        const pressure = perf ? perf.quantizePressure(rawP) : Math.round(rawP * 100) / 100;
+        this.pushUndoSnapshot();
+        const qx = perf ? perf.quantizeCoord(nx) : Math.round(nx * 10000) / 10000;
+        const qy = perf ? perf.quantizeCoord(ny) : Math.round(ny * 10000) / 10000;
+        this.currentStroke = {
+          id: uid('s'),
+          tool: activeDrawTool,
+          color: this.color,
+          width: this.width,
+          opacity: this.opacity,
+          points: [[qx, qy, pressure]],
+        };
+        this._holdAnchor = { x: ev.clientX, y: ev.clientY };
+        this._hlStartClient = { x: ev.clientX, y: ev.clientY };
+        this._strokeSnappedStraight = false;
+        this._snappedLockedNy = null;
+        this._snappedStartPt = null;
+        this.renderLiveFrame(true);
+      };
+
+      const finalizeMidGestureErase = () => {
+        if (this.erasedDuringGesture) {
+          if (this._committedRafId) {
+            cancelAnimationFrame(this._committedRafId);
+            this._committedRafId = 0;
+            this.redrawCommitted();
+          }
+          this.persist();
+          this.erasedDuringGesture = false;
+        }
+        this._preEraseSnapshot = null;
+      };
+
+      const flipActiveGestureToEraser = (ev, nx, ny, metrics) => {
+        const perf = window.PaperInkPerf;
+        clearTimeout(this._straightenHoldTimer);
+        this._straightenHoldTimer = null;
+        if (this.currentStroke) {
+          const pts = this.currentStroke.points;
+          let spanPx = 0;
+          if (pts.length >= 2 && metrics) {
+            const first = pts[0];
+            const last = pts[pts.length - 1];
+            spanPx = Math.hypot((last[0] - first[0]) * metrics.rectW, (last[1] - first[1]) * metrics.rectH);
+          }
+          if (spanPx >= 10) {
+            // Preserve genuine ink written before pressing the barrel button
+            const finished = this.currentStroke;
+            this.currentStroke = null;
+            this.clearLiveCanvas();
+            this.strokes.push(finished);
+            this.commitSingleStrokeToCanvas(finished);
+            this.persist();
+          } else {
+            // Discard micro-dot if nib touched 1-2ms before barrel button pressed
+            this.currentStroke = null;
+            if (this.undoStack.length) this.undoStack.pop();
+            this.clearLiveCanvas();
           }
         }
-      }, { capture: true });
+        this._gestureIsEraser = true;
+        this.erasedDuringGesture = false;
+        this._preEraseSnapshot = perf ? perf.shallowCloneStrokes(this.strokes) : this.strokes.slice();
+        this.processBarrelButtonTransition(ev, false);
+        this.updateEraserCursor(ev, false);
+        this.eraseAtNormalized(nx, ny, { redraw: true });
+      };
 
-      // Wacom EMR S Pen Hover & Side-Button Active Eraser Detection (Galaxy S25 Ultra & Galaxy Book5 360)
+      const flipActiveGestureToPen = (ev, nx, ny) => {
+        finalizeMidGestureErase();
+        this._gestureIsEraser = false;
+        this.processBarrelButtonTransition(ev, false);
+        if (this.tool === 'eraser') {
+          this.selectTool(this.lastNonEraserTool || 'fountain', false);
+        }
+        this.updateEraserCursor(ev, true);
+        startPenStrokeAt(ev, nx, ny);
+      };
+
+      const beginChordContactGesture = (ev, isEraserMode) => {
+        if (!this.isDrawingEnabledForPointer(ev)) return;
+        const perf = window.PaperInkPerf;
+        const cw = this.stage.clientWidth;
+        const ch = this.stage.clientHeight;
+        if (!this.cssW || (cw > 0 && cw !== this.cssW) || (ch > 0 && ch !== this.cssH)) {
+          this.resizeCanvas();
+        }
+        const { nx, ny } = getStageCssCoords(ev, false);
+        this.drawing = true;
+        this.penDown = true;
+        this.activePointerId = ev.pointerId;
+        this.activePointerType = 'pen';
+        this.erasedDuringGesture = false;
+        this._gestureIsEraser = isEraserMode;
+        this._lastMoveClient = { x: ev.clientX, y: ev.clientY, nx, ny };
+        if (this.detailOpen) this.setDetailOpen(false);
+        try {
+          this.stage.setPointerCapture?.(ev.pointerId);
+        } catch (_) {}
+        if (isEraserMode) {
+          this._preEraseSnapshot = perf ? perf.shallowCloneStrokes(this.strokes) : this.strokes.slice();
+          this.updateEraserCursor(ev, false);
+          this.eraseAtNormalized(nx, ny, { redraw: true });
+        } else {
+          this.updateEraserCursor(ev, true);
+          startPenStrokeAt(ev, nx, ny);
+        }
+      };
+
+      // Wacom EMR S Pen Hover & Zero-Latency Momentary Barrel Button Detection (Galaxy S25 Ultra & Galaxy Book5 360)
       const onStagePenHover = (e) => {
         if (!this.bookId || e.pointerType !== 'pen') return;
         this.penHovering = true;
@@ -2622,10 +2861,18 @@
           this.updateEraserCursor(null, true);
           return;
         }
-        this.processBarrelButtonTransition(e, false);
+        const sidePressed = this.processBarrelButtonTransition(e, false);
         this.setPenInRange(true);
         this.updateEraserCursor(e, false);
         this.onPenDetected?.();
+
+        // W3C Multi-Button Chord Contact Catch:
+        // If user pressed S Pen side button in hover (`pointerdown` fired with pressure=0)
+        // and now touches the nib to screen (`pointermove` with buttons & 1 or pressure > 0),
+        // begin erasing (or writing) IMMEDIATELY without dropping the stroke!
+        if (!this.drawing && this.isPenNibTouching(e)) {
+          beginChordContactGesture(e, sidePressed || this.tool === 'eraser');
+        }
       };
 
       this.stage.addEventListener('pointerenter', onStagePenHover, { capture: true });
@@ -2637,6 +2884,35 @@
           }
         },
         { capture: true }
+      );
+      // 240Hz Wacom EMR raw hardware packet listener (Chrome/Edge): flips Pen <-> Eraser BEFORE vsync!
+      this.stage.addEventListener(
+        'pointerrawupdate',
+        (e) => {
+          if (!this.bookId || e.pointerType !== 'pen' || this.spenMode !== 'ink') return;
+          this.lastPenEventAt = Date.now();
+          const sidePressed = this.isSPenSideButtonPressed(e);
+          if (sidePressed !== this.barrelEraserActive) {
+            this.processBarrelButtonTransition(e, this.erasedDuringGesture);
+          }
+          if (!this.drawing) {
+            if (sidePressed || this.tool === 'eraser' || !this.eraserCursor?.classList.contains('hidden')) {
+              this.updateEraserCursor(e, !sidePressed && this.tool !== 'eraser');
+            }
+            if (this.isPenNibTouching(e)) {
+              beginChordContactGesture(e, sidePressed || this.tool === 'eraser');
+            }
+          } else if (e.pointerId === this.activePointerId && !this.lassoInteraction && this.tool !== 'lasso') {
+            if (!this._gestureIsEraser && sidePressed) {
+              const { metrics, nx, ny } = getStageCssCoords(e, false);
+              flipActiveGestureToEraser(e, nx, ny, metrics);
+            } else if (this._gestureIsEraser && !sidePressed && (this.tool !== 'eraser' || this._barrelState.wasPressed)) {
+              const { nx, ny } = getStageCssCoords(e, false);
+              flipActiveGestureToPen(e, nx, ny);
+            }
+          }
+        },
+        { capture: true, passive: true }
       );
       document.addEventListener(
         'pointermove',
@@ -2683,24 +2959,6 @@
         if (!e.touches || e.touches.length < 2) this.multiTouchPinching = false;
       }, { passive: true });
 
-      const getStageCssCoords = (ev, forceRefresh = false) => {
-        const m = this.getStageMetrics(forceRefresh);
-        const perf = window.PaperInkPerf;
-        if (perf) {
-          const c = perf.clientToStageCoords(m, ev.clientX, ev.clientY);
-          return { metrics: m, px: c.px, py: c.py, nx: c.nx, ny: c.ny };
-        }
-        const dx = ev.clientX - m.left;
-        const dy = ev.clientY - m.top;
-        return {
-          metrics: m,
-          px: dx / m.scaleX,
-          py: dy / m.scaleY,
-          nx: Math.max(0, Math.min(1, dx / m.rectW)),
-          ny: Math.max(0, Math.min(1, dy / m.rectH)),
-        };
-      };
-
       // Capture-phase Seamless S Pen Writing & Lasso Manipulation
       this.stage.addEventListener(
         'pointerdown',
@@ -2708,7 +2966,6 @@
           if (!this.isDrawingEnabledForPointer(e)) return;
 
           if (e.pointerType === 'pen') {
-            this.penDown = true;
             this.penHovering = true;
             this.lastPenEventAt = Date.now();
             this.setPenInRange(true);
@@ -2718,10 +2975,29 @@
               this.syncQuickPillUI();
               if (!this._shownSeamlessHint) {
                 this._shownSeamlessHint = true;
-                this.toast?.('Bút S Pen: Ghi chú trực tiếp · Ấn nút S Pen: Tẩy · Ngón tay: Lật trang');
+                this.toast?.('S Pen: Giữ nút thân bút để Tẩy · Thả nút tự động về Bút');
               }
             }
             this.wakeQuickPill();
+          }
+
+          const sideEraser = this.isSPenSideButtonPressed(e);
+          const nibTouching = e.pointerType !== 'pen' || this.isPenNibTouching(e);
+
+          // Hover side-button press (nib NOT touching screen yet):
+          // Immediately arm Eraser cursor & visual badge at 0ms without starting a stroke or toggling tool!
+          if (e.pointerType === 'pen' && sideEraser && !nibTouching) {
+            e.preventDefault();
+            e.stopPropagation();
+            this.penDown = false;
+            this.processBarrelButtonTransition(e, false);
+            this.updateEraserCursor(e, false);
+            return;
+          }
+
+          if (e.pointerType === 'pen') {
+            this.penDown = true;
+            this.processBarrelButtonTransition(e, false);
           }
 
           // Auto-collapse pen settings drawer as soon as user starts writing on the page
@@ -2736,25 +3012,13 @@
           if (!this.cssW || (cw > 0 && cw !== this.cssW) || (ch > 0 && ch !== this.cssH)) {
             this.resizeCanvas();
           }
-          const { px, py, nx, ny } = getStageCssCoords(e, true);
+          const { px, py, nx, ny } = getStageCssCoords(e, false);
           const perf = window.PaperInkPerf;
           const rawPressure =
             e.pointerType === 'pen' && typeof e.pressure === 'number' && e.pressure > 0
               ? e.pressure
               : 0.52;
           const pressure = perf ? perf.quantizePressure(rawPressure) : Math.round(rawPressure * 100) / 100;
-
-          // Samsung S Pen hover barrel button click (button 5/2 with 0 nib pressure): actively toggle Eraser immediately!
-          const sideEraser = this.isSPenSideButtonPressed(e);
-          if (e.pointerType === 'pen' && sideEraser && e.pressure === 0) {
-            this.processBarrelButtonTransition(e, false);
-            this.penDown = false;
-            this.toggleBarrelEraserTool(true);
-            this.barrelEraserActive = false;
-            this.updateEraserCursor(e, this.tool !== 'eraser');
-            this.syncToolbarDynamicState();
-            return;
-          }
 
           this.drawing = true;
           this.activePointerId = e.pointerId;
@@ -2773,10 +3037,6 @@
           try {
             this.stage.setPointerCapture?.(e.pointerId);
           } catch (_) {}
-
-          if (sideEraser) {
-            this.processBarrelButtonTransition(e, false);
-          }
 
           // Check if tapping on active Lasso selection box/handles first!
           if (!sideEraser && this.tool !== 'eraser' && this.selectedStrokeIndices?.length > 0 && this.lassoSelectionBox && window.PaperInkLasso) {
@@ -2821,7 +3081,7 @@
 
           const isEraser = this.tool === 'eraser' || sideEraser;
           this._gestureIsEraser = isEraser;
-          this.updateEraserCursor(e, false);
+          this.updateEraserCursor(e, !isEraser);
 
           if (isEraser) {
             this._preEraseSnapshot = perf ? perf.shallowCloneStrokes(this.strokes) : this.strokes.slice();
@@ -2848,25 +3108,41 @@
       const handleMove = (e) => {
         if (!this.drawing || e.pointerId !== this.activePointerId) return;
         const perf = window.PaperInkPerf;
-        const { metrics, px, py } = getStageCssCoords(e, false);
+        const { metrics, px, py, nx: curNx, ny: curNy } = getStageCssCoords(e, false);
         const W = this.cssW || 1;
         const H = this.cssH || 1;
 
         if (e.pointerType === 'pen') {
           this.lastPenEventAt = Date.now();
-          if (!this._gestureIsEraser && !this.lassoInteraction && this.tool !== 'lasso' && this.isSPenSideButtonPressed(e)) {
-            clearTimeout(this._straightenHoldTimer);
-            this._straightenHoldTimer = null;
-            if (this.currentStroke) {
-              this.currentStroke = null;
-              if (this.undoStack.length) this.undoStack.pop();
-              this.clearLiveCanvas();
-            }
-            this._gestureIsEraser = true;
-            this._preEraseSnapshot = perf ? perf.shallowCloneStrokes(this.strokes) : this.strokes.slice();
-            this.processBarrelButtonTransition(e, false);
+          const sidePressed = this.isSPenSideButtonPressed(e);
+          const nibTouching = this.isPenNibTouching(e);
+
+          // W3C Chord Nib Lift while still holding side button:
+          // Stop erasing immediately when nib lifts off paper while keeping red eraser hover cursor!
+          if (this._gestureIsEraser && sidePressed && !nibTouching) {
+            finalizeMidGestureErase();
+            this.drawing = false;
+            this.penDown = false;
+            this._gestureIsEraser = false;
+            this.activePointerId = null;
+            this.activePointerType = '';
+            try {
+              this.stage.releasePointerCapture?.(e.pointerId);
+            } catch (_) {}
+            this.updateEraserCursor(e, false);
+            return;
           }
-          this.updateEraserCursor(e, false);
+
+          // Instant mid-stroke Pen -> Eraser flip when pressing barrel button while drawing
+          if (!this._gestureIsEraser && !this.lassoInteraction && this.tool !== 'lasso' && sidePressed) {
+            flipActiveGestureToEraser(e, curNx, curNy, metrics);
+          } else if (this._gestureIsEraser && !sidePressed && (this.tool !== 'eraser' || this._barrelState.wasPressed)) {
+            // Instant mid-stroke Eraser -> Pen flip when releasing barrel button!
+            flipActiveGestureToPen(e, curNx, curNy);
+          } else {
+            this.processBarrelButtonTransition(e, this.erasedDuringGesture);
+            this.updateEraserCursor(e, !this._gestureIsEraser && !sidePressed && this.tool !== 'eraser');
+          }
         }
         e.preventDefault();
         e.stopPropagation();
@@ -3104,8 +3380,11 @@
 
       const handleUp = (e) => {
         if (!this.drawing || e.pointerId !== this.activePointerId) {
-          if (e.pointerType === 'pen' && this.barrelEraserActive && !this.isSPenSideButtonPressed(e)) {
-            this.updateEraserCursor(e, this.tool !== 'eraser');
+          if (e.pointerType === 'pen') {
+            const stillPressed = this.processBarrelButtonTransition(e, false);
+            if (!stillPressed) {
+              this.updateEraserCursor(e, this.tool !== 'eraser');
+            }
           }
           return;
         }
@@ -3133,9 +3412,9 @@
         if (wasPen) {
           this.lastPenEventAt = Date.now();
           this.lastPenStrokeEndAt = Date.now();
-          this.processBarrelButtonTransition(e, this.erasedDuringGesture);
+          const stillPressed = this.processBarrelButtonTransition(e, this.erasedDuringGesture);
           this.setPenInRange(this.isPenHoverFresh());
-          this.updateEraserCursor(e, !this.isSPenSideButtonPressed(e) && this.tool !== 'eraser');
+          this.updateEraserCursor(e, !stillPressed && this.tool !== 'eraser');
           this.wakeQuickPill();
         } else {
           this.updateEraserCursor(null, true);
@@ -3191,16 +3470,7 @@
         }
 
         if (wasEraser) {
-          if (this.erasedDuringGesture) {
-            if (this._committedRafId) {
-              cancelAnimationFrame(this._committedRafId);
-              this._committedRafId = 0;
-              this.redrawCommitted();
-            }
-            this.persist();
-          } else if (wasPen && this.isSPenSideButtonPressed(e)) {
-            this.toggleBarrelEraserTool(true);
-          }
+          finalizeMidGestureErase();
           return;
         }
 
