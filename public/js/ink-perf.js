@@ -141,6 +141,11 @@
    * Computes a snapped straight line (horizontal / vertical / arbitrary angle)
    * with collinear subdivision so every pen tool (fountain, ballpoint, calligraphy,
    * pencil, highlighter) renders rich nib/grain texture and supports Area Eraser.
+   *
+   * For horizontal highlighter strokes, anchors tightly to the user's initial pen
+   * placement (`startPt[1]`) and only allows gentle text-line centering within
+   * `maxTextSnapPx` (default 9px) so highlights NEVER jump off the text or away
+   * from where the pen touched down.
    */
   function computeStraightenedStroke({
     tool = 'fountain',
@@ -152,6 +157,7 @@
     avgPressure = 0.55,
     textLineNy = null,
     lockedNy = null,
+    maxTextSnapPx = 7,
   } = {}) {
     if (!startPt || startPt.length < 2) return null;
     const safeW = Math.max(1, Number(W) || 1);
@@ -169,7 +175,7 @@
     const isHl = tool === 'highlighter';
     const horizDeg = Math.abs((Math.atan2(dyPx, Math.abs(dxPx)) * 180) / Math.PI);
     const vertDeg = 90 - horizDeg;
-    const horizThresh = isHl ? 18 : 12;
+    const horizThresh = 12;
     const vertThresh = 10;
 
     let sx = sx0;
@@ -181,13 +187,18 @@
 
     if (horizDeg <= horizThresh) {
       axis = 'horizontal';
-      const snapY = isHl
-        ? lockedNy != null
-          ? lockedNy
-          : textLineNy != null
-          ? textLineNy
-          : (sy0 + ey0) * 0.5
-        : sy0;
+      let snapY = sy0;
+      if (isHl) {
+        if (lockedNy != null) {
+          snapY = lockedNy;
+        } else if (textLineNy != null) {
+          const maxDrift = Math.max(2, Number(maxTextSnapPx) || 9);
+          const driftPx = Math.abs(textLineNy - sy0) * safeH;
+          snapY = driftPx <= maxDrift ? textLineNy : sy0;
+        } else {
+          snapY = sy0;
+        }
+      }
       const qy = quantizeCoord(snapY);
       sy = qy;
       ey = qy;

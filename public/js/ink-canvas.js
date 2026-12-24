@@ -2152,37 +2152,96 @@
       this.toast?.('Đã xóa nét viết trên trang này');
     }
 
-    findBookLineCenterNy(clientX, clientY, stageRect) {
+    findBookLineCenterNy(startPt, endNx, endNy, metrics, maxDriftBookPx = 7) {
       const contentEl = document.getElementById('chapter-content');
-      if (!contentEl || stageRect.height <= 0) return null;
-      let range = null;
+      if (!contentEl || !metrics || metrics.rectH <= 0 || metrics.rectW <= 0) return null;
+
+      const startClientX = metrics.left + startPt[0] * metrics.rectW;
+      const startClientY = metrics.top + startPt[1] * metrics.rectH;
+      const endClientX = metrics.left + endNx * metrics.rectW;
+      const endClientY = metrics.top + endNy * metrics.rectH;
+      const maxDriftVp = maxDriftBookPx * (metrics.scaleY || 1);
+
+      // Temporarily allow hit-testing through ink canvases (needed in draw-with-all / mouse mode)
+      const prevCanvasPe = this.canvas ? this.canvas.style.pointerEvents : '';
+      const prevLivePe = this.liveCanvas ? this.liveCanvas.style.pointerEvents : '';
+      if (this.canvas) this.canvas.style.pointerEvents = 'none';
+      if (this.liveCanvas) this.liveCanvas.style.pointerEvents = 'none';
+
+      const hits = [];
       try {
-        if (document.caretRangeFromPoint) {
-          range = document.caretRangeFromPoint(clientX, clientY);
-        } else if (document.caretPositionFromPoint) {
-          const pos = document.caretPositionFromPoint(clientX, clientY);
-          if (pos) {
-            range = document.createRange();
-            range.setStart(pos.offsetNode, pos.offset);
-            range.collapse(true);
+        const probeCharRectAt = (px, py) => {
+          let range = null;
+          if (document.caretRangeFromPoint) {
+            range = document.caretRangeFromPoint(px, py);
+          } else if (document.caretPositionFromPoint) {
+            const pos = document.caretPositionFromPoint(px, py);
+            if (pos) {
+              range = document.createRange();
+              range.setStart(pos.offsetNode, pos.offset);
+              range.collapse(true);
+            }
           }
+          if (!range) return null;
+          const node = range.startContainer;
+          if (!node || node.nodeType !== Node.TEXT_NODE || !contentEl.contains(node)) return null;
+          const txt = node.nodeValue || '';
+          if (!txt) return null;
+
+          // Pick a real non-whitespace character at or immediately before the caret offset
+          const candidates = [range.startOffset, range.startOffset - 1];
+          for (const idx of candidates) {
+            if (idx < 0 || idx >= txt.length) continue;
+            if (!/\S/.test(txt[idx])) continue;
+            const charRange = document.createRange();
+            charRange.setStart(node, idx);
+            charRange.setEnd(node, idx + 1);
+            const rects = charRange.getClientRects();
+            for (let ri = 0; ri < rects.length; ri++) {
+              const r = rects[ri];
+              if (r.width <= 0.5 || r.height < 6 || r.height > 64) continue;
+              // Require pointer sample to lie strictly on this character's line & nearby horizontally
+              if (px < r.left - 14 || px > r.right + 14) continue;
+              if (py < r.top - 3 || py > r.bottom + 3) continue;
+              const centerY = (r.top + r.bottom) * 0.5;
+              const charDriftCap = Math.min(maxDriftVp, Math.max(4, r.height * 0.34));
+              if (Math.abs(centerY - startClientY) > charDriftCap) continue;
+              return Math.max(0, Math.min(1, (centerY - metrics.top) / metrics.rectH));
+            }
+          }
+          return null;
+        };
+
+        // Sample 5 points across the actual highlighted span to achieve rock-solid line consensus
+        const fractions = [0.12, 0.3, 0.5, 0.7, 0.88];
+        for (let i = 0; i < fractions.length; i++) {
+          const t = fractions[i];
+          const px = startClientX + (endClientX - startClientX) * t;
+          const pyAnchored = startClientY;
+          let hit = probeCharRectAt(px, pyAnchored);
+          if (hit == null) {
+            const pyStroke = startClientY + (endClientY - startClientY) * t;
+            if (Math.abs(pyStroke - pyAnchored) >= 1.5) {
+              hit = probeCharRectAt(px, pyStroke);
+            }
+          }
+          if (hit != null) hits.push(hit);
         }
-        if (!range) return null;
-        const node = range.startContainer;
-        if (!node || node.nodeType !== Node.TEXT_NODE || !contentEl.contains(node)) return null;
-        const txt = node.nodeValue || '';
-        if (!txt.trim()) return null;
-        const s = Math.max(0, Math.min(range.startOffset, txt.length - 1));
-        const charRange = document.createRange();
-        charRange.setStart(node, s);
-        charRange.setEnd(node, Math.min(txt.length, s + 1));
-        const cRect = charRange.getBoundingClientRect();
-        if (cRect.height > 4 && Math.abs((cRect.top + cRect.bottom) * 0.5 - clientY) <= 22) {
-          const centerY = (cRect.top + cRect.bottom) * 0.5;
-          return Math.max(0, Math.min(1, (centerY - stageRect.top) / stageRect.height));
-        }
-      } catch (_) {}
-      return null;
+      } catch (_) {
+        return null;
+      } finally {
+        if (this.canvas) this.canvas.style.pointerEvents = prevCanvasPe;
+        if (this.liveCanvas) this.liveCanvas.style.pointerEvents = prevLivePe;
+      }
+
+      if (!hits.length) return null;
+      hits.sort((a, b) => a - b);
+      const medianNy = hits[Math.floor(hits.length / 2)];
+      const bookH = Math.max(1, metrics.cssH || metrics.rectH);
+      if (Math.abs(medianNy - startPt[1]) * bookH > maxDriftBookPx) {
+        return null;
+      }
+      return medianNy;
     }
 
     snapCurrentStrokeStraight() {
@@ -2200,13 +2259,14 @@
       if (!pts || pts.length < 2 || !this._lastMoveClient || !this.stage) return;
 
       const m = this.getStageMetrics(true);
-      const rect = { top: m.top, height: m.rectH, width: m.rectW };
+      const bookW = Math.max(1, m.cssW || m.rectW);
+      const bookH = Math.max(1, m.cssH || m.rectH);
       const perf = window.PaperInkPerf;
       const tool = this.normalizeTool(this.currentStroke.tool);
       const startPt = pts[0];
       const endNx = this._lastMoveClient.nx;
       const endNy = this._lastMoveClient.ny;
-      const totalPx = Math.hypot((endNx - startPt[0]) * rect.width, (endNy - startPt[1]) * rect.height);
+      const totalPx = Math.hypot((endNx - startPt[0]) * bookW, (endNy - startPt[1]) * bookH);
       if (totalPx < 16) return;
 
       // Compute average pressure across drawn points so fountain/calligraphy/pencil keep natural weight
@@ -2220,10 +2280,12 @@
       }
       const avgP = countP > 0 ? sumP / countP : 0.55;
 
-      // For highlighter, snap horizontal strokes onto the printed book text line center ("nắn thẳng dòng")
+      // For highlighter, gently center horizontal strokes onto the exact text line underneath
+      // (clamped to <= 7px from initial pen placement so it NEVER drifts off text or start point!)
+      const maxTextSnapPx = 7;
       const textLineNy =
-        tool === 'highlighter' && this._hlStartClient
-          ? this.findBookLineCenterNy(this._hlStartClient.x, this._hlStartClient.y, rect)
+        tool === 'highlighter'
+          ? this.findBookLineCenterNy(startPt, endNx, endNy, m, maxTextSnapPx)
           : null;
 
       const res = perf?.computeStraightenedStroke
@@ -2232,10 +2294,11 @@
             startPt,
             endNx,
             endNy,
-            W: rect.width,
-            H: rect.height,
+            W: bookW,
+            H: bookH,
             avgPressure: avgP,
             textLineNy,
+            maxTextSnapPx,
           })
         : {
             points: [
@@ -3321,8 +3384,8 @@
                   startPt: anchorStart,
                   endNx: nx,
                   endNy: ny,
-                  W: metrics.rectW,
-                  H: metrics.rectH,
+                  W: Math.max(1, metrics.cssW || metrics.rectW),
+                  H: Math.max(1, metrics.cssH || metrics.rectH),
                   avgPressure: this._snappedAvgPressure || anchorStart[2] || 0.55,
                   lockedNy: this._strokeSnappedStraight ? this._snappedLockedNy : anchorStart[1],
                 })

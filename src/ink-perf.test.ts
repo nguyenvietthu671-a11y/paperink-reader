@@ -128,7 +128,7 @@ test('clampHoldStraightenSec and computeStraightenedStroke work across all pen t
     assert.ok(Math.abs(pt[0] - pt[1]) <= 0.0002, 'Diagonal points must be strictly collinear');
   }
 
-  // 4. Highlighter snaps horizontal stroke onto printed textLineNy with 2 crisp endpoints
+  // 4. Highlighter snaps horizontal stroke onto close textLineNy (<= 7px) with 2 crisp endpoints
   const hl = perf.computeStraightenedStroke({
     tool: 'highlighter',
     startPt: [0.15, 0.31, 0.55],
@@ -136,10 +136,52 @@ test('clampHoldStraightenSec and computeStraightenedStroke work across all pen t
     endNy: 0.33,
     W: 1000,
     H: 1000,
-    textLineNy: 0.305,
+    textLineNy: 0.305, // 5px from startPt[1]=0.31 -> accepted!
   });
   assert.equal(hl.axis, 'horizontal');
   assert.equal(hl.points.length, 2);
   assert.equal(hl.points[0][1], 0.305);
   assert.equal(hl.points[1][1], 0.305);
+
+  // 5. Highlighter REJECTS distant textLineNy (> 7px) and anchors strictly to initial pen placement startPt[1]!
+  const hlFar = perf.computeStraightenedStroke({
+    tool: 'highlighter',
+    startPt: [0.15, 0.31, 0.55],
+    endNx: 0.75,
+    endNy: 0.325,
+    W: 1000,
+    H: 1000,
+    textLineNy: 0.29, // 20px away -> MUST NOT jump away from initial pen point!
+  });
+  assert.equal(hlFar.axis, 'horizontal');
+  assert.equal(hlFar.points[0][1], 0.31);
+  assert.equal(hlFar.points[1][1], 0.31);
+
+  // 6. Highlighter without textLineNy anchors strictly to startPt[1] (never drifts to midpoint (sy0+ey0)/2)
+  const hlNoText = perf.computeStraightenedStroke({
+    tool: 'highlighter',
+    startPt: [0.15, 0.31, 0.55],
+    endNx: 0.75,
+    endNy: 0.34, // 30px end droop over 600px (~2.9 deg)
+    W: 1000,
+    H: 1000,
+    textLineNy: null,
+  });
+  assert.equal(hlNoText.axis, 'horizontal');
+  assert.equal(hlNoText.points[0][1], 0.31);
+  assert.equal(hlNoText.points[1][1], 0.31);
+
+  // 7. Intentional angled highlighter stroke (~15 deg > 12 deg) stays angled instead of flattening away from pen
+  const hlDiag = perf.computeStraightenedStroke({
+    tool: 'highlighter',
+    startPt: [0.2, 0.3, 0.55],
+    endNx: 0.5,
+    endNy: 0.38, // ~14.9 deg
+    W: 1000,
+    H: 1000,
+    textLineNy: 0.3,
+  });
+  assert.equal(hlDiag.axis, 'free');
+  assert.equal(hlDiag.points[0][1], 0.3);
+  assert.equal(hlDiag.points[1][1], 0.38);
 });
