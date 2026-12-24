@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'paperink-shell-v46';
+const SHELL_CACHE = 'paperink-shell-v47';
 const RUNTIME_CACHE = 'paperink-runtime-v1';
 
 const SHELL_ASSETS = [
@@ -17,6 +17,7 @@ const SHELL_ASSETS = [
   './js/ink-lasso.js',
   './js/ink-canvas.js',
   './js/p2p-sync.js',
+  './js/dict-linguistics.js',
   './js/dictionary-ui.js',
   './js/reader.js',
   './js/demo-book.js',

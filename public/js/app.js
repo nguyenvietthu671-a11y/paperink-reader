@@ -293,6 +293,7 @@
       this.dictUI = new window.PaperInkDictUI({
         onSaveVocab: (entry) => this.addVocabWord(entry),
         isWordSaved: (word) => this.isVocabWordSaved(word),
+        onHighlightSelection: () => this.reader?.createHighlightFromSelection?.('sepia', false),
       });
 
       this.inkCanvas = new window.PaperInkSPen({

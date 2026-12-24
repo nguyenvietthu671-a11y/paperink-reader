@@ -50,24 +50,55 @@
       }
     } catch (_) {}
 
+    const isHanzi = (ch) => /[\u4e00-\u9fff\u3400-\u4dbf]/.test(ch);
     const isWordChar = (ch) => /[a-zA-Z\u00C0-\u024F\u1E00-\u1EFF'-]/.test(ch);
     let start = offset;
     let end = offset;
     if (start >= text.length && start > 0) start = text.length - 1;
-    if (!isWordChar(text[start]) && start > 0 && isWordChar(text[start - 1])) {
-      start--;
-      end = start;
+
+    let word = '';
+    if (isHanzi(text[start]) || (start > 0 && isHanzi(text[start - 1]))) {
+      if (!isHanzi(text[start]) && start > 0 && isHanzi(text[start - 1])) start--;
+      const ling = window.PaperInkDictLinguistics;
+      // Check if tapped Hanzi sits inside a known 4-char Chinese idiom (成语) first!
+      if (ling?.CHINESE_IDIOMS) {
+        const winStart = Math.max(0, start - 3);
+        const winEnd = Math.min(text.length, start + 4);
+        const winStr = text.slice(winStart, winEnd);
+        for (let i = 0; i <= winStr.length - 4; i++) {
+          const cand = winStr.slice(i, i + 4);
+          if (start >= winStart + i && start < winStart + i + 4 && ling.CHINESE_IDIOMS[cand]) {
+            word = cand;
+            break;
+          }
+        }
+      }
+      if (!word) {
+        // Grab clean 2-char Chinese compound if neighbor is Hanzi, else 1 char
+        if (start + 1 < text.length && isHanzi(text[start + 1])) {
+          word = text.slice(start, start + 2);
+        } else if (start > 0 && isHanzi(text[start - 1])) {
+          word = text.slice(start - 1, start + 1);
+        } else {
+          word = text[start];
+        }
+      }
+    } else {
+      if (!isWordChar(text[start]) && start > 0 && isWordChar(text[start - 1])) {
+        start--;
+        end = start;
+      }
+      if (!isWordChar(text[start])) return null;
+
+      while (start > 0 && isWordChar(text[start - 1])) start--;
+      while (end < text.length && isWordChar(text[end])) end++;
+
+      word = text
+        .slice(start, end)
+        .replace(/^['-]+|['-]+$/g, '')
+        .trim();
+      if (!word || word.length < 2) return null;
     }
-    if (!isWordChar(text[start])) return null;
-
-    while (start > 0 && isWordChar(text[start - 1])) start--;
-    while (end < text.length && isWordChar(text[end])) end++;
-
-    const word = text
-      .slice(start, end)
-      .replace(/^['-]+|['-]+$/g, '')
-      .trim();
-    if (!word || word.length < 2) return null;
 
     // Grab surrounding sentence from closest block element
     const block = node.parentElement?.closest('p, li, blockquote, div, h1, h2, h3, h4') || node.parentElement;
@@ -339,28 +370,42 @@
       return null;
     }
 
-    snapSelectionToSingleWordIfPartial() {
+    snapSelectionToWordBoundaries() {
       try {
         const sel = window.getSelection();
         if (!sel || sel.isCollapsed || sel.rangeCount === 0) return;
         const r = sel.getRangeAt(0);
-        if (r.startContainer !== r.endContainer || r.startContainer.nodeType !== Node.TEXT_NODE) return;
-        const txt = r.startContainer.nodeValue || '';
-        const slice = txt.slice(r.startOffset, r.endOffset);
-        if (!slice || /\s/.test(slice)) return;
-        const isWordChar = (ch) => /[\p{L}\p{M}'’-]/u.test(ch);
-        let s = r.startOffset;
-        let e = r.endOffset;
-        while (s > 0 && isWordChar(txt[s - 1])) s--;
-        while (e < txt.length && isWordChar(txt[e])) e++;
-        if (e > s && (s !== r.startOffset || e !== r.endOffset)) {
+        const isLatinWordChar = (ch) => /[a-zA-Z\u00C0-\u024F\u1E00-\u1EFF'’-]/.test(ch);
+        let changed = false;
+        let newStart = r.startOffset;
+        let newEnd = r.endOffset;
+
+        if (r.startContainer.nodeType === Node.TEXT_NODE) {
+          const stxt = r.startContainer.nodeValue || '';
+          if (newStart < stxt.length && isLatinWordChar(stxt[newStart])) {
+            while (newStart > 0 && isLatinWordChar(stxt[newStart - 1])) newStart--;
+            if (newStart !== r.startOffset) changed = true;
+          }
+        }
+        if (r.endContainer.nodeType === Node.TEXT_NODE) {
+          const etxt = r.endContainer.nodeValue || '';
+          if (newEnd > 0 && isLatinWordChar(etxt[newEnd - 1])) {
+            while (newEnd < etxt.length && isLatinWordChar(etxt[newEnd])) newEnd++;
+            if (newEnd !== r.endOffset) changed = true;
+          }
+        }
+        if (changed) {
           const expanded = document.createRange();
-          expanded.setStart(r.startContainer, s);
-          expanded.setEnd(r.startContainer, e);
+          expanded.setStart(r.startContainer, newStart);
+          expanded.setEnd(r.endContainer, newEnd);
           sel.removeAllRanges();
           sel.addRange(expanded);
         }
       } catch (_) {}
+    }
+
+    snapSelectionToSingleWordIfPartial() {
+      return this.snapSelectionToWordBoundaries();
     }
 
     bindEvents() {
@@ -2263,33 +2308,60 @@
       this.updateBookmarkIndicator();
     }
 
-    // ---- Selection, Single-Word Lookup Gesture & Highlights ----
+    // ---- Selection, Single- & Multi-Word Idiom/Phrasal Verb Lookup Gesture & Highlights ----
     extractSingleLookupWord(rawText) {
       const cleaned = String(rawText || '')
         .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
         .trim();
-      if (!cleaned || cleaned.length < 2 || cleaned.length > 40) return null;
-      if (/\s/.test(cleaned)) return null;
+      if (!cleaned || cleaned.length > 40) return null;
+      if (/^[\u4e00-\u9fff\u3400-\u4dbf]{1,8}$/.test(cleaned)) return cleaned;
+      if (cleaned.length < 2 || /\s/.test(cleaned)) return null;
       if (!/^[\p{L}\p{M}'’-]+$/u.test(cleaned)) return null;
       return cleaned;
     }
 
+    extractAutoLookupSpan(rawText) {
+      const single = this.extractSingleLookupWord(rawText);
+      if (single) return { text: single, isMultiWord: false };
+
+      const cleaned = String(rawText || '')
+        .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!cleaned || cleaned.length < 3 || cleaned.length > 64) return null;
+      // Do not auto-interrupt if user highlighted across sentence boundaries
+      if (/[.!?。！？;\n]/.test(cleaned)) return null;
+
+      // Chinese multi-char phrase / idiom (up to 10 Hanzi)
+      if (/^[\u4e00-\u9fff\u3400-\u4dbf，、\s]{2,12}$/.test(cleaned)) {
+        return { text: cleaned, isMultiWord: true };
+      }
+
+      // Multi-word English / Vietnamese phrase (2 to 6 words) — checks Idiom / Phrasal Verb / Collocation immediately!
+      const words = cleaned.split(/\s+/).filter(Boolean);
+      if (words.length >= 2 && words.length <= 6 && words.every((w) => /^[\p{L}\p{M}\p{N}'’,-]+$/u.test(w))) {
+        return { text: cleaned, isMultiWord: true };
+      }
+      return null;
+    }
+
     maybeAutoLookupSingleSelectedWord() {
       if (!this.pendingSelection || !this.epub || this.viewEl.classList.contains('hidden')) return;
-      const word = this.extractSingleLookupWord(this.pendingSelection.text);
-      if (!word) return;
+      const span = this.extractAutoLookupSpan(this.pendingSelection.text);
+      if (!span) return;
 
-      const sig = `${this.chapterIndex}:${(this.pendingSelection.prefix || '').slice(-12)}:${word.toLowerCase()}`;
+      const sig = `${this.chapterIndex}:${(this.pendingSelection.prefix || '').slice(-12)}:${span.text.toLowerCase()}`;
       if (this._lastAutoLookupSig === sig) return;
       this._lastAutoLookupSig = sig;
 
       // Hide bottom selection bar so Dictionary sheet appears cleanly without overlapping bars
       this.selBar?.classList.remove('open');
       this.cb.openDictionary({
-        query: word,
+        query: span.text,
         context: this.pendingSelection.context,
         bookId: this.bookMeta?.id || '',
         bookTitle: this.bookMeta?.title || '',
+        canHighlightSelection: true,
       });
     }
 
@@ -2337,19 +2409,26 @@
 
       this.pendingSelection = { text, prefix, suffix, context };
 
-      const singleWord = this.extractSingleLookupWord(text);
-      if (singleWord && (immediateLookup || !this._selectPointerDown)) {
+      // Update selection-bar button label dynamically if an idiom/phrasal verb is highlighted
+      const dictBtnSpan = document.querySelector('#sel-dict-btn span');
+      if (dictBtnSpan) {
+        const expr = window.PaperInkDictLinguistics?.analyzeExpression?.(text);
+        dictBtnSpan.textContent = expr?.isExpression ? 'Tra Idiom / Cụm từ' : 'Tra / Dịch';
+      }
+
+      const lookupSpan = this.extractAutoLookupSpan(text);
+      if (lookupSpan && (immediateLookup || !this._selectPointerDown)) {
         this.maybeAutoLookupSingleSelectedWord();
         return;
       }
 
       this.selBar?.classList.add('open');
 
-      // Also support native mobile long-press word selection while finger rests briefly on the word
-      if (singleWord) {
+      // Also support native mobile long-press word/phrase selection while finger settles briefly
+      if (lookupSpan) {
         this._singleWordSettleTimer = setTimeout(() => {
           this.maybeAutoLookupSingleSelectedWord();
-        }, 420);
+        }, 440);
       }
     }
 

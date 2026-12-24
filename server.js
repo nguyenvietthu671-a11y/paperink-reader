@@ -1126,10 +1126,11 @@ async function main() {
         return;
       }
 
-      // API: English-Vietnamese dictionary & translation
+      // API: Multi-language dictionary (Anh-Việt, Việt-Trung, Trung-Việt + Idiom/Phrasal Verb/Collocation)
       if (req.method === 'GET' && pathname === '/api/dict') {
         const q = urlObj.searchParams.get('q') || '';
-        const result = await dictService.lookup(q);
+        const mode = urlObj.searchParams.get('mode') || 'auto';
+        const result = await dictService.lookup(q, mode);
         sendJson(res, 200, result);
         return;
       }
