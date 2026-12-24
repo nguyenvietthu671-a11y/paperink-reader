@@ -416,7 +416,21 @@
       this._rangeDecayTimer = null;
       this._pillIdleTimer = null;
       this._loadedPrefBookId = null;
-      this._barrelState = { wasPressed: false, pressStartAt: 0, erasedWhileHeld: false, activeEraser: false };
+      this.isAndroid = /Android/i.test(navigator.userAgent || '');
+      this._barrelState = {
+        wasPressed: false,
+        pressStartAt: 0,
+        erasedWhileHeld: false,
+        activeEraser: false,
+        oneShotArmed: false,
+        armCancelledOnRelease: false,
+      };
+      this._oneShotHoverEraser = false;
+      this._thumbHoldEraser = false;
+      this._thumbHoldPtrId = null;
+      this._thumbHoldStartAt = 0;
+      this._thumbHoldErased = false;
+      this._suppressNextEraserClick = false;
       this._lastBarrelToggleAt = 0;
 
       this.tool = 'fountain'; // fountain | ballpoint | calligraphy | pencil | highlighter | eraser | lasso
@@ -810,10 +824,16 @@
       }
     }
 
+    isMomentaryEraserActive() {
+      return Boolean(this.barrelEraserActive || this._oneShotHoverEraser || this._thumbHoldEraser);
+    }
+
     /**
      * Momentary S Pen side-button controller:
-     * - Button pressed  -> INSTANT Eraser
-     * - Button released -> INSTANT Auto Pen (never locks user into Eraser!)
+     * - Desktop / Samsung Internet: Hold button = INSTANT Eraser, Release = INSTANT Auto Pen.
+     * - Chrome for Android (Chromium #40241490 StylusTextSelector workaround):
+     *   Hover + quick-click S Pen side button arms 1-shot Eraser -> touch & erase freely ->
+     *   auto-returns to Pen on nib lift (`0ms`).
      */
     processBarrelButtonTransition(e, erasedAny = false) {
       if (!e || e.pointerType !== 'pen' || this.spenMode !== 'ink') return false;
@@ -823,26 +843,30 @@
         now: performance.now(),
         drawingActive: Boolean(this.drawing && this._gestureIsEraser),
         erasedAny: Boolean(erasedAny || this.erasedDuringGesture),
+        androidHoverOneShot: Boolean(this.isAndroid),
       });
       if (res) {
         this._barrelState = res.state;
         if (res.action === 'enter-eraser') {
-          if (!this.barrelEraserActive) {
-            this.barrelEraserActive = true;
-            this.syncBarrelVisualFast(true);
-          }
-        } else if (res.action === 'exit-eraser') {
-          const wasActive = this.barrelEraserActive;
+          this.barrelEraserActive = true;
+          this.syncBarrelVisualFast(true);
+        } else if (res.action === 'arm-oneshot-eraser') {
           this.barrelEraserActive = false;
+          this._oneShotHoverEraser = true;
+          this.syncBarrelVisualFast(true);
+        } else if (res.action === 'exit-eraser') {
+          const wasActive = this.isMomentaryEraserActive();
+          this.barrelEraserActive = false;
+          this._oneShotHoverEraser = false;
           if (this.tool === 'eraser') {
             this.selectTool(this.lastNonEraserTool || 'fountain', false);
           } else if (wasActive) {
-            this.syncBarrelVisualFast(false);
+            this.syncBarrelVisualFast(this._thumbHoldEraser);
           }
         }
       } else if (pressed !== this.barrelEraserActive) {
         this.barrelEraserActive = pressed;
-        this.syncBarrelVisualFast(pressed);
+        this.syncBarrelVisualFast(this.isMomentaryEraserActive());
       }
       return pressed;
     }
@@ -864,7 +888,7 @@
         if (!el.classList.contains('hidden')) el.classList.add('hidden');
         if (this.barrelEraserActive) {
           this.barrelEraserActive = false;
-          this.syncBarrelVisualFast(false);
+          this.syncBarrelVisualFast(this.isMomentaryEraserActive());
         }
         return;
       }
@@ -872,10 +896,12 @@
       const sidePressed = this.isSPenSideButtonPressed(e);
       if (sidePressed !== this.barrelEraserActive) {
         this.barrelEraserActive = sidePressed;
-        this.syncBarrelVisualFast(sidePressed);
+        this.syncBarrelVisualFast(this.isMomentaryEraserActive());
       }
 
-      const showCursor = sidePressed || (e.pointerType === 'pen' && (this.tool === 'eraser' || this._gestureIsEraser));
+      const momentaryActive = sidePressed || this._oneShotHoverEraser || this._thumbHoldEraser;
+      const showCursor =
+        momentaryActive || (e.pointerType === 'pen' && (this.tool === 'eraser' || this._gestureIsEraser));
       if (!showCursor) {
         this._eraserCursorPending = null;
         if (this._eraserCursorRaf) {
@@ -897,8 +923,8 @@
         el.style.height = `${diam}px`;
       }
       el.style.transform = `translate3d(${Math.round(localX - diam / 2)}px, ${Math.round(localY - diam / 2)}px, 0)`;
-      if (el.classList.contains('barrel-active') !== sidePressed) {
-        el.classList.toggle('barrel-active', sidePressed);
+      if (el.classList.contains('barrel-active') !== momentaryActive) {
+        el.classList.toggle('barrel-active', momentaryActive);
       }
       if (el.classList.contains('hidden')) {
         el.classList.remove('hidden');
@@ -3197,7 +3223,9 @@
             return;
           }
 
-          const isEraser = this.tool === 'eraser' || sideEraser;
+          const isEraser =
+            this.tool === 'eraser' || sideEraser || this._oneShotHoverEraser || this._thumbHoldEraser;
+          if (this._thumbHoldEraser && isEraser) this._thumbHoldErased = true;
           this._gestureIsEraser = isEraser;
           this.updateEraserCursor(e, !isEraser);
 
@@ -3235,14 +3263,23 @@
           const sidePressed = this.isSPenSideButtonPressed(e);
 
           // Instant mid-stroke Pen -> Eraser flip when pressing barrel button while drawing
-          if (!this._gestureIsEraser && !this.lassoInteraction && this.tool !== 'lasso' && sidePressed) {
+          if (!this._gestureIsEraser && !this.lassoInteraction && this.tool !== 'lasso' && (sidePressed || this._thumbHoldEraser)) {
             flipActiveGestureToEraser(e, curNx, curNy, metrics);
-          } else if (this._gestureIsEraser && !sidePressed && (this.tool !== 'eraser' || this._barrelState.wasPressed)) {
+          } else if (
+            this._gestureIsEraser &&
+            !sidePressed &&
+            !this._oneShotHoverEraser &&
+            !this._thumbHoldEraser &&
+            (this.tool !== 'eraser' || this._barrelState.wasPressed)
+          ) {
             // Instant mid-stroke Eraser -> Pen flip when releasing barrel button!
             flipActiveGestureToPen(e, curNx, curNy);
           } else {
             this.processBarrelButtonTransition(e, this.erasedDuringGesture);
-            this.updateEraserCursor(e, !this._gestureIsEraser && !sidePressed && this.tool !== 'eraser');
+            this.updateEraserCursor(
+              e,
+              !this._gestureIsEraser && !sidePressed && !this._oneShotHoverEraser && !this._thumbHoldEraser && this.tool !== 'eraser'
+            );
           }
         }
         e.preventDefault();
@@ -3572,6 +3609,14 @@
 
         if (wasEraser) {
           finalizeMidGestureErase();
+          // Disarm Android 1-shot hover-click eraser immediately on nib lift -> instant auto-return to Pen!
+          if (this._oneShotHoverEraser) {
+            this._oneShotHoverEraser = false;
+            this._barrelState.oneShotArmed = false;
+            this._barrelState.activeEraser = false;
+            this.syncBarrelVisualFast(this._thumbHoldEraser);
+            this.updateEraserCursor(e, !this._thumbHoldEraser && this.tool !== 'eraser');
+          }
           return;
         }
 
@@ -3646,6 +3691,48 @@
         }
       });
 
+      // Left-Thumb Hold-to-Erase on Eraser buttons (0ms Momentary Eraser on phones even in Chrome for Android!)
+      const bindThumbHoldEraser = (btnEl) => {
+        if (!btnEl) return;
+        btnEl.addEventListener('pointerdown', (e) => {
+          if (e.pointerType === 'pen') return;
+          this._thumbHoldEraser = true;
+          this._thumbHoldPtrId = e.pointerId;
+          this._thumbHoldStartAt = performance.now();
+          this._thumbHoldErased = false;
+          this.syncBarrelVisualFast(true);
+        });
+      };
+      bindThumbHoldEraser(document.querySelector('.pen-tool-btn[data-pentool="eraser"]'));
+      bindThumbHoldEraser(document.getElementById('spen-pill-eraser-btn'));
+
+      const releaseThumbHoldEraser = (e) => {
+        if (!this._thumbHoldEraser || (this._thumbHoldPtrId != null && e.pointerId !== this._thumbHoldPtrId)) {
+          return;
+        }
+        const heldMs = performance.now() - (this._thumbHoldStartAt || 0);
+        const usedAsHold = this._thumbHoldErased || heldMs >= 240;
+        this._thumbHoldEraser = false;
+        this._thumbHoldPtrId = null;
+        this._thumbHoldErased = false;
+        if (usedAsHold) {
+          this._suppressNextEraserClick = true;
+          setTimeout(() => {
+            this._suppressNextEraserClick = false;
+          }, 80);
+          if (this.tool === 'eraser') {
+            this.selectTool(this.lastNonEraserTool || 'fountain', false);
+          } else {
+            this.syncBarrelVisualFast(this.isMomentaryEraserActive());
+          }
+          this.updateEraserCursor(null, !this.isMomentaryEraserActive() && this.tool !== 'eraser');
+        } else {
+          this.syncBarrelVisualFast(this.isMomentaryEraserActive());
+        }
+      };
+      window.addEventListener('pointerup', releaseThumbHoldEraser);
+      window.addEventListener('pointercancel', releaseThumbHoldEraser);
+
       // Quick Pill actions (non-intrusive mini pill when full toolbar is collapsed)
       document.getElementById('spen-pill-open-btn')?.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -3653,6 +3740,10 @@
       });
       document.getElementById('spen-pill-eraser-btn')?.addEventListener('click', (e) => {
         e.stopPropagation();
+        if (this._suppressNextEraserClick) {
+          this._suppressNextEraserClick = false;
+          return;
+        }
         const next = this.tool === 'eraser' ? this.lastNonEraserTool || 'fountain' : 'eraser';
         this.selectTool(next, false);
         this.wakeQuickPill();
@@ -3666,6 +3757,10 @@
       // Tool buttons (tap again on active tool to open/close Samsung Notes Pen Panel!)
       document.querySelectorAll('.pen-tool-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
+          if (btn.dataset.pentool === 'eraser' && this._suppressNextEraserClick) {
+            this._suppressNextEraserClick = false;
+            return;
+          }
           this.selectTool(btn.dataset.pentool || 'fountain', true);
         });
       });

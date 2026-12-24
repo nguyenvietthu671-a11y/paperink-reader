@@ -317,7 +317,7 @@
           sPenOnly: this.inkCanvas.sPenOnly,
           spenMode: this.inkCanvas.spenMode,
           drawing: this.inkCanvas.drawing,
-          barrelEraserActive: this.inkCanvas.barrelEraserActive,
+          barrelEraserActive: this.inkCanvas.isMomentaryEraserActive(),
           shouldRejectTouch: this.inkCanvas.shouldRejectTouchAsPalm(),
           shouldSuppressTap: this.inkCanvas.shouldSuppressSyntheticTap(),
         }),

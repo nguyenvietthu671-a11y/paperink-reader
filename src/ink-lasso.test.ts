@@ -161,6 +161,23 @@ test('S Pen barrel button momentary detection: pressed = eraser, released = inst
   holdStep = lasso.stepBarrelState(holdStep.state, { pressed: false, now: 2400, drawingActive: false, erasedAny: true });
   assert.equal(holdStep.action, 'exit-eraser');
   assert.equal(holdStep.state.activeEraser, false);
+
+  // Android Chromium hover one-shot workaround (Chromium #40241490):
+  // Quick click in mid-air without erasing arms 1-shot eraser; 2nd click cancels; hold-to-erase exits normally
+  let andStep = lasso.stepBarrelState(null, { pressed: true, now: 3000, androidHoverOneShot: true });
+  assert.equal(andStep.action, 'enter-eraser');
+  andStep = lasso.stepBarrelState(andStep.state, { pressed: false, now: 3120, androidHoverOneShot: true });
+  assert.equal(andStep.action, 'arm-oneshot-eraser');
+  assert.equal(andStep.state.oneShotArmed, true);
+  // Second click in hover cancels back to pen immediately
+  andStep = lasso.stepBarrelState(andStep.state, { pressed: true, now: 3300, androidHoverOneShot: true });
+  assert.equal(andStep.action, 'exit-eraser');
+  assert.equal(andStep.state.oneShotArmed, false);
+  // Real hold-to-erase on Android (e.g. Samsung Internet) still exits straight back to pen!
+  let samStep = lasso.stepBarrelState(null, { pressed: true, now: 4000, drawingActive: true, androidHoverOneShot: true });
+  samStep = lasso.stepBarrelState(samStep.state, { pressed: false, now: 4300, erasedAny: true, androidHoverOneShot: true });
+  assert.equal(samStep.action, 'exit-eraser');
+  assert.equal(samStep.state.oneShotArmed, false);
 });
 
 test('Per-book pen prefs & layout default extractor preserve fields cleanly', () => {

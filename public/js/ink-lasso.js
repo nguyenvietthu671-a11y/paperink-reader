@@ -325,39 +325,91 @@
   }
 
   /**
-   * Pure zero-latency momentary state machine for S Pen side barrel button:
-   * - Pressed  -> immediately enters Eraser (`enter-eraser`, activeEraser: true)
-   * - Released -> immediately returns to Pen (`exit-eraser`, activeEraser: false)
-   * Zero hold timers, zero accidental toggle lock.
+   * Pure zero-latency state machine for S Pen side barrel button:
+   * - Desktop / non-Android (androidHoverOneShot = false):
+   *     Pressed  -> immediately enters Eraser (`enter-eraser`)
+   *     Released -> immediately returns to Pen (`exit-eraser`)
+   * - Android Chromium (androidHoverOneShot = true, workaround for Chromium #40241490
+   *   where StylusTextSelector swallows button-held-on-glass):
+   *     - Hold while erasing (e.g. Samsung Internet) -> `exit-eraser` immediately on release!
+   *     - Quick hover click in mid-air (no stroke erased while held) -> arms 1-shot eraser
+   *       (`arm-oneshot-eraser`) so user can touch & erase WITHOUT Chrome hijacking into
+   *       text selection, then auto-returns to Pen on nib lift (`pointerup`)!
+   *     - Second hover click while armed -> cancels immediately back to Pen (`exit-eraser`).
    */
-  function stepBarrelState(state, { pressed, now = Date.now(), drawingActive = false, erasedAny = false }) {
+  function stepBarrelState(
+    state,
+    {
+      pressed,
+      now = Date.now(),
+      drawingActive = false,
+      erasedAny = false,
+      androidHoverOneShot = false,
+    }
+  ) {
     const prev = state || {
       wasPressed: false,
       pressStartAt: 0,
       erasedWhileHeld: false,
       activeEraser: false,
+      oneShotArmed: false,
+      armCancelledOnRelease: false,
     };
 
     if (pressed) {
       const entering = !prev.wasPressed;
+      // Clicking the barrel button a second time while one-shot is already armed cancels it cleanly
+      const cancellingArmed = entering && Boolean(prev.oneShotArmed);
       return {
         state: {
           wasPressed: true,
           pressStartAt: entering ? now : prev.pressStartAt || now,
           erasedWhileHeld: Boolean(prev.erasedWhileHeld || erasedAny || drawingActive),
-          activeEraser: true,
+          activeEraser: !cancellingArmed,
+          oneShotArmed: cancellingArmed ? false : Boolean(prev.oneShotArmed),
+          armCancelledOnRelease: cancellingArmed || Boolean(prev.armCancelledOnRelease),
         },
-        action: entering ? 'enter-eraser' : 'none',
+        action: cancellingArmed ? 'exit-eraser' : entering ? 'enter-eraser' : 'none',
       };
     }
 
     if (prev.wasPressed) {
+      const usedAsHoldErase = Boolean(prev.erasedWhileHeld || erasedAny || drawingActive);
+      const heldMs = Math.max(0, now - (prev.pressStartAt || now));
+      if (prev.armCancelledOnRelease) {
+        return {
+          state: {
+            wasPressed: false,
+            pressStartAt: 0,
+            erasedWhileHeld: false,
+            activeEraser: false,
+            oneShotArmed: false,
+            armCancelledOnRelease: false,
+          },
+          action: 'none',
+        };
+      }
+      if (androidHoverOneShot && !usedAsHoldErase && heldMs <= 650) {
+        return {
+          state: {
+            wasPressed: false,
+            pressStartAt: 0,
+            erasedWhileHeld: false,
+            activeEraser: true,
+            oneShotArmed: true,
+            armCancelledOnRelease: false,
+          },
+          action: 'arm-oneshot-eraser',
+        };
+      }
       return {
         state: {
           wasPressed: false,
           pressStartAt: 0,
           erasedWhileHeld: false,
           activeEraser: false,
+          oneShotArmed: false,
+          armCancelledOnRelease: false,
         },
         action: 'exit-eraser',
       };
@@ -368,7 +420,9 @@
         wasPressed: false,
         pressStartAt: 0,
         erasedWhileHeld: false,
-        activeEraser: false,
+        activeEraser: Boolean(prev.oneShotArmed),
+        oneShotArmed: Boolean(prev.oneShotArmed),
+        armCancelledOnRelease: false,
       },
       action: 'none',
     };
