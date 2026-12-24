@@ -209,16 +209,16 @@
     }
     const map = {
       zero: 0, không: 0,
-      one: 1, first: 1, một: 1, nhất: 1,
-      two: 2, second: 2, hai: 2, nhì: 2,
-      three: 3, third: 3, ba: 3,
-      four: 4, fourth: 4, bốn: 4, tư: 4,
-      five: 5, fifth: 5, năm: 5, lăm: 5,
-      six: 6, sixth: 6, sáu: 6,
-      seven: 7, seventh: 7, bảy: 7,
-      eight: 8, eighth: 8, tám: 8,
-      nine: 9, ninth: 9, chín: 9,
-      ten: 10, tenth: 10, mười: 10,
+      one: 1, first: 1, một: 1, nhất: 1, 'đầu tiên': 1, 'mở đầu': 1, 'thứ nhất': 1,
+      two: 2, second: 2, hai: 2, nhì: 2, 'thứ hai': 2,
+      three: 3, third: 3, ba: 3, 'thứ ba': 3,
+      four: 4, fourth: 4, bốn: 4, tư: 4, 'thứ tư': 4, 'thứ bốn': 4,
+      five: 5, fifth: 5, năm: 5, lăm: 5, 'thứ năm': 5,
+      six: 6, sixth: 6, sáu: 6, 'thứ sáu': 6,
+      seven: 7, seventh: 7, bảy: 7, 'thứ bảy': 7,
+      eight: 8, eighth: 8, tám: 8, 'thứ tám': 8,
+      nine: 9, ninth: 9, chín: 9, 'thứ chín': 9,
+      ten: 10, tenth: 10, mười: 10, 'thứ mười': 10,
       eleven: 11, eleventh: 11,
       twelve: 12, twelfth: 12,
       thirteen: 13, thirteenth: 13,
@@ -401,10 +401,12 @@
   function normalizeTitleLookupKey(title) {
     return decodeEntities(String(title || ''))
       .toLowerCase()
+      .replace(/^[•·*\s]+/, '')
       .replace(/[đĐ]/g, 'd')
       .normalize('NFKD')
       .replace(/[\u0300-\u036f]/g, '')
       .replace(/\s*\([^)]*\)\s*/g, ' ')
+      .replace(/\s*\([^)]*$/g, ' ')
       .replace(/\s*\[[^\]]*\]\s*/g, ' ')
       .replace(/^(?:the|a|an)\s+/i, '')
       .replace(/\s*[:\-–—_]+\s*(?:an?\s+|the\s+)?[\w\s'&-]{0,36}?(?:novel|novella|thriller|mystery|mysteries|story|book|retelling|romantasy|fantasy|romance|series|trilogy|duology|diaries).*$/i, '')
@@ -973,6 +975,16 @@
       'vera wongs guide to snooping': ['Vera Wong', 2],
     },
     'deanna raybourn': {
+      'curious beginning': ['Veronica Speedwell', 1],
+      'perilous undertaking': ['Veronica Speedwell', 2],
+      'treacherous curse': ['Veronica Speedwell', 3],
+      'dangerous collaboration': ['Veronica Speedwell', 4],
+      'murderous relation': ['Veronica Speedwell', 5],
+      'unexpected peril': ['Veronica Speedwell', 6],
+      'impossible impostor': ['Veronica Speedwell', 7],
+      'sinister revenge': ['Veronica Speedwell', 8],
+      'grave robbery': ['Veronica Speedwell', 9],
+      'grim inheritance': ['Veronica Speedwell', 10],
       'killers of a certain age': ['Killers of a Certain Age', 1],
       'kills well with others': ['Killers of a Certain Age', 2],
     },
@@ -1135,6 +1147,8 @@
     'robert jackson bennett': {
       'tainted cup': ['Shadow of the Leviathan', 1],
       'drop of corruption': ['Shadow of the Leviathan', 2],
+      'lions tusk': ['Shadow of the Leviathan', 2.5],
+      'trade of blood': ['Shadow of the Leviathan', 3],
     },
     'tasha creed': {
       'entangled with a shadow fae': ['Court of Shadows', 2],
@@ -1230,6 +1244,113 @@
       'judgment prey': ['Lucas Davenport', 33],
       'toxic prey': ['Lucas Davenport', 34],
       'lethal prey': ['Lucas Davenport', 35],
+    },
+    'william ryan': {
+      'holy thief': ['Captain Alexei Dimitrevich Korolev', 1],
+      'bloody meadow': ['Captain Alexei Dimitrevich Korolev', 2],
+      'darkening field': ['Captain Alexei Dimitrevich Korolev', 2],
+      'twelfth department': ['Captain Alexei Dimitrevich Korolev', 3],
+    },
+    'ally carter': {
+      'most wonderful crime of the year': ['Kiss, Merry, Kill', 1],
+      'its beginning to look a lot like murder': ['Kiss, Merry, Kill', 2],
+    },
+    'don winslow': {
+      'power of the dog': ['The Power of the Dog', 1],
+      'cartel': ['The Power of the Dog', 2],
+      'border': ['The Power of the Dog', 3],
+    },
+    'liane moriarty': {
+      'big little lies': ['Big Little Lies', 1],
+      'big little truths': ['Big Little Lies', 2],
+    },
+    'aleatha romig': {
+      'into the light': ['The Light', 1],
+      'away from the dark': ['The Light', 2],
+    },
+    'tillie cole': {
+      'thousand boy kisses': ['Thousand Boy Kisses', 1],
+      'thousand broken pieces': ['Thousand Boy Kisses', 2],
+    },
+    'laura nowlin': {
+      'if he had been with me': ['If He Had Been with Me', 1],
+      'if only i had told her': ['If He Had Been with Me', 2],
+    },
+    'sonoko machida': {
+      'convenience store by the sea': ['Convenience Store', 1],
+    },
+    'masateru konishi': {
+      'my grandfather the master detective': ['My Grandfather, the Master Detective', 1],
+    },
+    'c l miller': {
+      'antique hunters guide to murder': ["Antique Hunter's Mysteries", 1],
+      'antique hunters death on the red sea': ["Antique Hunter's Mysteries", 2],
+    },
+    'yuta takahashi': {
+      'curious kitten at the chibineko kitchen': ['Chibineko Kitchen', 1],
+    },
+    'donna andrews': {
+      'murder hatched': ['Meg Langslow', 0.5],
+      'murder with peacocks': ['Meg Langslow', 1],
+      'murder with puffins': ['Meg Langslow', 2],
+      'revenge of the wrought iron flamingos': ['Meg Langslow', 3],
+      'crouching buzzard leaping loon': ['Meg Langslow', 4],
+      'well always have parrots': ['Meg Langslow', 5],
+      'owls well that ends well': ['Meg Langslow', 6],
+      'no nest for the wicket': ['Meg Langslow', 7],
+      'penguin who knew too much': ['Meg Langslow', 8],
+      'cockatiels at seven': ['Meg Langslow', 9],
+      'six geese a slaying': ['Meg Langslow', 10],
+      'swan for the money': ['Meg Langslow', 11],
+      'stork raving mad': ['Meg Langslow', 12],
+      'real macaw': ['Meg Langslow', 13],
+      'some like it hawk': ['Meg Langslow', 14],
+      'hen of the baskervilles': ['Meg Langslow', 15],
+      'duck the halls': ['Meg Langslow', 16],
+      'good the bad and the emus': ['Meg Langslow', 17],
+      'nightingale before christmas': ['Meg Langslow', 18],
+      'lord of the wings': ['Meg Langslow', 19],
+      'die like an eagle': ['Meg Langslow', 20],
+      'gone gull': ['Meg Langslow', 21],
+      'how the finch stole christmas': ['Meg Langslow', 22],
+      'toucan keep a secret': ['Meg Langslow', 23],
+      'lark the herald angels sing': ['Meg Langslow', 24],
+      'terns of endearment': ['Meg Langslow', 25],
+      'owl be home for christmas': ['Meg Langslow', 26],
+      'falcon always wings twice': ['Meg Langslow', 27],
+      'gift of the magpie': ['Meg Langslow', 28],
+      'murder most fowl': ['Meg Langslow', 29],
+      'twelve jays of christmas': ['Meg Langslow', 30],
+      'round up the usual peacocks': ['Meg Langslow', 31],
+      'dashing through the snowbirds': ['Meg Langslow', 32],
+      'birder she wrote': ['Meg Langslow', 33],
+      'let it crow let it crow let it crow': ['Meg Langslow', 34],
+      'between a flock and a hard place': ['Meg Langslow', 35],
+      'rockin around the chickadee': ['Meg Langslow', 36],
+      'for ducks sake': ['Meg Langslow', 37],
+      'five golden wings': ['Meg Langslow', 38],
+    },
+    'gabrielle meyer': {
+      'when the day comes': ['Timeless', 1],
+      'in this moment': ['Timeless', 2],
+      'for a lifetime': ['Timeless', 3],
+      'across the ages': ['Timeless', 4],
+      'every hour until then': ['Timeless', 5],
+      'through each tomorrow': ['Timeless', 6],
+      'into a golden era': ['Timeless', 7],
+      'echoes of yesterday': ['Timeless', 8],
+      'to love a lady': ['Dollar Princess', 1],
+      'to dance with a duke': ['Dollar Princess', 2],
+      'to educate an earl': ['Dollar Princess', 3],
+      'to bless a baron at christmas': ['Dollar Princess', 3.5],
+      'to marry a marquess': ['Dollar Princess', 4],
+      'to vex a viscount': ['Dollar Princess', 5],
+    },
+    'elly griffiths': {
+      'frozen people': ['Ali Dawson', 1],
+      'killing time': ['Ali Dawson', 2],
+      'case of the christmas card': ['Ali Dawson', 2.5],
+      'night watchman': ['Ali Dawson', 3],
     },
   };
 
@@ -1368,15 +1489,15 @@
         }
       }
       if (!entry) {
-        const tailSeg = normalizeTitleLookupKey(rawTitle.split(/\s+-\s+|\s*:\s*/).pop() || '');
+        const tailSeg = normalizeTitleLookupKey(rawTitle.split(/\s+[–—-]\s+|\s*:\s*/).pop() || '');
         if (tailSeg && tailSeg.length >= 4 && authorMap[tailSeg]) {
           entry = authorMap[tailSeg];
         }
       }
       if (!entry) {
-        // Fallback: strip leading "<Series> NN" prefix (e.g. "Lucas Davenport 2: Shadow Prey", "Lucas Davenport [28] Twisted Prey")
+        // Fallback: strip leading "<Series> NN" prefix (e.g. "Lucas Davenport 2: Shadow Prey", "Meg Langslow – 25 – Terns of Endearment")
         const strippedSeriesPref = normalizeTitleLookupKey(
-          rawTitle.replace(/^[A-Za-z][A-Za-z\s'.]{2,32}(?:\[\s*#?\d+(?:\.\d+)?\s*\]|\s+#?\d+(?:\.\d+)?)\s*[:_\-–—•]?\s*/i, '')
+          rawTitle.replace(/^[A-Za-z][A-Za-z\s'.]{2,32}(?:\[\s*#?\d+(?:\.\d+)?\s*\]|[\s–—-]+#?\d+(?:\.\d+)?)\s*[:_\-–—•]*\s*/i, '')
         );
         if (strippedSeriesPref && strippedSeriesPref.length >= 3 && authorMap[strippedSeriesPref]) {
           entry = authorMap[strippedSeriesPref];
@@ -1384,6 +1505,19 @@
       }
       if (entry) {
         const [ser, idx, subSer, subIdx] = entry;
+        let cleanedCuratedTitle = '';
+        const trimmedRaw = decodeEntities(String(rawTitle || '')).trim();
+        if (trimmedRaw) {
+          const escSer = ser.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const stripped = trimmedRaw
+            .replace(/^[•·*\s]+/, '')
+            .replace(new RegExp(`^(?:the\\s+)?${escSer}\\s*(?:[–—-]\\s*)?#?\\d+(?:\\.\\d+)?\\s*[:_\\-–—•]+\\s*`, 'i'), '')
+            .replace(/\s*\([^)]*$/, '')
+            .trim();
+          if (stripped.length >= 2 && stripped !== trimmedRaw) {
+            cleanedCuratedTitle = stripped;
+          }
+        }
         return {
           author: normAuth || rawAuthor,
           series: ser,
@@ -1391,6 +1525,7 @@
           authoritativeIndex: true,
           subSeries: subSer || '',
           subSeriesIndex: subIdx ?? (subSer ? idx : null),
+          cleanTitle: cleanedCuratedTitle || undefined,
         };
       }
     }
@@ -1402,6 +1537,9 @@
     const preDecoded = decodeEntities(String(raw || '')).trim();
     if (isInDeathSeriesAlias(preDecoded)) {
       return 'In Death';
+    }
+    if (/^.+?(?:[:\-–—_]\s*|\s+)an?\s+(?:novel|thriller|mystery|memoir|story)\s*$/i.test(preDecoded)) {
+      return '';
     }
     let s = preDecoded
       .replace(/^([^,;]+?),\s*#?\d+(?:\.\d+)?\s*;.*$/, '$1')
@@ -1434,6 +1572,12 @@
       if (/^ld$/i.test(s) && /john\s+sandford/i.test(author)) {
         return 'Lucas Davenport';
       }
+      if (/^ana\s+(?:and|&)\s+din$/i.test(s) && /robert\s+jackson\s+bennett/i.test(author)) {
+        return 'Shadow of the Leviathan';
+      }
+      if (/^(?:the\s+)?power\s+of\s+the\s+dog$/i.test(s) && /don\s+winslow/i.test(author)) {
+        return 'The Power of the Dog';
+      }
     }
     if (/^4mk$/i.test(s)) {
       return '4MK Thriller';
@@ -1452,8 +1596,11 @@
     if (/^novels?\s*\d{4}$/i.test(s) || /^97[89]\d{10}$/.test(s)) {
       return '';
     }
+    if (/\s+(?:a|an)$/i.test(s) && s.split(/\s+/).length >= 3) {
+      return '';
+    }
     if (
-      /\b(?:complete\s+works|collected\s+stories|selected\s+stories|short\s+stories\s+of|box\s*set|boxed\s*set|omnibus|study\s+guide|reader'?s\s+guide|series\s+guide|conversation\s+starters|unputdownable|gripping\s+(?:crime|mystery|thriller|psychological)|laugh[- ]out[- ]loud|choose[- ]your[- ]own|your[- ]own[- ]path|recipe|recipes|cookbook|tiktok\s+made\s+me|thorndike|hmh\s+selects|jerry\s+ebooks|women'?s\s+prize)\b/i.test(
+      /\b(?:complete\s+works|collected\s+stories|selected\s+stories|short\s+stories\s+of|stories\s+inspired|inspired\s+by|gilded\s+age\s+stories|box\s*set|boxed\s*set|omnibus|study\s+guide|reader'?s\s+guide|series\s+guide|conversation\s+starters|unputdownable|gripping\s+(?:crime|mystery|thriller|psychological)|laugh[- ]out[- ]loud|choose[- ]your[- ]own|your[- ]own[- ]path|recipe|recipes|cookbook|tiktok\s+made\s+me|thorndike|hmh\s+selects|jerry\s+ebooks|women'?s\s+prize)\b/i.test(
         s
       )
     ) {
@@ -1483,7 +1630,7 @@
       .replace(/(^|[\s#(\[])(\d{1,2}),(5)(?=[\s)\]:\-–—.]|$)/g, '$1$2.$3');
   }
 
-  function extractVolumeIndexHint(title = '', fileName = '', description = '') {
+  function extractVolumeIndexHint(title = '', fileName = '', description = '', series = '') {
     const cleanFile = normalizeVolumeDecimals(decodeEntities(String(fileName || '')).replace(/\.epub$/i, ''))
       .replace(/^_?OceanofPDF\.com_/i, '')
       .replace(/\s*\((?:z-library|z-lib|1lib)[^)]*\)/gi, '')
@@ -1493,6 +1640,16 @@
       .trim();
     const cleanTit = normalizeVolumeDecimals(decodeEntities(String(title || '')));
     const primary = `${cleanTit} ${cleanFile}`;
+
+    // 0. Series-name anchored number (e.g. "Across the Ages Timeless 4 - Gabrielle Meyer", "Meg Langslow – 25 – Terns")
+    if (series && String(series).trim().length >= 3) {
+      const escS = String(series).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+      const ms = primary.match(new RegExp(`\\b${escS}\\s*(?:[-–—:,#]|book\\s+|vol\\.?\\s*)?\\s*0*(\\d{1,3}(?:\\.\\d+)?)\\b`, 'i'));
+      if (ms && ms[1]) {
+        const n = parseFloat(ms[1]);
+        if (!Number.isNaN(n) && n >= 0 && n < 500 && !(n >= 1800 && n <= 2099)) return n;
+      }
+    }
 
     // 1. Explicit markers: #3, #0.5, [06], Book 3, Book III, Vol. 2, Tập 03, Quyển 2, Cuốn 4, Part IV, No. 5, (3 of 5)
     const patterns = [
@@ -1829,7 +1986,13 @@
           serGroup: 2,
         },
         {
-          re: /\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|prequel|\d+(?:st|nd|rd|th))\s+(?:(?:book|novel|novella|installment|thriller|mystery)\s+)?(?:in|of)\s+(?:the\s+)?(?:[a-z]+[- ][a-z]+\s+)?([A-Z0-9][A-Za-z0-9',\s&-]{2,48}?)\s+(?:series|trilogy|duology|saga|sequence|mysteries|mystery|thriller)\b/i,
+          re: /\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|prequel|\d+(?:st|nd|rd|th))\s+(?:(?:book|novel|novella|installment|thriller|mystery|entry)\s+)?(?:in|of)\s+(?:the\s+)?(?:[a-z]+[- ][a-z]+\s+)?([A-Z0-9][A-Za-z0-9',\s&-]{2,48}?)\s+(?:series|trilogy|duology|saga|sequence|mysteries|mystery|thriller|chronicles?|quartet|cycle)\b/i,
+          idxGroup: 1,
+          serGroup: 2,
+        },
+        {
+          // Vietnamese description pattern: "tập thứ hai trong bộ truyện ...", "cuốn đầu tiên của loạt tiểu thuyết ..."
+          re: /(?:tập|cuốn|quyển|phần)\s+(?:thứ\s+)?(đầu\s+tiên|mở\s+đầu|nhất|hai|nhì|ba|bốn|tư|năm|sáu|bảy|tám|chín|mười|\d+(?:\.\d+)?)\s+(?:trong|của)\s+(?:bộ\s+truyện|bộ\s+tiểu\s+thuyết|loạt\s+truyện|loạt\s+tiểu\s+thuyết|bộ\s+ba|series)\s+["“'‘]?([A-ZÀ-Ỹ0-9][\wÀ-ỹ\s'&.-]{2,48}?)["”'’]?(?=\s*(?:của|do|,|\.|\(|—|$))/i,
           idxGroup: 1,
           serGroup: 2,
         },
@@ -1850,15 +2013,17 @@
 
     // Index fallback from filename/title/description if series already known
     if (series && seriesIndex == null) {
-      seriesIndex = extractVolumeIndexHint(title, fileName, description);
+      seriesIndex = extractVolumeIndexHint(title, fileName, description, series);
     }
 
-    // Clean leftover subtitle noise from title (e.g. ": A Novel", "_ A Novel", "(Previously Published As ...)")
+    // Clean leftover subtitle noise from title (e.g. ": A Novel", "_ A Novel", leading bullets, unclosed trailing parens)
     cleanTitle = cleanTitle
+      .replace(/^[•·*]+\s*/, '')
       .replace(/^Novels20\d{2}-/i, '')
       .replace(/\s*[_:]\s*An?\s+(?:Novel|Thriller|Mystery|Psychological\s+Thriller|Domestic\s+Thriller)\s*$/i, '')
       .replace(/\s*\(Previously\s+Published\s+As\b[^)]*\)?\s*$/i, '')
       .replace(/\s*\(\d\)\s*$/, '')
+      .replace(/^(.{3,}?)\s*\([^()]{3,}$/, '$1')
       .trim();
 
     return { cleanTitle: cleanTitle || title, series, seriesIndex, subSeries, subSeriesIndex };
@@ -1942,9 +2107,30 @@
       }
     } else if (base.includes('_-_')) {
       const parts = base.split('_-_').map((s) => s.replace(/_/g, ' ').trim()).filter(Boolean);
-      title = parts[0] || base;
-      if (parts[1]) {
-        author = normalizeAuthor(parts[1].replace(/\(\d+\)$/, '').trim());
+      if (parts.length >= 3 && /^\d{1,3}(?:\.\d+)?$/.test(parts[0])) {
+        // e.g. "_OceanofPDF.com_33_-_Birder_She_Wrote_-_Donna_Andrews.epub"
+        const idx = parseFloat(parts[0]);
+        if (!Number.isNaN(idx) && idx >= 0 && idx < 500) seriesIndex = idx;
+        title = parts.slice(1, -1).join(' - ');
+        author = normalizeAuthor(parts[parts.length - 1].replace(/\(\d+\)$/, '').trim());
+      } else if (parts.length >= 3) {
+        const tailAuthor = normalizeAuthor(parts[parts.length - 1].replace(/\(\d+\)$/, '').trim());
+        const leadM = parts[0].match(/^([A-Z][\wÀ-ỹ\s'&,.-]{2,42}?)\s+#?0*(\d{1,3}(?:\.\d+)?)$/);
+        if (leadM) {
+          const cand = cleanSeriesName(leadM[1], tailAuthor);
+          if (cand) series = cand;
+          seriesIndex = parseFloat(leadM[2]);
+          title = parts.slice(1, -1).join(' - ');
+          author = tailAuthor;
+        } else {
+          title = parts.slice(0, -1).join(' - ');
+          author = tailAuthor;
+        }
+      } else {
+        title = parts[0] || base;
+        if (parts[1]) {
+          author = normalizeAuthor(parts[1].replace(/\(\d+\)$/, '').trim());
+        }
       }
     } else {
       // Z-Library format: "Title (Series 24) (Author Name)" or "Title (Author Name)"
@@ -2206,38 +2392,38 @@
     {
       genre: 'Mystery & Detective',
       tag: 'Trinh thám',
-      re: /\b(detective|murder|killer|homicide|police|inspector|crime|fbi|forensic|whodunit|sherlock|poirot|miss marple|sleuth|investigation|mystery|mysteries|private investigator|cold case|serial killer|suspect)\b|trinh thám|án mạng|phá án|vụ án|kỳ án|thám tử|hung thủ|tội phạm/i,
+      re: /\b(detective|murder|murdered|murderer|killer|homicide|police|inspector|crime|fbi|forensic|whodunit|sherlock|poirot|miss marple|sleuth|investigation|investigator|mystery|mysteries|private investigator|cold case|serial killer|suspect|corpse|autopsy|missing person|disappearance|unsolved)\b|trinh thám|án mạng|phá án|vụ án|kỳ án|thám tử|hung thủ|tội phạm|giết người|sát hại|mất tích|cảnh sát|thanh tra|thi thể|xác chết|nghi phạm|điều tra|pháp y|kẻ sát nhân|vụ giết|sát nhân|tàn sát|bắt cóc/i,
     },
     {
       genre: 'Thriller & Suspense',
       tag: 'Giật gân',
-      re: /\b(thriller|thrillers|suspense|espionage|spy|cia|mossad|mi6|assassin|conspiracy|hostage|kidnap|kidnapped|abduction|manhunt|domestic noir|psychological thriller|psychological suspense|legal thriller)\b|giật gân|ly kỳ|điệp viên|âm mưu|hồi hộp|sát thủ/i,
+      re: /\b(thriller|thrillers|suspense|espionage|spy|cia|mossad|mi6|assassin|conspiracy|hostage|kidnap|kidnapped|abduction|manhunt|domestic noir|psychological thriller|psychological suspense|legal thriller|stalker|blackmail|cult|cartel|drug war|revenge|betrayal|fugitive|amnesia|terrorist|bioweapon|deadly)\b|giật gân|ly kỳ|điệp viên|âm mưu|hồi hộp|sát thủ|bí mật đen tối|phản bội|mất trí nhớ|giáo phái|đe dọa|kinh hoàng|tâm lý đen tối|truy đuổi|tuyệt mật|tống tiền|dối trá|cái chết bí ẩn|nguy hiểm chết người|bẫy|sống sót|sinh tử|ám ảnh|căng thẳng|tập đoàn ma túy|chống ma túy|trả thù|kẻ giết người/i,
     },
     {
       genre: 'Sci-Fi',
       tag: 'Khoa học VT',
-      re: /\b(sci-fi|science fiction|cyberpunk|dystopia|dystopian|post-apocalyptic|apocalyptic|space opera|spaceship|interstellar|galaxy|alien|aliens|mars|android|time travel|speculative fiction)\b|khoa học viễn tưởng|viễn tưởng|vũ trụ|hành tinh|hậu tận thế/i,
+      re: /\b(sci-fi|science fiction|cyberpunk|dystopia|dystopian|post-apocalyptic|apocalyptic|space opera|spaceship|interstellar|galaxy|alien|aliens|mars|android|time travel|speculative fiction|self-driving|artificial intelligence|cybernetic|starship|colony|simulation|emp|outbreak)\b|khoa học viễn tưởng|viễn tưởng|vũ trụ|hành tinh|hậu tận thế|phi thuyền|tương lai gần|người ngoài hành tinh|trí tuệ nhân tạo|robot|công nghệ cao|du hành thời gian|đế chế thiên hà|tận thế|xe không người lái|dịch bệnh toàn cầu|vũ khí sinh học/i,
     },
     {
       genre: 'Fantasy',
       tag: 'Kỳ ảo',
-      re: /\b(fantasy|magical realism|magic system|ancient magic|dark magic|spellcraft|dragon|dragons|witch|witches|wizard|sorcerer|sorceress|spell|elf|elves|fae|faerie|vampire|werewolf|necromancer|fairytale retelling|mythological|mythology)\b|kỳ ảo|ma thuật|phép thuật|rồng|vương quốc|tiên hiệp|kiếm hiệp|huyền huyễn|dị giới|tu tiên|tu chân|đấu khí|thương khung|xuyên không|trùng sinh/i,
+      re: /\b(fantasy|magical realism|magic system|ancient magic|dark magic|spellcraft|dragon|dragons|witch|witches|wizard|sorcerer|sorceress|spell|elf|elves|fae|faerie|vampire|werewolf|necromancer|fairytale retelling|mythological|mythology|romantasy|court of|immortal|enchanted|alchemy|leviathan)\b|kỳ ảo|ma thuật|phép thuật|rồng|vương quốc|tiên hiệp|kiếm hiệp|huyền huyễn|dị giới|tu tiên|tu chân|đấu khí|thương khung|xuyên không|trùng sinh|phù thủy|tiên tộc|ma cà rồng|người sói|thần thoại|lời tiên tri|ma pháp|triều đình mùa đông|vương miện|ngai vàng|phép màu|siêu năng lực/i,
       excludeIf: /\bmagic\s+of\s+(?:love|life|music|cinema|friendship|words|books|reading|cooking|storytelling|christmas|the\s+moment)\b/i,
     },
     {
       genre: 'Romance',
       tag: 'Tình cảm',
-      re: /\b(romance|romantic comedy|rom-com|love story|soulmate|enemies to lovers|second chance romance|contemporary romance|small town romance|historical romance)\b|ngôn tình|tình cảm|lãng mạn|chuyện tình/i,
+      re: /\b(romance|romantic comedy|rom-com|love story|soulmate|enemies to lovers|second chance romance|contemporary romance|small town romance|historical romance|first love|heartbreak|boyfriend|kisses)\b|ngôn tình|tình cảm|lãng mạn|chuyện tình|nụ hôn|mối tình|tình yêu đích thực|yêu nhau|bạn thuở nhỏ|rung động|chuyện tình yêu|người yêu cũ/i,
     },
     {
       genre: 'Horror',
       tag: 'Kinh dị',
-      re: /\b(horror|ghost story|exorcism|demonic|possession|supernatural horror|gothic horror|slasher|macabre|zombie|zombies|occult|lovecraft|lovecraftian|haunted house|paranormal horror)\b|kinh dị|ma quái|trừ tà|ác quỷ|linh dị/i,
+      re: /\b(horror|ghost story|exorcism|demonic|possession|supernatural horror|gothic horror|slasher|macabre|zombie|zombies|occult|lovecraft|lovecraftian|haunted house|haunted|paranormal horror|nightmare|curse|cursed|ghosts|apparition|terrorizing)\b|kinh dị|ma quái|trừ tà|ác quỷ|linh dị|ma ám|bóng ma|hồn ma|lời nguyền|ngôi nhà ma|quái vật|xác sống|kinh hãi|rùng rợn|siêu nhiên|quỷ ám|cơn ác mộng|rình rập trong nhà/i,
     },
     {
       genre: 'Historical Fiction',
       tag: 'Lịch sử',
-      re: /\b(historical fiction|historical mystery|tudor|medieval|world war|wwii|wwi|16th century|17th century|18th century|regency|ancient rome|samurai|blitzkrieg|nazi|civil war)\b|tiểu thuyết lịch sử|triều đại|cổ đại/i,
+      re: /\b(historical fiction|historical mystery|tudor|medieval|world war|wwii|wwi|16th century|17th century|18th century|19th century|victorian|regency|ancient rome|samurai|blitzkrieg|nazi|civil war|stalinist|soviet|188\d|189\d|193\d|194\d)\b|tiểu thuyết lịch sử|triều đại|cổ đại|thời victoria|thế kỷ 19|thế kỷ 18|thế chiến|chiến tranh thế giới|đức quốc xã|năm 188\d|năm 189\d|năm 193\d|năm 194\d|thời trung cổ|nữ hoàng victoria|hoàng gia anh|moscow năm 193/i,
       excludeIf: /\b(sherlock\s+holmes|hercule\s+poirot|miss\s+marple|arthur\s+conan\s+doyle|agatha\s+christie)\b/i,
     },
     {
@@ -2248,7 +2434,7 @@
     {
       genre: 'Classic & Literary Fiction',
       tag: 'Văn học',
-      re: /\b(literary fiction|contemporary fiction|healing fiction|bookshop|pastry shop|convenience store|mind laundry|murakami)\b|văn học đương đại|văn học nhật bản|chữa lành/i,
+      re: /\b(literary fiction|contemporary fiction|healing fiction|bookshop|pastry shop|convenience store|mind laundry|murakami|slice of life)\b|văn học đương đại|văn học nhật bản|văn học hàn quốc|chữa lành|cửa hàng tiện lợi|tiệm bánh|hiệu sách nhỏ|bốt điện thoại/i,
     },
     {
       genre: 'Business & Finance',
@@ -2264,13 +2450,13 @@
       genre: 'Psychology & Philosophy',
       tag: 'Tâm lý · Triết học',
       re: /\b(philosophy|stoicism|stoic|cognitive psychology|neuroscience|behavioral science|attachment theory|existentialism|metaphysics|epistemology|plato|socrates|aristotle|nietzsche|meditations|freud|jung)\b|tâm lý học|triết học|nhận thức luận|chủ nghĩa khắc kỷ/i,
-      excludeIf: /\b(thriller|murder|serial killer|detective|homicide|inspector|domestic noir|crime fiction)\b/i,
+      excludeIf: /\b(thriller|murder|serial killer|detective|homicide|inspector|domestic noir|crime fiction)\b|sát hại|án mạng|thám tử|kẻ sát nhân|giật gân/i,
     },
     {
       genre: 'History & Society',
       tag: 'Xã hội · Khảo cứu',
       re: /\b(social science|sociology|feminism|feminist|cultural studies|gender studies|anthropology|political science|social analysis|asexuality)\b|xã hội học|khảo cứu|văn hóa|nữ quyền|lịch sử xã hội/i,
-      excludeIf: /\b(thriller|serial killer|detective|fantasy|magic system|murder)\b/i,
+      excludeIf: /\b(thriller|serial killer|detective|fantasy|magic system|murder)\b|sát hại|án mạng|thám tử|kẻ sát nhân|phù thủy/i,
     },
     {
       genre: 'Science & Tech',
@@ -2280,7 +2466,7 @@
     {
       genre: 'Biography & Memoir',
       tag: 'Tiểu sử · Hồi ký',
-      re: /\b(biography|autobiography|memoir|memoirs|correspondence|letters from)\b|tiểu sử|tự truyện|hồi ký|nhật ký/i,
+      re: /\b(biography|autobiography|memoir|memoirs|correspondence|letters from)\b|tiểu sử|tự truyện|hồi ký|nhật ký|thư từ trao đổi/i,
     },
     {
       genre: 'Light Novel & Manga',
@@ -2290,7 +2476,7 @@
     {
       genre: 'Adventure & Action',
       tag: 'Phiêu lưu',
-      re: /\b(action[- ]adventure|expedition|treasure hunt|lost city|archaeolog|explorer|wilderness survival|desert island|pirate|shipwreck|jungle|daring heist)\b|phiêu lưu|thám hiểm|kho báu|sinh tồn/i,
+      re: /\b(action[- ]adventure|expedition|treasure hunt|lost city|archaeolog|explorer|wilderness survival|desert island|pirate|shipwreck|jungle|daring heist)\b|phiêu lưu|thám hiểm|kho báu|sinh tồn|hành trình phiêu lưu/i,
       excludeIf: /\b(business|self-help|investing|macroeconomics|agatha christie collection)\b/i,
     },
     {
@@ -2306,7 +2492,7 @@
     {
       genre: 'Young Adult',
       tag: 'Tuổi mới lớn',
-      re: /\b(young adult|ya fiction|juvenile fiction|teen\s*&\s*young adult|coming-of-age|coming of age)\b|tuổi mới lớn|văn học tuổi teen|thanh xuân vườn trường/i,
+      re: /\b(young adult|ya fiction|juvenile fiction|teen\s*&\s*young adult|coming-of-age|coming of age|high school|teenager|sixteen-year-old|seventeen-year-old)\b|tuổi mới lớn|văn học tuổi teen|thanh xuân vườn trường|trường trung học|tuổi teen|16 tuổi|17 tuổi|18 tuổi|19 tuổi|thanh xuân/i,
     },
   ];
 
@@ -2314,21 +2500,22 @@
   const AUTHOR_GENRE_PRIORS = [
     { re: /\b(?:j\.?\s*d\.?\s*robb|eve\s+dallas|in\s+death)\b/i, genre: 'Mystery & Detective', tag: 'Trinh thám' },
     { re: /\b(?:j\.?\s*d\.?\s*robb|eve\s+dallas|in\s+death)\b/i, genre: 'Thriller & Suspense', tag: 'Giật gân' },
-    { re: /\b(agatha christie|arthur conan doyle|sherlock holmes|hercule poirot|keigo higashino|higashino keigo|minato kanae|robert galbraith|michael connelly|harlan coben|richard osman|anthony horowitz|tana french|louise penny|elizabeth george|val mcdermid|robert bryndza|angela marsons|c\.?\s*j\.?\s*sansom|stieg larsson|jo nesb[oø]|raymond chandler|dashiell hammett|edogawa ranpo|seishi yokomizo|đông dã khuê ngô|lôi mễ|tử kim trần)\b/i, genre: 'Mystery & Detective', tag: 'Trinh thám' },
-    { re: /\b(lee child|jack reacher|david baldacci|daniel silva|gabriel allon|james patterson|alex cross|freida mcfadden|gillian flynn|paula hawkins|john grisham|brad thor|mark greaney|vince flynn|s\.?\s*a\.?\s*cosby|alice feeney|lisa jewell|ruth ware|kimberly belle|dan brown|robert langdon|tom clancy|frederick forsyth|john le carr[eé]|karin slaughter|shari lapena|j\.?\s*d\.?\s*barker|m\.?\s*w\.?\s*craven)\b/i, genre: 'Thriller & Suspense', tag: 'Giật gân' },
-    { re: /\b(isaac asimov|frank herbert|arthur c\.?\s*clarke|philip k\.?\s*dick|liu cixin|lưu từ hân|andy weir|blake crouch|pierce brown|octavia butler|ursula k\.?\s*le guin|neal stephenson|dan simmons|christopher ruocchio|sun eater|michael crichton|margaret atwood|ted chiang|adrian tchaikovsky|martha wells)\b/i, genre: 'Sci-Fi', tag: 'Khoa học VT' },
-    { re: /\b(j\.?\s*k\.?\s*rowling|harry potter|j\.?\s*r\.?\s*r\.?\s*tolkien|brandon sanderson|george r\.?\s*r\.?\s*martin|patrick rothfuss|sarah j\.?\s*maas|rebecca yarros|robin hobb|joe abercrombie|robert jordan|terry pratchett|neil gaiman|r\.?\s*f\.?\s*kuang|v\.?\s*e\.?\s*schwab|leigh bardugo|kim dung|cổ long|ôn thụy an|thiên tàm thổ đậu|đường gia tam thiếu|mặc hương đồng khứu|nhĩ căn|ngã cật tây hồng thị|thần đông)\b/i, genre: 'Fantasy', tag: 'Kỳ ảo' },
-    { re: /\b(stephen king|clive barker|shirley jackson|paul tremblay|grady hendrix|darcy coates|h\.?\s*p\.?\s*lovecraft|junji ito|otsuichi)\b/i, genre: 'Horror', tag: 'Kinh dị' },
-    { re: /\b(colleen hoover|emily henry|ali hazelwood|abby jimenez|laurie gilmore|nicholas sparks|jojo moyes|nora roberts|taylor jenkins reid|cố mạn|tân di ổ|điệp chi linh|đồng hoa|phỉ ngã tư tồn)\b/i, genre: 'Romance', tag: 'Tình cảm', excludeIf: /\b(?:j\.?\s*d\.?\s*robb|eve\s+dallas|in\s+death)\b/i },
-    { re: /\b(nguyễn nhật ánh|nguyen nhat anh|john green|suzanne collins|rick riordan|holly black|cửu nguyệt hi)\b/i, genre: 'Young Adult', tag: 'Tuổi mới lớn' },
-    { re: /\b(roald dahl|tô hoài|enid blyton|e\.?\s*b\.?\s*white|antoine de saint-exup[eé]ry)\b/i, genre: 'Children & Middle Grade', tag: 'Thiếu nhi' },
+    { re: /\b(agatha christie|arthur conan doyle|sherlock holmes|hercule poirot|miss marple|keigo higashino|higashino keigo|minato kanae|robert galbraith|michael connelly|harlan coben|richard osman|anthony horowitz|tana french|louise penny|elizabeth george|val mcdermid|robert bryndza|angela marsons|c\.?\s*j\.?\s*sansom|stieg larsson|david lagercrantz|karin smirnoff|jo nesb[oø]|raymond chandler|dashiell hammett|edogawa ranpo|seishi yokomizo|đông dã khuê ngô|lôi mễ|tử kim trần|deanna raybourn|veronica speedwell|john sandford|lucas davenport|robert dugoni|tracy crosswhite|sujata massey|perveen mistry|katharine schellman|lily adler|susan elia macneal|maggie hope|william ryan|rory clements|laura joh rowland|sano ichiro|ellie alexander|bakeshop|secret bookcase|ellery adams|jennifer stanley|hope street church|secret,?\s*book|bailey cates|magical bakery|elle cosimano|finlay donovan|robert thorogood|marlow murder club|c\.?\s*l\.?\s*miller|antique hunter|ally carter|kiss,?\s*merry,?\s*kill|suk pannu|mrs sidhu|masateru konishi|master detective|hisashi kashiwai|kamogawa food|jane harper|aaron falk|joe ide|erin lindsey|rose gallagher|charles veley|anna elliott|homefront sleuths|s\.?\s*j\.?\s*bennett|jesse q\.?\s*sutanto|vera wong|shichiri nakayama|asako yuzuki|alice bell|donna andrews|meg langslow|tonya kappes|holiday cozy|elly griffiths|ali dawson)\b/i, genre: 'Mystery & Detective', tag: 'Trinh thám' },
+    { re: /\b(lee child|jack reacher|david baldacci|daniel silva|gabriel allon|james patterson|alex cross|freida mcfadden|gillian flynn|paula hawkins|john grisham|brad thor|mark greaney|vince flynn|s\.?\s*a\.?\s*cosby|alice feeney|lisa jewell|ruth ware|kimberly belle|dan brown|robert langdon|tom clancy|frederick forsyth|john le carr[eé]|karin slaughter|will trent|shari lapena|j\.?\s*d\.?\s*barker|4mk|m\.?\s*w\.?\s*craven|noelle w\.?\s*ihli|ask for andrea|aleatha romig|don winslow|power of the dog|liane moriarty|big little lies|victoria helen stone|charlie donlea|seraphina nova glass|joshilyn jackson|jennifer mcmahon|kelley armstrong|simone st\.?\s*james|kendra elliot|rachel grant|greg iles|penn cage|brian freeman|frost easton|tess gerritsen|rizzoli\s*&\s*isles|sarah a\.?\s*denzil|mick herron|slough house|megan goldin|rachel caine|stillhouse lake|sarah pinborough|jonathan maberry|joe ledger|dan wells|john cleaver|laura dave|christina dotson|jo salazar|caleb stephens|lilli sutton|kristina brune|annie neugebauer|outsiders sequence|steph broadribb)\b/i, genre: 'Thriller & Suspense', tag: 'Giật gân' },
+    { re: /\b(isaac asimov|frank herbert|arthur c\.?\s*clarke|philip k\.?\s*dick|liu cixin|lưu từ hân|andy weir|blake crouch|pierce brown|octavia butler|ursula k\.?\s*le guin|neal stephenson|dan simmons|christopher ruocchio|sun eater|michael crichton|margaret atwood|ted chiang|adrian tchaikovsky|martha wells|murderbot|james s\.?\s*a\.?\s*corey|the expanse|john marrs|dark future|william r\.?\s*forstchen|john matherson|william gibson|m\.?\s*r\.?\s*carey|arkady martine|hank green|matthew fitzsimmons)\b/i, genre: 'Sci-Fi', tag: 'Khoa học VT' },
+    { re: /\b(j\.?\s*k\.?\s*rowling|harry potter|j\.?\s*r\.?\s*r\.?\s*tolkien|brandon sanderson|george r\.?\s*r\.?\s*martin|patrick rothfuss|sarah j\.?\s*maas|rebecca yarros|robin hobb|joe abercrombie|robert jordan|terry pratchett|neil gaiman|r\.?\s*f\.?\s*kuang|v\.?\s*e\.?\s*schwab|leigh bardugo|kim dung|cổ long|ôn thụy an|thiên tàm thổ đậu|đường gia tam thiếu|mặc hương đồng khứu|nhĩ căn|ngã cật tây hồng thị|thần đông|krista street|fae of snow|elise kova|married to magic|k\.?\s*a\.?\s*tucker|fate\s*&\s*flame|tessonja odette|entangled with fae|elizabeth lim|shelley parker[-\s]chan|andrea stewart|eliza chan|jasmine mas|brent weeks|night angel|robert jackson bennett|shadow of the leviathan|tasha creed|lena jeong|sarah a\.?\s*parker|jordanna max brodsky|bailey cates|magical bakery|emily hauser|t\.?\s*kingfisher|amanda foody|jay aury|amanda clover|overlord or breeding slave|eldritch)\b/i, genre: 'Fantasy', tag: 'Kỳ ảo' },
+    { re: /\b(stephen king|clive barker|shirley jackson|paul tremblay|grady hendrix|darcy coates|h\.?\s*p\.?\s*lovecraft|junji ito|otsuichi|richard chizmar|stephanie perkins|t\.?\s*kingfisher|sworn soldier|simone st\.?\s*james|jennifer mcmahon|dan wells|matt ruff|lovecraft country|kelley armstrong)\b/i, genre: 'Horror', tag: 'Kinh dị' },
+    { re: /\b(deanna raybourn|veronica speedwell|c\.?\s*j\.?\s*sansom|matthew shardlake|sujata massey|perveen mistry|katharine schellman|lily adler|susan elia macneal|maggie hope|william ryan|korolev|rory clements|sebastian wolff|laura joh rowland|sano ichiro|erin lindsey|rose gallagher|charles veley|anna elliott|homefront sleuths|jeffrey archer|william warwick|emily hauser|gabrielle meyer|timeless|dollar princess)\b/i, genre: 'Historical Fiction', tag: 'Lịch sử' },
+    { re: /\b(colleen hoover|emily henry|ali hazelwood|abby jimenez|laurie gilmore|dream harbor|nicholas sparks|jojo moyes|nora roberts|taylor jenkins reid|tillie cole|thousand boy kisses|laura nowlin|jennifer niven|aleatha romig|gabrielle meyer|dollar princess|timeless|cố mạn|tân di ổ|điệp chi linh|đồng hoa|phỉ ngã tư tồn)\b/i, genre: 'Romance', tag: 'Tình cảm', excludeIf: /\b(?:j\.?\s*d\.?\s*robb|eve\s+dallas|in\s+death)\b/i },
+    { re: /\b(nguyễn nhật ánh|nguyen nhat anh|john green|suzanne collins|rick riordan|holly black|cửu nguyệt hi|laura nowlin|jennifer niven|tillie cole|e\.?\s*lockhart|we were liars|jerry spinelli|stephanie perkins|jo salazar|elizabeth lim|amanda foody)\b/i, genre: 'Young Adult', tag: 'Tuổi mới lớn' },
+    { re: /\b(roald dahl|tô hoài|enid blyton|e\.?\s*b\.?\s*white|antoine de saint-exup[eé]ry|lucy maud montgomery|l\.?\s*m\.?\s*montgomery|anne tóc đỏ)\b/i, genre: 'Children & Middle Grade', tag: 'Thiếu nhi' },
     { re: /\b(james clear|cal newport|dale carnegie|stephen covey|charles duhigg|mark manson|ryan holiday|rosie nguyễn|napoleon hill|robin sharma|bodo sch[aä]fer)\b/i, genre: 'Self-Help & Productivity', tag: 'Phát triển bản thân' },
     { re: /\b(morgan housel|benjamin graham|peter lynch|robert kiyosaki|nassim nicholas taleb|ray dalio|peter thiel|eric ries)\b/i, genre: 'Business & Finance', tag: 'Kinh doanh' },
     { re: /\b(yuval noah harari|malcolm gladwell|jared diamond|bill bryson|walter isaacson|đặng hoàng giang|erik larson|anne applebaum)\b/i, genre: 'History & Society', tag: 'Xã hội · Khảo cứu' },
-    { re: /\b(daniel kahneman|viktor frankl|marcus aurelius|epictetus|seneca|friedrich nietzsche|carl jung|sigmund freud|alain de botton|thích nhất hạnh|thich nhat hanh)\b/i, genre: 'Psychology & Philosophy', tag: 'Tâm lý · Triết học' },
+    { re: /\b(daniel kahneman|viktor frankl|marcus aurelius|epictetus|seneca|friedrich nietzsche|carl jung|sigmund freud|alain de botton|thích nhất hạnh|thich nhat hanh|jonathan haidt)\b/i, genre: 'Psychology & Philosophy', tag: 'Tâm lý · Triết học' },
     { re: /\b(carl sagan|stephen hawking|richard dawkins|neil degrasse tyson|brian greene|siddhartha mukherjee|richard feynman)\b/i, genre: 'Science & Tech', tag: 'Khoa học · Công nghệ' },
     { re: /\b(fyodor dostoevsky|leo tolstoy|jane austen|charles dickens|george orwell|franz kafka|victor hugo|ernest hemingway|f\.?\s*scott fitzgerald|albert camus|nam cao|vũ trọng phụng|thạch lam|ngô tất tố|bảo ninh)\b/i, genre: 'Classic Literature', tag: 'Kinh điển' },
-    { re: /\b(haruki murakami|kazuo ishiguro|elena ferrante|fredrik backman|paulo coelho|gabriel garc[ií]a m[aá]rquez|madeline miller|jodi picoult|kristin hannah|nguyễn ngọc tư|toshikazu kawaguchi|hwang bo-reum|kim ji-yun|ocean vuong)\b/i, genre: 'Classic & Literary Fiction', tag: 'Văn học' },
+    { re: /\b(haruki murakami|kazuo ishiguro|elena ferrante|fredrik backman|paulo coelho|gabriel garc[ií]a m[aá]rquez|madeline miller|jodi picoult|kristin hannah|nguyễn ngọc tư|toshikazu kawaguchi|hwang bo-reum|kim ji-yun|ocean vuong|jungeun yun|lee onhwa|sonoko machida|yuta takahashi|genki kawamura|laura imai messina|gu byeong-mo|young-ha kim)\b/i, genre: 'Classic & Literary Fiction', tag: 'Văn học' },
   ];
 
   // Comprehensive Multi-Paragraph Literary Genre Descriptions (Bilingual / Vietnamese)
@@ -2678,20 +2865,31 @@
       }
     }
 
-    // Signal 3 & 4: Title/Series match (+3) vs Description match (+1), respecting excludeIf
+    // Signal 3 & 4: Title/Series match (+3) vs Description match (multi-hit density bonus up to +3.2), respecting excludeIf
     const titleSeriesHay = `${title || ''} ${series || ''}`;
     const descHay = `${description || ''}`;
     const fullHay = `${titleSeriesHay} ${author || ''} ${descHay}`;
 
     for (const rule of GENRE_RULES) {
       if (rule.excludeIf && rule.excludeIf.test(fullHay)) continue;
-      let matched = false;
-      if (rule.re.test(titleSeriesHay)) {
+      const titleMatched = rule.re.test(titleSeriesHay);
+      if (titleMatched) {
         addScore(rule.genre, 3, rule.tag);
-        matched = true;
       }
-      if (descHay && rule.re.test(descHay)) {
-        addScore(rule.genre, matched ? 1 : 1.5, rule.tag);
+      if (descHay) {
+        const globalRe = new RegExp(rule.re.source, 'gi');
+        const hits = descHay.match(globalRe);
+        if (hits && hits.length > 0) {
+          const uniqHits = new Set(hits.map((h) => h.toLowerCase())).size;
+          const descPts = titleMatched
+            ? Math.min(2, 0.8 + uniqHits * 0.4)
+            : uniqHits >= 3
+            ? 3.2
+            : uniqHits === 2
+            ? 2.2
+            : 1.5;
+          addScore(rule.genre, descPts, rule.tag);
+        }
       }
     }
 
@@ -2816,7 +3014,7 @@
     const getExplicitFileOrTitleIdx = (b) => {
       const fnMeta = parseFilenameMeta(b.fileName || '');
       if (fnMeta.seriesIndex != null && Number.isFinite(fnMeta.seriesIndex)) return fnMeta.seriesIndex;
-      const hint = extractVolumeIndexHint(b.title || '', b.fileName || '', '');
+      const hint = extractVolumeIndexHint(b.title || '', b.fileName || '', '', b.series || '');
       return hint != null && Number.isFinite(hint) ? hint : null;
     };
 
@@ -2976,7 +3174,7 @@
       for (const w of pendingWorks) {
         let hint = null;
         for (const b of w.books) {
-          const h = getExplicitFileOrTitleIdx(b) ?? extractVolumeIndexHint(b.title || '', b.fileName || '', b.description || '');
+          const h = getExplicitFileOrTitleIdx(b) ?? extractVolumeIndexHint(b.title || '', b.fileName || '', b.description || '', b.series || '');
           if (h != null && Number.isFinite(h) && h >= 0 && !usedNums.has(h)) {
             hint = h;
             break;
@@ -3443,6 +3641,33 @@
               b.series = matchedKnown;
               const stripped = rawT.slice(0, trailParen.index).trim();
               if (stripped.length >= 2) b.title = stripped;
+            }
+          }
+        }
+      }
+      if (!b.series) {
+        // Generalized cross-catalog inference: match known series of the same author mentioned in fileName or description!
+        const cleanFn = decodeEntities(String(b.fileName || '')).replace(/\.epub$/i, '').replace(/_/g, ' ');
+        const descText = decodeEntities(String(b.description || ''));
+        for (const sName of known) {
+          const core = simplifySeriesCore(sName);
+          if (!core || core.length < 5) continue;
+          const esc = sName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+          const wordCount = core.split(/\s+/).filter(Boolean).length;
+          if (wordCount >= 2 && sName.length >= 6) {
+            if (new RegExp(`\\b${esc}\\b`, 'i').test(cleanFn) || (descText && new RegExp(`\\b${esc}\\b`, 'i').test(descText))) {
+              b.series = sName;
+              break;
+            }
+          } else if (wordCount === 1 && sName.length >= 5) {
+            if (
+              new RegExp(`\\b${esc}\\s+#?\\d{1,3}(?:\\.\\d+)?\\b`, 'i').test(cleanFn) ||
+              (descText &&
+                (new RegExp(`\\b${esc}\\s+(?:series|trilogy|duology|saga|mysteries|mystery|thriller|book|novel|novella)\\b`, 'i').test(descText) ||
+                  new RegExp(`(?:bộ\\s+truyện|loạt\\s+truyện|series)\\s+["“'‘]?${esc}\\b`, 'i').test(descText)))
+            ) {
+              b.series = sName;
+              break;
             }
           }
         }
@@ -4367,7 +4592,7 @@
   }
 
   return {
-    META_SCHEMA_VERSION: 202612212,
+    META_SCHEMA_VERSION: 202612242,
     normalizeAuthor,
     isSeriesSameAsAuthor,
     cleanSeriesName,

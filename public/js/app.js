@@ -6162,6 +6162,30 @@
       }
     }
 
+    yieldToPaint() {
+      return new Promise((resolve) => {
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(() => setTimeout(resolve, 0));
+        } else {
+          setTimeout(resolve, 0);
+        }
+      });
+    }
+
+    buildFastCatalogDedupIndex() {
+      const metaMod = window.PaperInkMetadata;
+      if (!metaMod?.buildCatalogDedupIndex) return new Map();
+      const hidden = this.state.hiddenBookIds || {};
+      const raw = [];
+      for (const b of this.serverBooks || []) {
+        if (b && !hidden[b.id]) raw.push(b);
+      }
+      for (const off of this.offlineMap.values()) {
+        if (off && !hidden[off.id]) raw.push(off);
+      }
+      return metaMod.buildCatalogDedupIndex(raw);
+    }
+
     openLibraryProgressModal(patch = {}) {
       const st = this._ensureLibProgressState();
       Object.assign(st, {
@@ -6565,24 +6589,25 @@
      * sibling prefix clustering. Never touches manual overrides, progress, notes, or reviews.
      */
     async reclassifyEntireLibrary() {
-      const allBooksStart = this.getMergedBooks();
+      const approxTotal = (this.serverBooks?.length || 0) + (this.offlineMap?.size || 0);
       this.openLibraryProgressModal({
         title: 'Phân loại lại sách & bộ truyện',
         subtitle: 'Giữ nguyên ghi chú S Pen, tiến độ đọc và nhãn chỉnh tay',
         stage: 2,
-        percent: 10,
+        percent: 6,
         indeterminate: false,
-        statusText: `Đang chuẩn hóa ${allBooksStart.length} đầu sách…`,
+        statusText: `Đang chuẩn hóa ${approxTotal || ''} đầu sách…`,
         currentFile: '',
         added: 0,
         classified: 0,
         skipped: 0,
-        total: allBooksStart.length,
+        total: approxTotal,
         done: false,
       });
+      await this.yieldToPaint();
 
       // Step 1: Server-side full reclassify if online
-      if (this.serverOnline && navigator.onLine !== false) {
+      if (this.isOnlineToServer && navigator.onLine !== false) {
         try {
           const res = await fetch(this.apiUrl('/api/library/reclassify-all'), { method: 'POST' });
           if (res.ok) {
@@ -6620,41 +6645,51 @@
     }
 
     async importLocalEpubFiles(files, { silentSummary = false, reuseModal = false, deferClassify = false } = {}) {
-      if (!files || !files.length) return { addedCount: 0, addedBooks: [], skippedDuplicates: 0 };
-      const validFiles = Array.from(files).filter((f) => /\.epub$/i.test(f.name));
+      const rawFiles = Array.isArray(files) ? files : Array.from(files || []);
+      if (!rawFiles.length) return { addedCount: 0, addedBooks: [], skippedDuplicates: 0 };
+
+      // Paint popup IMMEDIATELY (<16ms) BEFORE any filtering, dedup index build, or EPUB parsing!
+      if (!reuseModal) {
+        this.openLibraryProgressModal({
+          stage: 1,
+          title: 'Đang thêm sách vào thư viện',
+          subtitle: 'Giai đoạn 1: Thêm nhanh trước · Phân loại & đánh số tập ngay sau đó',
+          statusText: `Đang chuẩn bị ${rawFiles.length} tệp đã chọn…`,
+          currentFile: rawFiles[0]?.name || '',
+          percent: 2,
+          indeterminate: false,
+          added: 0,
+          skipped: 0,
+          classified: 0,
+          total: rawFiles.length,
+        });
+        await this.yieldToPaint();
+      }
+
+      const validFiles = rawFiles.filter((f) => f && /\.epub$/i.test(f.name));
       if (!validFiles.length) {
+        if (!reuseModal) this.closeLibraryProgressModal();
         if (!silentSummary) this.toast('Vui lòng chọn tệp .epub hợp lệ');
         return { addedCount: 0, addedBooks: [], skippedDuplicates: 0 };
       }
 
       const metaMod = window.PaperInkMetadata;
-      const existingCatalog = this.getMergedBooks();
-      const dedupIdx = metaMod?.buildCatalogDedupIndex
-        ? metaMod.buildCatalogDedupIndex(existingCatalog)
-        : new Map();
-
       const totalFiles = validFiles.length;
-      let skippedDuplicates = 0;
-
       if (!reuseModal) {
-        this.openLibraryProgressModal({
-          stage: 1,
-          title: 'Đang thêm sách vào thư viện',
-          subtitle: 'Giai đoạn 1: Thêm nhanh trước để bạn không phải chờ lâu',
-          statusText: `Đang kiểm tra ${totalFiles} tệp EPUB…`,
-          currentFile: '',
-          percent: 0,
-          indeterminate: false,
-          added: 0,
-          skipped: 0,
-          classified: 0,
+        this.updateLibraryProgressModal({
+          statusText: `Đang kiểm tra trùng lặp (${totalFiles} tệp EPUB)…`,
           total: totalFiles,
         });
       }
 
-      // Pre-filter fast filename stem matches so already-existing books skip in 0ms!
+      // Build lightweight dedup index directly from raw server + offline catalogs (avoids heavy full getMergedBooks() stall!)
+      const dedupIdx = this.buildFastCatalogDedupIndex();
+      let skippedDuplicates = 0;
+
+      // Pre-filter fast filename stem matches so already-existing books skip in ~0ms!
       const candidates = [];
-      for (const file of validFiles) {
+      for (let i = 0; i < validFiles.length; i++) {
+        const file = validFiles[i];
         if (metaMod?.normalizeEpubStem) {
           const stemKey = `fn:${metaMod.normalizeEpubStem(file.name)}`;
           if (stemKey.length > 8 && dedupIdx.has(stemKey)) {
@@ -6663,6 +6698,9 @@
           }
         }
         candidates.push(file);
+        if (i > 0 && i % 150 === 0) {
+          await new Promise((r) => setTimeout(r, 0));
+        }
       }
 
       if (candidates.length === 0) {
@@ -6688,66 +6726,86 @@
       const addedBooks = [];
       let processed = skippedDuplicates;
 
-      // When connected to PC Server: upload EPUBs using ?deferScan=1 (Phase 1 fast single-file ingest!)
+      // When connected to PC Server: concurrent fast uploads using ?deferScan=1&lite=1 (tiny JSON per file + single finalize pass!)
       let offlineFallbackCandidates = [];
       if (this.isOnlineToServer) {
-        let lastBooks = null;
         let uploadErrors = 0;
-        for (const file of candidates) {
-          this.updateLibraryProgressModal({
-            stage: 1,
-            statusText: `Giai đoạn 1/2: Đang tải lên & thêm sách (${addedBooks.length}/${candidates.length} mới)`,
-            currentFile: file.name,
-            added: addedBooks.length,
-            skipped: skippedDuplicates,
-            total: totalFiles,
-            percent: Math.round((processed / totalFiles) * 60),
-          });
-          try {
-            const res = await fetch(this.apiUrl('/api/books/upload?deferScan=1'), {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/epub+zip',
-                'X-Filename': encodeURIComponent(file.name),
-              },
-              body: file,
+        const uploadConcurrency = Math.min(3, candidates.length);
+        let cursor = 0;
+
+        const uploadWorker = async () => {
+          while (cursor < candidates.length) {
+            const file = candidates[cursor++];
+            this.updateLibraryProgressModal({
+              stage: 1,
+              statusText: `Giai đoạn 1/2: Đang tải lên & thêm sách (${addedBooks.length}/${candidates.length} mới)`,
+              currentFile: file.name,
+              added: addedBooks.length,
+              skipped: skippedDuplicates,
+              total: totalFiles,
+              percent: Math.max(4, Math.round((processed / totalFiles) * 58)),
             });
-            if (res.ok) {
-              const data = await res.json();
-              if (data.ok) {
-                if (Array.isArray(data.books)) lastBooks = data.books;
-                if (data.duplicate) {
-                  skippedDuplicates++;
-                } else if (data.book?.id) {
-                  addedBooks.push(data.book);
-                  if (this.state.hiddenBookIds?.[data.book.id]) {
-                    delete this.state.hiddenBookIds[data.book.id];
-                  }
-                  if (metaMod?.getBookDedupKeys) {
-                    for (const k of metaMod.getBookDedupKeys(data.book)) dedupIdx.set(k, data.book);
+            try {
+              const res = await fetch(this.apiUrl('/api/books/upload?deferScan=1&lite=1'), {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/epub+zip',
+                  'X-Filename': encodeURIComponent(file.name),
+                },
+                body: file,
+              });
+              if (res.ok) {
+                const data = await res.json();
+                if (data.ok) {
+                  if (data.duplicate) {
+                    skippedDuplicates++;
+                  } else if (data.book?.id) {
+                    addedBooks.push(data.book);
+                    if (this.state.hiddenBookIds?.[data.book.id]) {
+                      delete this.state.hiddenBookIds[data.book.id];
+                    }
+                    // Immediately upsert locally so shelf displays newly added book without waiting for full catalog payload
+                    const idxEx = this.serverBooks.findIndex((b) => b.id === data.book.id);
+                    if (idxEx >= 0) this.serverBooks[idxEx] = data.book;
+                    else this.serverBooks.push(data.book);
+                    this.knownServerBookIds.add(data.book.id);
+                    if (metaMod?.getBookDedupKeys) {
+                      for (const k of metaMod.getBookDedupKeys(data.book)) dedupIdx.set(k, data.book);
+                    }
                   }
                 }
+              } else {
+                uploadErrors++;
+                offlineFallbackCandidates.push(file);
               }
-            } else {
+            } catch (err) {
               uploadErrors++;
               offlineFallbackCandidates.push(file);
+              console.error('Upload EPUB to PC Online error:', err);
             }
-          } catch (err) {
-            uploadErrors++;
-            offlineFallbackCandidates.push(file);
-            console.error('Upload EPUB to PC Online error:', err);
+            processed++;
+            this.updateLibraryProgressModal({
+              added: addedBooks.length,
+              skipped: skippedDuplicates,
+              percent: Math.max(4, Math.round((processed / totalFiles) * 58)),
+            });
           }
-          processed++;
-          this.updateLibraryProgressModal({
-            added: addedBooks.length,
-            skipped: skippedDuplicates,
-            percent: Math.round((processed / totalFiles) * 60),
-          });
-        }
+        };
 
-        if (lastBooks) {
-          this.serverBooks = lastBooks;
-          this.knownServerBookIds = new Set(lastBooks.map((b) => b.id));
+        await Promise.all(Array.from({ length: uploadConcurrency }, uploadWorker));
+
+        // Finalize batch once on server (unify/dedupe/saveIndex once instead of N times)
+        if (addedBooks.length > 0) {
+          try {
+            const finRes = await fetch(this.apiUrl('/api/library/finalize-upload'), { method: 'POST' });
+            if (finRes.ok) {
+              const finData = await finRes.json();
+              if (Array.isArray(finData.books)) {
+                this.serverBooks = finData.books;
+                this.knownServerBookIds = new Set(finData.books.map((b) => b.id));
+              }
+            }
+          } catch (_) {}
           window.PaperInkDB.setKV('libraryCatalog', this.serverBooks).catch(() => {});
         }
         if (offlineFallbackCandidates.length === 0) {
@@ -6787,89 +6845,102 @@
         processed = Math.max(0, totalFiles - offlineFallbackCandidates.length);
       }
 
-      // Offline / Standalone Web (or fallback for failed server uploads) — Phase 1: parse ONLY basic EPUB info + cover & persist fast
+      // Offline / Standalone Web (or fallback for failed server uploads) — Phase 1: fast metaOnly OPF+cover parse with 2-way concurrency
       const localCandidates = offlineFallbackCandidates.length > 0 ? offlineFallbackCandidates : candidates;
-      for (const file of localCandidates) {
-        this.updateLibraryProgressModal({
-          stage: 1,
-          statusText: `Giai đoạn 1/2: Đang thêm sách (${addedBooks.length}/${candidates.length} mới)`,
-          currentFile: file.name,
-          added: addedBooks.length,
-          skipped: skippedDuplicates,
-          total: totalFiles,
-          percent: Math.round((processed / totalFiles) * 60),
-        });
-        let parsed = null;
-        try {
-          parsed = await window.PaperInkEpub.loadFromBlob(file, file.name);
-          const rawTitle = (parsed.meta?.title || '').trim() || file.name.replace(/\.epub$/i, '').replace(/[_]+/g, ' ');
-          const rawAuthor = (parsed.meta?.author || '').trim() || 'Unknown Author';
+      const localConcurrency = Math.min(2, localCandidates.length);
+      let localCursor = 0;
 
-          const candObj = {
-            title: rawTitle,
-            author: rawAuthor,
-            series: parsed.meta?.series || '',
-            seriesIndex: parsed.meta?.seriesIndex ?? null,
-            fileName: file.name,
-            size: file.size,
-          };
+      const localWorker = async () => {
+        while (localCursor < localCandidates.length) {
+          const file = localCandidates[localCursor++];
+          this.updateLibraryProgressModal({
+            stage: 1,
+            statusText: `Giai đoạn 1/2: Đang thêm sách (${addedBooks.length}/${localCandidates.length} mới)`,
+            currentFile: file.name,
+            added: addedBooks.length,
+            skipped: skippedDuplicates,
+            total: totalFiles,
+            percent: Math.max(4, Math.round((processed / totalFiles) * 58)),
+          });
+          let parsed = null;
+          try {
+            parsed = await window.PaperInkEpub.loadFromBlob(file, file.name, { metaOnly: true });
+            const rawTitle = (parsed.meta?.title || '').trim() || file.name.replace(/\.epub$/i, '').replace(/[_]+/g, ' ');
+            const rawAuthor = (parsed.meta?.author || '').trim() || 'Unknown Author';
 
-          if (metaMod?.isBookDuplicateOfCatalog) {
-            const dup = metaMod.isBookDuplicateOfCatalog(candObj, dedupIdx);
-            if (dup.duplicate) {
-              skippedDuplicates++;
-              parsed.destroy();
-              processed++;
-              continue;
+            const candObj = {
+              title: rawTitle,
+              author: rawAuthor,
+              series: parsed.meta?.series || '',
+              seriesIndex: parsed.meta?.seriesIndex ?? null,
+              fileName: file.name,
+              size: file.size,
+            };
+
+            if (metaMod?.isBookDuplicateOfCatalog) {
+              const dup = metaMod.isBookDuplicateOfCatalog(candObj, dedupIdx);
+              if (dup.duplicate) {
+                skippedDuplicates++;
+                parsed.destroy();
+                processed++;
+                this.updateLibraryProgressModal({
+                  added: addedBooks.length,
+                  skipped: skippedDuplicates,
+                  percent: Math.max(4, Math.round((processed / totalFiles) * 58)),
+                });
+                continue;
+              }
             }
-          }
 
-          const coverBlob = await parsed.getCoverBlob();
-          const id = `local_${file.name.replace(/[^a-z0-9]/gi, '_').slice(0, 24)}_${file.size}`;
-          if (this.state.hiddenBookIds?.[id]) {
-            delete this.state.hiddenBookIds[id];
-          }
-          const rec = {
-            id,
-            title: candObj.title,
-            author: candObj.author,
-            series: candObj.series,
-            seriesIndex: candObj.seriesIndex,
-            genres: Array.isArray(parsed.meta?.genres) ? parsed.meta.genres : [],
-            tags: [],
-            description: parsed.meta?.description || '',
-            language: parsed.meta?.language || 'en',
-            fileName: file.name,
-            size: file.size,
-            savedAt: Date.now(),
-            isLocalImport: true,
-            coverBlob,
-            epubBlob: file,
-          };
-          await window.PaperInkDB.saveOfflineBook(rec);
-          if (metaMod?.getBookDedupKeys) {
-            for (const k of metaMod.getBookDedupKeys(rec)) dedupIdx.set(k, rec);
-          }
-          addedBooks.push(rec);
-          parsed.destroy();
+            const coverBlob = await parsed.getCoverBlob();
+            const id = `local_${file.name.replace(/[^a-z0-9]/gi, '_').slice(0, 24)}_${file.size}`;
+            if (this.state.hiddenBookIds?.[id]) {
+              delete this.state.hiddenBookIds[id];
+            }
+            const rec = {
+              id,
+              title: candObj.title,
+              author: candObj.author,
+              series: candObj.series,
+              seriesIndex: candObj.seriesIndex,
+              genres: Array.isArray(parsed.meta?.genres) ? parsed.meta.genres : [],
+              tags: [],
+              description: parsed.meta?.description || '',
+              language: parsed.meta?.language || 'en',
+              fileName: file.name,
+              size: file.size,
+              savedAt: Date.now(),
+              isLocalImport: true,
+              coverBlob,
+              epubBlob: file,
+            };
+            await window.PaperInkDB.saveOfflineBook(rec);
+            if (metaMod?.getBookDedupKeys) {
+              for (const k of metaMod.getBookDedupKeys(rec)) dedupIdx.set(k, rec);
+            }
+            addedBooks.push(rec);
+            parsed.destroy();
 
-          // Live incremental shelf render every 3 books so user immediately sees newly added books!
-          if (addedBooks.length === 1 || addedBooks.length % 3 === 0) {
-            await this.reloadOfflineMeta();
-            this.renderCurrentRoute();
+            // Live incremental shelf render on first book & every 6 books to keep import snappy
+            if (addedBooks.length === 1 || addedBooks.length % 6 === 0) {
+              await this.reloadOfflineMeta();
+              this.renderCurrentRoute();
+            }
+          } catch (err) {
+            parsed?.destroy?.();
+            console.error('Import EPUB error:', err);
           }
-        } catch (err) {
-          parsed?.destroy?.();
-          console.error('Import EPUB error:', err);
+          processed++;
+          this.updateLibraryProgressModal({
+            added: addedBooks.length,
+            skipped: skippedDuplicates,
+            percent: Math.max(4, Math.round((processed / totalFiles) * 58)),
+          });
+          await new Promise((r) => setTimeout(r, 0));
         }
-        processed++;
-        this.updateLibraryProgressModal({
-          added: addedBooks.length,
-          skipped: skippedDuplicates,
-          percent: Math.round((processed / totalFiles) * 60),
-        });
-        await new Promise((r) => setTimeout(r, 0));
-      }
+      };
+
+      await Promise.all(Array.from({ length: localConcurrency }, localWorker));
 
       if (addedBooks.length > 0) {
         await this.reloadOfflineMeta();
@@ -6905,7 +6976,7 @@
       return { addedCount: addedBooks.length, addedBooks, skippedDuplicates };
     }
 
-    async walkDirectoryHandleEpubs(dirHandle, maxDepth = 3, depth = 0) {
+    async walkDirectoryHandleEpubs(dirHandle, maxDepth = 3, depth = 0, onScanProgress = null, counter = { found: 0 }) {
       const files = [];
       if (!dirHandle || depth > maxDepth || typeof dirHandle.values !== 'function') return files;
       const skipNames = new Set(['node_modules', '.git', '.gemini', 'appdata', 'paperink-reader']);
@@ -6915,12 +6986,18 @@
           if (entry.kind === 'file' && /\.epub$/i.test(entry.name)) {
             try {
               const f = await entry.getFile();
-              if (f) files.push(f);
+              if (f) {
+                files.push(f);
+                counter.found++;
+                if (typeof onScanProgress === 'function' && (counter.found === 1 || counter.found % 12 === 0)) {
+                  onScanProgress(counter.found, entry.name);
+                }
+              }
             } catch (_) {}
           } else if (entry.kind === 'directory' && depth < maxDepth) {
             const lower = entry.name.toLowerCase();
             if (lower.startsWith('.') || lower.endsWith('.sdr') || skipNames.has(lower)) continue;
-            const sub = await this.walkDirectoryHandleEpubs(entry, maxDepth, depth + 1);
+            const sub = await this.walkDirectoryHandleEpubs(entry, maxDepth, depth + 1, onScanProgress, counter);
             files.push(...sub);
           }
         }
@@ -6985,13 +7062,16 @@
         classified: 0,
         total: 0,
       });
+      await this.yieldToPaint();
 
       try {
-        const prevSeriesSet = new Set(
-          this.getMergedBooks()
-            .map((b) => (b.series || '').trim().toLowerCase())
-            .filter(Boolean)
-        );
+        const prevSeriesSet = new Set();
+        for (const b of this.serverBooks || []) {
+          if (b?.series) prevSeriesSet.add(b.series.trim().toLowerCase());
+        }
+        for (const off of this.offlineMap.values()) {
+          if (off?.series) prevSeriesSet.add(off.series.trim().toLowerCase());
+        }
 
         let totalAdded = 0;
         let totalSkipped = 0;
@@ -7109,7 +7189,15 @@
             }
             if (perm === 'granted') {
               ranAnySource = true;
-              const localFiles = await this.walkDirectoryHandleEpubs(savedHandle, 3);
+              const localFiles = await this.walkDirectoryHandleEpubs(savedHandle, 3, 0, (found, fileName) => {
+                this.updateLibraryProgressModal({
+                  stage: 1,
+                  indeterminate: true,
+                  statusText: `Đang quét thư mục thiết bị (đã thấy ${found} tệp EPUB)…`,
+                  currentFile: fileName,
+                  total: found,
+                });
+              });
               if (localFiles.length > 0) {
                 totalScanned = Math.max(totalScanned, localFiles.length);
                 const localRes = await this.importLocalEpubFiles(localFiles, {
@@ -8734,13 +8822,14 @@
       });
       const updateFolderInp = document.getElementById('update-folder-input');
       updateFolderInp?.addEventListener('change', async () => {
-        if (updateFolderInp.files?.length) {
-          const res = await this.importLocalEpubFiles(updateFolderInp.files, { silentSummary: false });
+        const picked = Array.from(updateFolderInp.files || []);
+        updateFolderInp.value = '';
+        if (picked.length) {
+          const res = await this.importLocalEpubFiles(picked, { silentSummary: false });
           if (res && res.addedCount === 0 && res.skippedDuplicates === 0) {
             this.toast('Không tìm thấy tệp .epub nào trong thư mục đã chọn');
           }
         }
-        updateFolderInp.value = '';
       });
       document.getElementById('lib-search-toggle')?.addEventListener('click', () => {
         this.setSearchOpen(!this.searchOpen);
@@ -9213,11 +9302,14 @@
         this.renderShelfPage();
       });
 
-      // File inputs
+      // File inputs (snapshot live FileList immediately before clearing value so instant modal yield never loses files!)
       const epubInp = document.getElementById('import-epub-input');
       epubInp?.addEventListener('change', () => {
-        this.importLocalEpubFiles(epubInp.files);
+        const picked = Array.from(epubInp.files || []);
         epubInp.value = '';
+        if (picked.length) {
+          this.importLocalEpubFiles(picked);
+        }
       });
 
       const stickerInp = document.getElementById('upload-sticker-input');
@@ -10118,7 +10210,8 @@
         dragDepth = 0;
         dropOverlay?.classList.add('hidden');
         if (e.dataTransfer?.files?.length) {
-          this.importLocalEpubFiles(e.dataTransfer.files);
+          const dropped = Array.from(e.dataTransfer.files);
+          this.importLocalEpubFiles(dropped);
         }
       });
 

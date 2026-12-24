@@ -622,6 +622,10 @@ async function main() {
           const hasStoredIdentity = Boolean(ov.title || ov.fileName);
           const titleHint = inferHintFromOverrideId(id, ov);
           const cleanS = metadataMod.cleanSeriesName ? metadataMod.cleanSeriesName(ov.series || '', ov.author || '') : ov.series || '';
+          const rawOvGenres = Array.isArray(ov.genres) ? ov.genres.map(metadataMod.canonicalizeGenreName).filter(Boolean) : [];
+          const effectiveSubjects = isStaleSchema
+            ? rawOvGenres.filter((g) => g !== 'Classic & Literary Fiction' && g !== 'General Fiction')
+            : rawOvGenres;
           const re = metadataMod.analyzeBookMetadata({
             title: titleHint,
             fileName: ov.fileName || '',
@@ -629,14 +633,14 @@ async function main() {
             description: ov.description || '',
             series: cleanS,
             seriesIndex: !cleanS || (isStaleSchema && hasStoredIdentity) ? null : ov.seriesIndex ?? null,
-            subjects: Array.isArray(ov.genres) ? ov.genres.map(metadataMod.canonicalizeGenreName) : [],
+            subjects: effectiveSubjects,
             language: (ov.tags || []).includes('Tiếng Việt') ? 'vi' : '',
           });
           overrideEntries.push({
             id,
             _ovRef: ov,
             _keepDistinctWork: !hasStoredIdentity,
-            title: ov.title || titleHint || id,
+            title: (hasStoredIdentity && re.title ? re.title : ov.title) || titleHint || id,
             fileName: ov.fileName || '',
             author: re.author || ov.author || 'Unknown Author',
             series: re.series || '',
@@ -646,6 +650,7 @@ async function main() {
             genres: Array.isArray(re.genres) && re.genres.length ? re.genres : ['Classic & Literary Fiction'],
             tags: Array.isArray(re.tags) ? re.tags : [],
             description: ov.description || '',
+            _origTitle: ov.title || '',
             _origIdx: ov.seriesIndex ?? null,
             _origSub: ov.subSeries || '',
             _origSubIdx: ov.subSeriesIndex ?? null,
@@ -670,6 +675,7 @@ async function main() {
           metadataMod.unifyLibraryCatalog(combined);
           for (const entry of overrideEntries) {
             const ov = entry._ovRef;
+            if (ov.title && entry.title && entry.title !== ov.title) ov.title = entry.title;
             ov.author = entry.author || ov.author;
             ov.series = entry.series || '';
             ov.seriesIndex = ov.series ? (entry.seriesIndex ?? null) : null;
@@ -679,6 +685,7 @@ async function main() {
             ov.tags = entry.tags;
             ov.metaSchema = currentSchema;
             if (
+              entry._origTitle !== String(ov.title || '') ||
               entry._origGenres !== JSON.stringify(ov.genres) ||
               entry._origTags !== JSON.stringify(ov.tags) ||
               entry._origDesc !== String(ov.description || '') ||
@@ -834,17 +841,20 @@ async function main() {
           } catch (_) {}
 
           if (dupInfo.duplicate) {
-            const publicList = library.getPublicList();
-            const matchedPublic =
-              (dupInfo.matchedBook?.id && publicList.find((b) => b.id === dupInfo.matchedBook.id)) || null;
-            sendJson(res, 200, {
+            const lite = urlObj.searchParams.get('lite') === '1';
+            const matchedRaw = dupInfo.matchedBook?.id ? library.getBook(dupInfo.matchedBook.id) : null;
+            const matchedPublic = matchedRaw && typeof library.formatPublicBook === 'function'
+              ? library.formatPublicBook(matchedRaw)
+              : null;
+            const payload = {
               ok: true,
               duplicate: true,
               fileName: dupInfo.matchedBook?.fileName || safeName,
               book: matchedPublic,
               count: library.books.length,
-              books: publicList,
-            });
+            };
+            if (!lite) payload.books = library.getPublicList();
+            sendJson(res, 200, payload);
             return;
           }
 
@@ -869,26 +879,41 @@ async function main() {
           });
 
           const deferScan = urlObj.searchParams.get('deferScan') === '1';
+          const lite = urlObj.searchParams.get('lite') === '1';
           let uploadedBook = null;
           if (deferScan && typeof library.addSingleFileFast === 'function') {
-            uploadedBook = await library.addSingleFileFast(targetPath, targetName);
+            uploadedBook = await library.addSingleFileFast(targetPath, targetName, { deferUnify: lite });
           } else {
             await library.scan();
             uploadedBook =
               library.getPublicList().find((b) => b.fileName === targetName) || null;
           }
-          sendJson(res, 200, {
+          const respPayload = {
             ok: true,
             duplicate: false,
             fileName: targetName,
             book: uploadedBook,
             count: library.books.length,
-            books: library.getPublicList(),
-          });
+          };
+          if (!lite) respPayload.books = library.getPublicList();
+          sendJson(res, 200, respPayload);
           return;
         } finally {
           await fsp.unlink(tmpPath).catch(() => {});
         }
+      }
+
+      // API: Finalize a fast multi-file upload batch (unify series, dedupe & flush library index ONCE)
+      if (req.method === 'POST' && pathname === '/api/library/finalize-upload') {
+        const books = typeof library.finalizeBatchIngest === 'function'
+          ? await library.finalizeBatchIngest()
+          : library.getPublicList();
+        sendJson(res, 200, {
+          ok: true,
+          count: books.length,
+          books,
+        });
+        return;
       }
 
       // API: Book cover

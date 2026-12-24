@@ -134,7 +134,7 @@
       return new Blob([ab], { type: guessMime(this.coverPath) });
     }
 
-    async parse(fileName = '', fileSize = 0) {
+    async parse(fileName = '', fileSize = 0, { metaOnly = false } = {}) {
       let opfPath = null;
       const containerXml = await this.readText('META-INF/container.xml');
       if (containerXml) {
@@ -223,7 +223,7 @@
       }
 
       // Run shared Smart Metadata Auto-Classifier (Author, Series, Genres & Smart Tags)
-      if (window.PaperInkMetadata?.analyzeBookMetadata) {
+      if (!metaOnly && window.PaperInkMetadata?.analyzeBookMetadata) {
         const analyzed = window.PaperInkMetadata.analyzeBookMetadata({
           title: this.meta.title,
           author: this.meta.author,
@@ -273,6 +273,11 @@
             break;
           }
         }
+      }
+
+      // Fast Phase-1 import path: stop right after OPF metadata & cover discovery (skip spine/TOC zip parsing)
+      if (metaOnly) {
+        return;
       }
 
       // Spine
@@ -586,10 +591,10 @@
   }
 
   window.PaperInkEpub = {
-    async loadFromBlob(blob, fileName = '') {
+    async loadFromBlob(blob, fileName = '', options = {}) {
       const zip = await window.JSZip.loadAsync(blob);
       const book = new EpubBook(zip);
-      await book.parse(fileName || blob?.name || '', blob?.size || 0);
+      await book.parse(fileName || blob?.name || '', blob?.size || 0, options);
       return book;
     },
   };

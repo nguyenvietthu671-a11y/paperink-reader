@@ -233,3 +233,203 @@ test('isMostlyVietnamese rejects mixed Vietnamese+English paragraphs and clauses
     'Sun Eater là bộ truyện thuộc thể loại Khoa học Viễn tưởng của tác giả Christopher Ruocchio (gồm 15 cuốn trong thư viện của bạn).\n\nĐế chế Sollan đang đứng trước cuộc chiến sinh tồn với chủng tộc Cielcin ngoài không gian.';
   assert.equal(enricher.isMostlyVietnamese(pureVi), true);
 });
+
+test('Upgraded series & genre classification handles Vietnamese descriptions, expanded priors, and newly curated series', () => {
+  const sample = [
+    { id: 'wr1', title: 'The Holy Thief', author: 'William Ryan', description: 'Moscow năm 1936, thi thể nạn nhân trong nhà thờ buộc thanh tra cảnh sát điều tra án mạng.' },
+    { id: 'rjb25', title: "The Lion’s Tusk", author: 'Robert Jackson Bennett', series: 'Ana and Din', seriesIndex: 3 },
+    { id: 'ac1', title: 'The Most Wonderful Crime of the Year', author: 'Ally Carter' },
+    { id: 'ac2', title: "It's Beginning to Look a Lot Like Murder", author: 'Ally Carter' },
+    { id: 'vs4', title: 'A Dangerous Collaboration', author: 'Deanna Raybourn', description: 'Năm 1888 tại London thời Victoria, Veronica Speedwell điều tra bí ẩn trên hòn đảo cô lập.' },
+    { id: 'ni1', title: 'Ask for Andrea', author: 'Noelle W. Ihli', description: 'Ba người phụ nữ bị sát hại quyết tâm vạch mặt kẻ giết người hàng loạt và ngăn hắn ra tay.' },
+    { id: 'ar1', title: 'Into the Light', author: 'Aleatha Romig', description: 'Thức dậy với chứng mất trí nhớ trong một giáo phái bí ẩn, cô phải sống sót trước những âm mưu đen tối.' },
+    { id: 'dw2', title: 'The Cartel', author: 'Don Winslow', description: 'Cuộc chiến chống ma túy tàn khốc giữa đặc vụ DEA và tập đoàn ma túy đẫm máu.' },
+    { id: 'tc1', title: 'A Thousand Boy Kisses', author: 'Tillie Cole', description: 'Lời thề về một nghìn nụ hôn và mối tình đầu đầy rung động tuổi 17.' },
+    { id: 'viSer', title: 'Bí Mật Mùa Đông', author: 'Tác Giả Mới', description: 'Đây là tập thứ hai trong bộ truyện Hồ Sơ Bóng Đêm của tác giả, xoay quanh vụ án mạng và kẻ sát nhân bí ẩn giữa đêm đông.' },
+  ];
+
+  const analyzed = sample.map((b) => ({ id: b.id, ...enricher.analyzeBookMetadata(b) }));
+  enricher.unifyLibraryCatalog(analyzed);
+  const byId = Object.fromEntries(analyzed.map((b) => [b.id, b]));
+
+  assert.equal(byId.wr1.series, 'Captain Alexei Dimitrevich Korolev');
+  assert.equal(byId.wr1.seriesIndex, 1);
+  assert.ok(byId.wr1.genres.includes('Mystery & Detective'));
+  assert.ok(byId.wr1.genres.includes('Historical Fiction'));
+
+  assert.equal(byId.rjb25.series, 'Shadow of the Leviathan');
+  assert.equal(byId.rjb25.seriesIndex, 2.5);
+  assert.ok(byId.rjb25.genres.includes('Fantasy'));
+
+  assert.equal(byId.ac1.series, 'Kiss, Merry, Kill');
+  assert.equal(byId.ac1.seriesIndex, 1);
+  assert.equal(byId.ac2.series, 'Kiss, Merry, Kill');
+  assert.equal(byId.ac2.seriesIndex, 2);
+  assert.ok(byId.ac1.genres.includes('Mystery & Detective'));
+
+  assert.equal(byId.vs4.series, 'Veronica Speedwell');
+  assert.equal(byId.vs4.seriesIndex, 4);
+  assert.ok(byId.vs4.genres.includes('Mystery & Detective'));
+  assert.ok(byId.vs4.genres.includes('Historical Fiction'));
+
+  assert.ok(byId.ni1.genres.includes('Thriller & Suspense'));
+  assert.ok(byId.ar1.genres.includes('Thriller & Suspense'));
+  assert.ok(byId.dw2.genres.includes('Thriller & Suspense'));
+  assert.ok(byId.tc1.genres.includes('Romance'));
+  assert.ok(byId.tc1.genres.includes('Young Adult'));
+
+  assert.equal(byId.viSer.series, 'Hồ Sơ Bóng Đêm');
+  assert.equal(byId.viSer.seriesIndex, 2);
+  assert.ok(byId.viSer.genres.includes('Mystery & Detective'));
+});
+
+test('Instant book-import popup & fast ingest hooks are wired in order across app.js, epub-engine.js, library.js, and server.js', () => {
+  const root = path.resolve(import.meta.dirname, '..');
+  const appJs = fs.readFileSync(path.join(root, 'public', 'js', 'app.js'), 'utf8');
+  const epubJs = fs.readFileSync(path.join(root, 'public', 'js', 'epub-engine.js'), 'utf8');
+  const libJs = fs.readFileSync(path.join(root, 'lib', 'library.js'), 'utf8');
+  const srvJs = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+
+  const importStart = appJs.indexOf('async importLocalEpubFiles(');
+  assert.ok(importStart > 0);
+  const importSnippet = appJs.slice(importStart, importStart + 1800);
+  const modalOpenPos = importSnippet.indexOf('this.openLibraryProgressModal(');
+  const yieldPos = importSnippet.indexOf('await this.yieldToPaint()');
+  const dedupPos = importSnippet.indexOf('this.buildFastCatalogDedupIndex()');
+  assert.ok(modalOpenPos > 0 && yieldPos > modalOpenPos && dedupPos > yieldPos, 'Popup must open and yield a paint frame BEFORE building dedup index');
+  assert.equal(importSnippet.indexOf('this.getMergedBooks()'), -1, 'importLocalEpubFiles must not stall on full getMergedBooks() before popup');
+
+  assert.match(appJs, /\/api\/books\/upload\?deferScan=1&lite=1/);
+  assert.match(appJs, /\/api\/library\/finalize-upload/);
+  assert.match(appJs, /loadFromBlob\(file,\s*file\.name,\s*\{\s*metaOnly:\s*true\s*\}\)/);
+  assert.match(epubJs, /if\s*\(metaOnly\)\s*\{\s*return;\s*\}/);
+  assert.match(libJs, /async finalizeBatchIngest\(/);
+  assert.match(libJs, /getDedupIndex\(/);
+  assert.match(srvJs, /pathname === '\/api\/library\/finalize-upload'/);
+});
+
+test('Donna Andrews, Gabrielle Meyer, Elly Griffiths, Tonya Kappes, junk-series guards & description-based clustering', () => {
+  const sample = [
+    {
+      id: 'da05',
+      title: 'A Murder Hatched',
+      author: 'Donna Andrews',
+      fileName: '_OceanofPDF.com_A_Murder_Hatched_-_Donna_Andrews.epub',
+    },
+    {
+      id: 'da21',
+      title: '• Gone Gull',
+      author: 'Donna Andrews',
+      fileName: '_OceanofPDF.com_Gone_gull_-_Donna_Andrews.epub',
+    },
+    {
+      id: 'da25',
+      title: 'Meg Langslow – 25 – Terns of Endearment',
+      author: 'Donna Andrews',
+      fileName: '_OceanofPDF.com_Terns_of_Endearment_-_Donna_Andrews.epub',
+    },
+    {
+      id: 'da33',
+      title: 'Birder, She Wrote',
+      author: 'Donna Andrews',
+      fileName: '_OceanofPDF.com_33_-_Birder_She_Wrote_-_Donna_Andrews.epub',
+    },
+    {
+      id: 'da38',
+      title: 'Five Golden Wings',
+      author: 'Donna Andrews',
+      fileName: '_OceanofPDF.com_Five_golden_wings_-_Donna_Andrews.epub',
+    },
+    {
+      id: 'gm1',
+      title: 'When the Day Comes',
+      author: 'Gabrielle Meyer',
+      fileName: '_OceanofPDF.com_When_the_Day_Comes_-_Gabrielle_Meyer.epub',
+    },
+    {
+      id: 'gm4',
+      title: 'Across the Ages',
+      author: 'Gabrielle Meyer',
+      fileName: '_OceanofPDF.com_Across_the_Ages_Timeless_4_-_Gabrielle_Meyer.epub',
+    },
+    {
+      id: 'gmdp1',
+      title: 'To Love a Lady (Dollar Princess Series',
+      author: 'Gabrielle Meyer',
+      series: 'Five Gilded Age Stories Inspired',
+      fileName: '_OceanofPDF.com_To_Love_a_Lady_-_Gabrielle_Meyer.epub',
+    },
+    {
+      id: 'eg25',
+      title: 'Case of the Christmas Card',
+      author: 'Elly Griffiths',
+      fileName: '_OceanofPDF.com_The_Case_of_the_Christmas_Card_-_Elly_Griffiths.epub',
+    },
+    {
+      id: 'tk10',
+      title: 'Columbus Day Conundrum',
+      author: 'Tonya Kappes',
+      fileName: 'Columbus Day Conundrum (Holiday Cozy Mystery 10) (Tonya Kappes).epub',
+    },
+    {
+      id: 've1',
+      title: 'The Correspondent',
+      author: 'Virginia Evans',
+      series: 'The Correspondent A',
+      fileName: 'The Correspondent_ A Novel -- Virginia Evans -- 2025.epub',
+    },
+    // Generalized cross-catalog description clustering for an uncurated series
+    {
+      id: 'gen1',
+      title: 'First Tea Murder (Silver Teapot, #1)',
+      author: 'Clara Testwriter',
+      description: 'A cozy crime tale.',
+    },
+    {
+      id: 'gen2',
+      title: 'Second Cup of Poison',
+      author: 'Clara Testwriter',
+      fileName: '_OceanofPDF.com_2_-_Second_Cup_of_Poison_-_Clara_Testwriter.epub',
+      description: 'Cuốn tiếp theo xoay quanh vụ án bí ẩn mới tại tiệm trà Silver Teapot.',
+    },
+  ];
+
+  const analyzed = sample.map((b) => ({ id: b.id, fileName: b.fileName || '', ...enricher.analyzeBookMetadata(b) }));
+  enricher.unifyLibraryCatalog(analyzed);
+  const byId = Object.fromEntries(analyzed.map((b) => [b.id, b]));
+
+  assert.equal(byId.da05.series, 'Meg Langslow');
+  assert.equal(byId.da05.seriesIndex, 0.5);
+  assert.equal(byId.da21.title, 'Gone Gull');
+  assert.equal(byId.da21.seriesIndex, 21);
+  assert.equal(byId.da25.title, 'Terns of Endearment');
+  assert.equal(byId.da25.seriesIndex, 25);
+  assert.equal(byId.da33.seriesIndex, 33);
+  assert.equal(byId.da38.seriesIndex, 38);
+  assert.ok(byId.da33.genres.includes('Mystery & Detective'));
+
+  assert.equal(byId.gm1.series, 'Timeless');
+  assert.equal(byId.gm1.seriesIndex, 1);
+  assert.equal(byId.gm4.series, 'Timeless');
+  assert.equal(byId.gm4.seriesIndex, 4);
+  assert.ok(byId.gm1.genres.includes('Historical Fiction'));
+  assert.ok(byId.gm1.genres.includes('Romance'));
+
+  assert.equal(byId.gmdp1.title, 'To Love a Lady');
+  assert.equal(byId.gmdp1.series, 'Dollar Princess');
+  assert.equal(byId.gmdp1.seriesIndex, 1);
+
+  assert.equal(byId.eg25.series, 'Ali Dawson');
+  assert.equal(byId.eg25.seriesIndex, 2.5);
+  assert.ok(byId.eg25.genres.includes('Mystery & Detective'));
+
+  assert.equal(byId.tk10.series, 'Holiday Cozy');
+  assert.equal(byId.tk10.seriesIndex, 10);
+  assert.ok(byId.tk10.genres.includes('Mystery & Detective'));
+
+  assert.equal(byId.ve1.series, '');
+  assert.equal(byId.ve1.seriesIndex, null);
+
+  assert.equal(byId.gen2.series, 'Silver Teapot');
+  assert.equal(byId.gen2.seriesIndex, 2);
+});
