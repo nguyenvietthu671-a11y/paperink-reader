@@ -306,17 +306,22 @@
   }
 
   /**
-   * Checks whether the S Pen nib is physically touching the screen surface (primary contact),
-   * separating hover barrel-button presses (`buttons: 2|32, pressure: 0`) from active contact
-   * (`buttons & 1` or `pressure > 0`).
+   * Checks whether the S Pen nib is physically touching the screen surface (primary contact).
+   * Strictly requires bit 1 (`buttons & 1`) on `pointermove`/`pointerrawupdate` so residual
+   * hover pressure after lifting the nib (`buttons === 0`) can NEVER trigger a phantom stroke!
    */
   function isPenNibTouching(e) {
     if (!e || e.pointerType !== 'pen') return false;
     const type = typeof e.type === 'string' ? e.type : '';
+    const hasButtons = typeof e.buttons === 'number';
     if (type === 'pointerup' || type === 'pointercancel') {
-      return typeof e.buttons === 'number' && (e.buttons & 1) !== 0;
+      return hasButtons && (e.buttons & 1) !== 0;
     }
-    if (typeof e.buttons === 'number' && (e.buttons & 1) !== 0) return true;
+    if (type === 'pointermove' || type === 'pointerrawupdate') {
+      if (hasButtons) return (e.buttons & 1) !== 0;
+      return typeof e.pressure === 'number' && e.pressure > 0.02;
+    }
+    if (hasButtons && (e.buttons & 1) !== 0) return true;
     if (typeof e.pressure === 'number' && e.pressure > 0) return true;
     if (type === 'pointerdown' && e.button === 0 && (typeof e.pressure !== 'number' || e.pressure > 0)) {
       return true;

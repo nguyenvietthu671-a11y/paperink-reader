@@ -138,10 +138,12 @@ test('S Pen barrel button momentary detection: pressed = eraser, released = inst
   // Lifting nib while STILL holding barrel button keeps eraser active
   assert.equal(lasso.isSPenSideButtonPressed({ type: 'pointerup', pointerType: 'pen', button: 0, buttons: 32 }), true);
 
-  // Nib touching vs hover barrel-button chord separation
+  // Nib touching vs hover barrel-button chord separation (residual hover pressure with buttons=0 MUST stay false!)
   assert.equal(lasso.isPenNibTouching({ type: 'pointerdown', pointerType: 'pen', button: 2, buttons: 2, pressure: 0 }), false);
   assert.equal(lasso.isPenNibTouching({ type: 'pointermove', pointerType: 'pen', button: -1, buttons: 3, pressure: 0.4 }), true);
   assert.equal(lasso.isPenNibTouching({ type: 'pointermove', pointerType: 'pen', button: -1, buttons: 2, pressure: 0 }), false);
+  assert.equal(lasso.isPenNibTouching({ type: 'pointermove', pointerType: 'pen', button: -1, buttons: 0, pressure: 0.01 }), false);
+  assert.equal(lasso.isPenNibTouching({ type: 'pointerrawupdate', pointerType: 'pen', button: -1, buttons: 0, pressure: 0.05 }), false);
 
   // Pure momentary state machine: pressed -> enter-eraser, released (short OR long!) -> exit-eraser (auto pen!)
   let step = lasso.stepBarrelState(null, { pressed: true, now: 1000, drawingActive: false, erasedAny: false });
@@ -233,7 +235,7 @@ test('HTML & JS hooks exist for Lasso, S Pen button toggle, per-file pen prefs, 
   assert.ok(inkCanvasJs.includes('setDetailTab('));
   assert.ok(inkCanvasJs.includes('pointerrawupdate'));
   assert.ok(inkCanvasJs.includes('syncBarrelVisualFast('));
-  assert.ok(inkCanvasJs.includes('flipActiveGestureToPen('));
+  assert.ok(inkCanvasJs.includes('exitEraseGestureToPenCleanly('));
   assert.ok(inkCanvasJs.includes("'selectstart'"));
   assert.ok(inkCanvasJs.includes('spen-barrel-active'));
   assert.ok(inkCanvasJs.includes('isNativeAndroidBridge()'));

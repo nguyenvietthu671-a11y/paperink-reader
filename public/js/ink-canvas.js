@@ -2967,15 +2967,29 @@
         this.eraseAtNormalized(nx, ny, { redraw: true });
       };
 
-      const flipActiveGestureToPen = (ev, nx, ny) => {
+      const exitEraseGestureToPenCleanly = (ev) => {
         finalizeMidGestureErase();
+        this.drawing = false;
+        this.penDown = false;
         this._gestureIsEraser = false;
-        this.processBarrelButtonTransition(ev, false);
+        const pid = this.activePointerId;
+        this.activePointerId = null;
+        this.activePointerType = '';
+        if (pid != null) {
+          try {
+            this.stage.releasePointerCapture?.(pid);
+          } catch (_) {}
+          try {
+            this.canvas.releasePointerCapture?.(pid);
+          } catch (_) {}
+        }
+        if (ev) this.processBarrelButtonTransition(ev, false);
         if (this.tool === 'eraser') {
           this.selectTool(this.lastNonEraserTool || 'fountain', false);
+        } else {
+          this.syncBarrelVisualFast(this.isMomentaryEraserActive());
         }
-        this.updateEraserCursor(ev, true);
-        startPenStrokeAt(ev, nx, ny);
+        this.updateEraserCursor(null, !this.isMomentaryEraserActive() && this.tool !== 'eraser');
       };
 
       const beginChordContactGesture = (ev, isEraserMode) => {
@@ -3031,23 +3045,25 @@
           this._lastHoverClient = { x: clientX, y: clientY };
         }
 
-        // Mid-stroke instant bidirectional Pen <-> Eraser flip even if nib hasn't moved 1px yet!
+        // Mid-stroke instant transition without ever creating phantom hover strokes on release!
         if (this.drawing && this.activePointerType === 'pen' && !this.lassoInteraction && this.tool !== 'lasso') {
-          const lm = this._lastMoveClient;
-          if (lm) {
-            const synthEv = {
-              pointerType: 'pen',
-              clientX: lm.x,
-              clientY: lm.y,
-              pressure: 0.52,
-              buttons: pressed ? 33 : 1,
-            };
-            const m = this.getStageMetrics(false);
-            if (pressed && !this._gestureIsEraser) {
+          if (pressed && !this._gestureIsEraser) {
+            const lm = this._lastMoveClient;
+            if (lm) {
+              const synthEv = {
+                pointerType: 'pen',
+                clientX: lm.x,
+                clientY: lm.y,
+                pressure: 0.52,
+                buttons: 33,
+              };
+              const m = this.getStageMetrics(false);
               flipActiveGestureToEraser(synthEv, lm.nx, lm.ny, m);
-            } else if (!pressed && this._gestureIsEraser && !this._thumbHoldEraser) {
-              flipActiveGestureToPen(synthEv, lm.nx, lm.ny);
             }
+          } else if (!pressed && this._gestureIsEraser && !this._thumbHoldEraser) {
+            // Cleanly finalize erase & return immediately to Pen ready for next physical touchdown
+            // (NEVER start a synthetic pen stroke while lifting/releasing the S Pen button!)
+            exitEraseGestureToPenCleanly(null);
           }
           return;
         }
@@ -3087,12 +3103,14 @@
         this.updateEraserCursor(e, false);
         this.onPenDetected?.();
 
-        // W3C Multi-Button Chord Contact Catch:
-        // If user pressed S Pen side button in hover (`pointerdown` fired with pressure=0)
-        // and now touches the nib to screen (`pointermove` with buttons & 1 or pressure > 0),
-        // begin erasing (or writing) IMMEDIATELY without dropping the stroke!
-        if (!this.drawing && this.isPenNibTouching(e)) {
-          beginChordContactGesture(e, sidePressed || this.tool === 'eraser');
+        // W3C Multi-Button Chord Contact Catch (desktop non-APK only, strictly requires barrel held + primary bit 1)
+        if (
+          !this.drawing &&
+          !this.isNativeAndroidBridge() &&
+          sidePressed &&
+          this.isPenNibTouching(e)
+        ) {
+          beginChordContactGesture(e, true);
         }
       };
 
@@ -3120,16 +3138,21 @@
             if (sidePressed || this.tool === 'eraser' || !this.eraserCursor?.classList.contains('hidden')) {
               this.updateEraserCursor(e, !sidePressed && this.tool !== 'eraser');
             }
-            if (this.isPenNibTouching(e)) {
-              beginChordContactGesture(e, sidePressed || this.tool === 'eraser');
+            if (!this.isNativeAndroidBridge() && sidePressed && this.isPenNibTouching(e)) {
+              beginChordContactGesture(e, true);
             }
           } else if (e.pointerId === this.activePointerId && !this.lassoInteraction && this.tool !== 'lasso') {
             if (!this._gestureIsEraser && sidePressed) {
               const { metrics, nx, ny } = getStageCssCoords(e, false);
               flipActiveGestureToEraser(e, nx, ny, metrics);
-            } else if (this._gestureIsEraser && !sidePressed && (this.tool !== 'eraser' || this._barrelState.wasPressed)) {
-              const { nx, ny } = getStageCssCoords(e, false);
-              flipActiveGestureToPen(e, nx, ny);
+            } else if (
+              this._gestureIsEraser &&
+              !sidePressed &&
+              !this._oneShotHoverEraser &&
+              !this._thumbHoldEraser &&
+              (this.tool !== 'eraser' || this._barrelState.wasPressed)
+            ) {
+              exitEraseGestureToPenCleanly(e);
             }
           }
         },
@@ -3209,6 +3232,20 @@
           // `buttons: 2` or `32` (WITHOUT bit 1!) and sometimes `pressure: 0`.
           // NEVER ignore `pointerdown` here — ALWAYS capture the pointer, clear selection,
           // and start erasing immediately so Chromium cannot hijack the drag into Text Selection!
+          // Guard against stray hover-only pointerdown with zero buttons & zero pressure
+          if (
+            e.pointerType === 'pen' &&
+            !sideEraser &&
+            !this._oneShotHoverEraser &&
+            !this._thumbHoldEraser &&
+            typeof e.buttons === 'number' &&
+            e.buttons === 0 &&
+            typeof e.pressure === 'number' &&
+            e.pressure === 0
+          ) {
+            return;
+          }
+
           if (e.pointerType === 'pen') {
             this.penDown = true;
             this.processBarrelButtonTransition(e, false);
@@ -3332,6 +3369,13 @@
           this.lastPenEventAt = Date.now();
           const sidePressed = this.isSPenSideButtonPressed(e);
 
+          // CRITICAL HOVER GUARD: If pen is no longer physically touching screen (`buttons === 0`),
+          // immediately end the active gesture instead of EVER recording phantom strokes in mid-air!
+          if (typeof e.buttons === 'number' && e.buttons === 0 && !sidePressed) {
+            handleUp(e);
+            return;
+          }
+
           // Instant mid-stroke Pen -> Eraser flip when pressing barrel button while drawing
           if (!this._gestureIsEraser && !this.lassoInteraction && this.tool !== 'lasso' && (sidePressed || this._thumbHoldEraser)) {
             flipActiveGestureToEraser(e, curNx, curNy, metrics);
@@ -3342,8 +3386,9 @@
             !this._thumbHoldEraser &&
             (this.tool !== 'eraser' || this._barrelState.wasPressed)
           ) {
-            // Instant mid-stroke Eraser -> Pen flip when releasing barrel button!
-            flipActiveGestureToPen(e, curNx, curNy);
+            // Cleanly end erase & return immediately to Pen (never draws stray ink on release!)
+            exitEraseGestureToPenCleanly(e);
+            return;
           } else {
             this.processBarrelButtonTransition(e, this.erasedDuringGesture);
             this.updateEraserCursor(
