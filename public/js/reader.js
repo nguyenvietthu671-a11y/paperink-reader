@@ -2367,6 +2367,17 @@
 
     onSelectionChange(immediateLookup = false) {
       clearTimeout(this._singleWordSettleTimer);
+      const penState = this.cb.getPenState?.();
+      if (
+        penState?.spenMode === 'ink' &&
+        (penState.barrelEraserActive || penState.drawing || penState.shouldRejectTouch)
+      ) {
+        window.getSelection()?.removeAllRanges();
+        this.pendingSelection = null;
+        this._lastAutoLookupSig = '';
+        this.selBar?.classList.remove('open');
+        return;
+      }
       const sel = window.getSelection();
       if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
         this.pendingSelection = null;

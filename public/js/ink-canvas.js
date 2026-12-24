@@ -555,6 +555,7 @@
       this.readerView?.classList.toggle('spen-text-mode', isText);
       if (isText) {
         this.stage?.classList.remove('spen-in-range');
+        this.stage?.classList.remove('spen-barrel-active');
       }
       document.querySelectorAll('[data-spen-mode]').forEach((btn) => {
         const act = btn.dataset.spenMode === this.spenMode;
@@ -767,6 +768,7 @@
      * uses cached DOM references without querySelectorAll or heavy palette/nib re-renders.
      */
     syncBarrelVisualFast(isBarrelEraser) {
+      this.stage?.classList.toggle('spen-barrel-active', Boolean(isBarrelEraser && this.spenMode === 'ink'));
       const effectiveTool = isBarrelEraser ? 'eraser' : this.tool;
       if (this._toolBtnMap && this._toolBtnMap.size > 0) {
         this._toolBtnMap.forEach((btn, toolKey) => {
@@ -2162,11 +2164,13 @@
       const endClientY = metrics.top + endNy * metrics.rectH;
       const maxDriftVp = maxDriftBookPx * (metrics.scaleY || 1);
 
-      // Temporarily allow hit-testing through ink canvases (needed in draw-with-all / mouse mode)
-      const prevCanvasPe = this.canvas ? this.canvas.style.pointerEvents : '';
-      const prevLivePe = this.liveCanvas ? this.liveCanvas.style.pointerEvents : '';
-      if (this.canvas) this.canvas.style.pointerEvents = 'none';
-      if (this.liveCanvas) this.liveCanvas.style.pointerEvents = 'none';
+      // Temporarily allow hit-testing through ink canvases (needed in draw-with-all / spen-in-range mode)
+      const prevCanvasPe = this.canvas ? this.canvas.style.getPropertyValue('pointer-events') : '';
+      const prevCanvasPrio = this.canvas ? this.canvas.style.getPropertyPriority('pointer-events') : '';
+      const prevLivePe = this.liveCanvas ? this.liveCanvas.style.getPropertyValue('pointer-events') : '';
+      const prevLivePrio = this.liveCanvas ? this.liveCanvas.style.getPropertyPriority('pointer-events') : '';
+      if (this.canvas) this.canvas.style.setProperty('pointer-events', 'none', 'important');
+      if (this.liveCanvas) this.liveCanvas.style.setProperty('pointer-events', 'none', 'important');
 
       const hits = [];
       try {
@@ -2230,8 +2234,14 @@
       } catch (_) {
         return null;
       } finally {
-        if (this.canvas) this.canvas.style.pointerEvents = prevCanvasPe;
-        if (this.liveCanvas) this.liveCanvas.style.pointerEvents = prevLivePe;
+        if (this.canvas) {
+          if (prevCanvasPe) this.canvas.style.setProperty('pointer-events', prevCanvasPe, prevCanvasPrio);
+          else this.canvas.style.removeProperty('pointer-events');
+        }
+        if (this.liveCanvas) {
+          if (prevLivePe) this.liveCanvas.style.setProperty('pointer-events', prevLivePe, prevLivePrio);
+          else this.liveCanvas.style.removeProperty('pointer-events');
+        }
       }
 
       if (!hits.length) return null;
@@ -2776,6 +2786,58 @@
         { capture: true }
       );
 
+      // Block Chromium's native S Pen barrel-button text selection (`selectstart` / `mousedown` / `dragstart` / `auxclick`)
+      const shouldBlockNativePenSelection = () =>
+        Boolean(
+          this.bookId &&
+            this.spenMode === 'ink' &&
+            (this.drawing ||
+              this.penDown ||
+              this.barrelEraserActive ||
+              this.isPenHoverFresh() ||
+              Date.now() - this.lastPenEventAt < 700)
+        );
+
+      const blockPenSelectStart = (e) => {
+        if (!shouldBlockNativePenSelection()) return;
+        e.preventDefault();
+        e.stopPropagation();
+      };
+      this.stage.addEventListener('selectstart', blockPenSelectStart, { capture: true });
+      document.addEventListener(
+        'selectstart',
+        (e) => {
+          if (!shouldBlockNativePenSelection()) return;
+          if (this.stage.contains(e.target)) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+        },
+        { capture: true }
+      );
+      this.stage.addEventListener('dragstart', blockPenSelectStart, { capture: true });
+      this.stage.addEventListener(
+        'mousedown',
+        (e) => {
+          if (!shouldBlockNativePenSelection()) return;
+          if (e.target?.closest?.('#ink-selection-bar, input, textarea, select, [contenteditable="true"], button, a[href]')) {
+            return;
+          }
+          e.preventDefault();
+          e.stopPropagation();
+        },
+        { capture: true }
+      );
+      this.stage.addEventListener(
+        'auxclick',
+        (e) => {
+          if (!shouldBlockNativePenSelection()) return;
+          e.preventDefault();
+          e.stopPropagation();
+        },
+        { capture: true }
+      );
+
       const getStageCssCoords = (ev, forceRefresh = false) => {
         const m = this.getStageMetrics(forceRefresh);
         const perf = window.PaperInkPerf;
@@ -3045,25 +3107,18 @@
           }
 
           const sideEraser = this.isSPenSideButtonPressed(e);
-          const nibTouching = e.pointerType !== 'pen' || this.isPenNibTouching(e);
 
-          // Hover side-button press (nib NOT touching screen yet):
-          // Immediately arm Eraser cursor & visual badge at 0ms without starting a stroke or toggling tool!
-          if (e.pointerType === 'pen' && sideEraser && !nibTouching) {
-            e.preventDefault();
-            e.stopPropagation();
-            this.penDown = false;
-            this.processBarrelButtonTransition(e, false);
-            this.updateEraserCursor(e, false);
-            return;
-          }
-
+          // NOTE: On Windows Ink (Galaxy Book5 360) and Android One UI (Galaxy S25 Ultra),
+          // pressing the S Pen barrel button + touching the screen emits `pointerdown` with
+          // `buttons: 2` or `32` (WITHOUT bit 1!) and sometimes `pressure: 0`.
+          // NEVER ignore `pointerdown` here — ALWAYS capture the pointer, clear selection,
+          // and start erasing immediately so Chromium cannot hijack the drag into Text Selection!
           if (e.pointerType === 'pen') {
             this.penDown = true;
             this.processBarrelButtonTransition(e, false);
           }
 
-          // Auto-collapse pen settings drawer as soon as user starts writing on the page
+          // Auto-collapse pen settings drawer as soon as user starts writing/erasing on the page
           if (this.detailOpen) this.setDetailOpen(false);
           window.getSelection()?.removeAllRanges();
 
@@ -3178,23 +3233,6 @@
         if (e.pointerType === 'pen') {
           this.lastPenEventAt = Date.now();
           const sidePressed = this.isSPenSideButtonPressed(e);
-          const nibTouching = this.isPenNibTouching(e);
-
-          // W3C Chord Nib Lift while still holding side button:
-          // Stop erasing immediately when nib lifts off paper while keeping red eraser hover cursor!
-          if (this._gestureIsEraser && sidePressed && !nibTouching) {
-            finalizeMidGestureErase();
-            this.drawing = false;
-            this.penDown = false;
-            this._gestureIsEraser = false;
-            this.activePointerId = null;
-            this.activePointerType = '';
-            try {
-              this.stage.releasePointerCapture?.(e.pointerId);
-            } catch (_) {}
-            this.updateEraserCursor(e, false);
-            return;
-          }
 
           // Instant mid-stroke Pen -> Eraser flip when pressing barrel button while drawing
           if (!this._gestureIsEraser && !this.lassoInteraction && this.tool !== 'lasso' && sidePressed) {

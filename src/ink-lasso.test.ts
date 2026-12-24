@@ -125,6 +125,7 @@ test('S Pen barrel button momentary detection: pressed = eraser, released = inst
   assert.equal(lasso.isSPenSideButtonPressed({ type: 'pointermove', pointerType: 'pen', button: -1, buttons: 33 }), true);
   assert.equal(lasso.isSPenSideButtonPressed({ type: 'pointerrawupdate', pointerType: 'pen', button: -1, buttons: 2 }), true);
   assert.equal(lasso.isSPenSideButtonPressed({ type: 'pointerrawupdate', pointerType: 'pen', button: -1, buttons: 3 }), true);
+  assert.equal(lasso.isSPenSideButtonPressed({ type: 'pointerdown', pointerType: 'pen', button: 1, buttons: 4 }), true);
   assert.equal(lasso.isSPenSideButtonPressed({ pointerType: 'pen', button: 5, buttons: 0 }), true);
   assert.equal(lasso.isSPenSideButtonPressed({ pointerType: 'mouse', button: 2, buttons: 2 }), false);
 
@@ -216,5 +217,7 @@ test('HTML & JS hooks exist for Lasso, S Pen button toggle, per-file pen prefs, 
   assert.ok(inkCanvasJs.includes('pointerrawupdate'));
   assert.ok(inkCanvasJs.includes('syncBarrelVisualFast('));
   assert.ok(inkCanvasJs.includes('flipActiveGestureToPen('));
+  assert.ok(inkCanvasJs.includes("'selectstart'"));
+  assert.ok(inkCanvasJs.includes('spen-barrel-active'));
   assert.ok(!inkCanvasJs.includes('toggleBarrelEraserTool('), 'Barrel button must be momentary (never sticky toggle)');
 });

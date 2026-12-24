@@ -3679,14 +3679,30 @@ html[data-theme='amoled'] .ink-live-canvas {
   cursor: crosshair;
 }
 
-/* When S Pen nib hovers near or touches the screen, lock browser pan/selection for silky 120Hz ink */
+/* When S Pen nib hovers near screen or barrel button is held in Ink Mode:
+   elevate #ink-canvas above DOM text so Chromium's native Stylus-Barrel-Select
+   NEVER hijacks the S Pen side button into blue text selection! */
+.reader-stage.spen-in-range .ink-canvas,
+.reader-stage.spen-barrel-active .ink-canvas {
+  pointer-events: auto;
+  touch-action: none;
+}
+
 .reader-stage.spen-in-range,
 .reader-stage.spen-in-range .page-mask,
-.reader-stage.spen-in-range .chapter-content {
+.reader-stage.spen-in-range .chapter-content,
+.reader-stage.spen-barrel-active,
+.reader-stage.spen-barrel-active .page-mask,
+.reader-stage.spen-barrel-active .chapter-content {
   touch-action: none !important;
   user-select: none !important;
   -webkit-user-select: none !important;
   cursor: crosshair;
+}
+
+.reader-view.pen-bar-open:not(.spen-text-mode) .chapter-content {
+  user-select: none !important;
+  -webkit-user-select: none !important;
 }
 
 /* Non-Intrusive Top-Gutter S Pen Dual-Mode Switcher Pill (Viewport-clamped, zero overflow!) */

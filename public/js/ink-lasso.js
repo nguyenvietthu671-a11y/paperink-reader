@@ -290,13 +290,17 @@
     if (!e || e.pointerType !== 'pen') return false;
     const type = typeof e.type === 'string' ? e.type : '';
     const hasButtons = typeof e.buttons === 'number';
-    const bitPressed = hasButtons && ((e.buttons & 32) !== 0 || (e.buttons & 2) !== 0);
+    // Bit 32 = W3C Eraser / Android BUTTON_STYLUS_PRIMARY
+    // Bit 2  = Windows Ink PEN_FLAG_BARREL / Secondary
+    // Bit 4  = Aux / Stylus Secondary
+    const bitPressed =
+      hasButtons && ((e.buttons & 32) !== 0 || (e.buttons & 2) !== 0 || (e.buttons & 4) !== 0);
     if (type === 'pointerup' || type === 'pointercancel') {
       return bitPressed;
     }
     if (bitPressed) return true;
     if (type === 'pointerdown' || (!type && (!hasButtons || e.buttons === 0))) {
-      if (e.button === 5 || e.button === 2) return true;
+      if (e.button === 5 || e.button === 2 || e.button === 1) return true;
     }
     return false;
   }
