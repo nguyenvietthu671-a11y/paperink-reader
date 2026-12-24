@@ -349,6 +349,8 @@
         opacity: 0.96,
         activePaletteId: 'essential',
         straightHighlighter: false,
+        holdStraightenEnabled: true,
+        holdStraightenSec: 0.4,
         eraserMode: 'stroke',
         eraserSize: 18,
         toolPrefs: basePrefs,
@@ -384,6 +386,11 @@
       opacity: typeof raw.opacity === 'number' && !Number.isNaN(raw.opacity) ? raw.opacity : activeToolDefault.opacity,
       activePaletteId: typeof raw.activePaletteId === 'string' && raw.activePaletteId ? raw.activePaletteId : 'essential',
       straightHighlighter: Boolean(raw.straightHighlighter),
+      holdStraightenEnabled: raw.holdStraightenEnabled !== false,
+      holdStraightenSec:
+        typeof raw.holdStraightenSec === 'number' && Number.isFinite(raw.holdStraightenSec)
+          ? Math.round(Math.max(0.2, Math.min(1.5, raw.holdStraightenSec)) * 10) / 10
+          : 0.4,
       eraserMode: raw.eraserMode === 'area' ? 'area' : 'stroke',
       eraserSize: typeof raw.eraserSize === 'number' && raw.eraserSize >= 8 ? raw.eraserSize : 18,
       toolPrefs: basePrefs,

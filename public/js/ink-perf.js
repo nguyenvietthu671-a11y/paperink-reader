@@ -130,6 +130,90 @@
     };
   }
 
+  function clampHoldStraightenSec(val, fallback = 0.4) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    const clamped = Math.max(0.2, Math.min(1.5, n));
+    return Math.round(clamped * 10) / 10;
+  }
+
+  /**
+   * Computes a snapped straight line (horizontal / vertical / arbitrary angle)
+   * with collinear subdivision so every pen tool (fountain, ballpoint, calligraphy,
+   * pencil, highlighter) renders rich nib/grain texture and supports Area Eraser.
+   */
+  function computeStraightenedStroke({
+    tool = 'fountain',
+    startPt,
+    endNx,
+    endNy,
+    W = 1,
+    H = 1,
+    avgPressure = 0.55,
+    textLineNy = null,
+    lockedNy = null,
+  } = {}) {
+    if (!startPt || startPt.length < 2) return null;
+    const safeW = Math.max(1, Number(W) || 1);
+    const safeH = Math.max(1, Number(H) || 1);
+    const sx0 = quantizeCoord(startPt[0]);
+    const sy0 = quantizeCoord(startPt[1]);
+    const ex0 = quantizeCoord(endNx);
+    const ey0 = quantizeCoord(endNy);
+
+    const dxPx = (ex0 - sx0) * safeW;
+    const dyPx = (ey0 - sy0) * safeH;
+    const lengthPx = Math.hypot(dxPx, dyPx);
+    if (lengthPx < 1) return null;
+
+    const isHl = tool === 'highlighter';
+    const horizDeg = Math.abs((Math.atan2(dyPx, Math.abs(dxPx)) * 180) / Math.PI);
+    const vertDeg = 90 - horizDeg;
+    const horizThresh = isHl ? 18 : 12;
+    const vertThresh = 10;
+
+    let sx = sx0;
+    let sy = sy0;
+    let ex = ex0;
+    let ey = ey0;
+    let axis = 'free';
+    let outLockedNy = null;
+
+    if (horizDeg <= horizThresh) {
+      axis = 'horizontal';
+      const snapY = isHl
+        ? lockedNy != null
+          ? lockedNy
+          : textLineNy != null
+          ? textLineNy
+          : (sy0 + ey0) * 0.5
+        : sy0;
+      const qy = quantizeCoord(snapY);
+      sy = qy;
+      ey = qy;
+      outLockedNy = qy;
+    } else if (vertDeg <= vertThresh) {
+      axis = 'vertical';
+      ex = sx;
+    }
+
+    const p = isHl ? 0.55 : quantizePressure(avgPressure ?? startPt[2] ?? 0.55);
+    const points = [];
+    if (isHl) {
+      points.push([sx, sy, 0.55], [ex, ey, 0.55]);
+    } else {
+      const steps = Math.max(2, Math.min(48, Math.ceil(lengthPx / 12)));
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const px = quantizeCoord(sx + (ex - sx) * t);
+        const py = quantizeCoord(sy + (ey - sy) * t);
+        points.push([px, py, p]);
+      }
+    }
+
+    return { points, axis, lockedNy: outLockedNy, lengthPx };
+  }
+
   return {
     quantizeCoord,
     quantizePressure,
@@ -141,5 +225,7 @@
     buildStageMetrics,
     clientToStageCoords,
     computeStrokeDirtyRectPx,
+    clampHoldStraightenSec,
+    computeStraightenedStroke,
   };
 });

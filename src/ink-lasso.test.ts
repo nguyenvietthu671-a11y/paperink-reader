@@ -145,6 +145,8 @@ test('Per-book pen prefs & layout default extractor preserve fields cleanly', ()
     color: '#D93025',
     width: 5.4,
     opacity: 0.9,
+    holdStraightenEnabled: true,
+    holdStraightenSec: 0.7,
     toolPrefs: {
       ballpoint: { width: 5.4, opacity: 0.9, color: '#D93025' },
     },
@@ -152,6 +154,8 @@ test('Per-book pen prefs & layout default extractor preserve fields cleanly', ()
   assert.equal(sanitized.tool, 'ballpoint');
   assert.equal(sanitized.color, '#D93025');
   assert.equal(sanitized.width, 5.4);
+  assert.equal(sanitized.holdStraightenEnabled, true);
+  assert.equal(sanitized.holdStraightenSec, 0.7);
   assert.equal(sanitized.toolPrefs.ballpoint.color, '#D93025');
 
   const extracted = lasso.extractLayoutSettings(
@@ -172,4 +176,11 @@ test('HTML & JS hooks exist for Lasso, S Pen button toggle, per-file pen prefs, 
   assert.ok(html.includes('id="aa-make-default-btn"'));
   assert.match(html, /id="set-line-height"[^>]*max="3\.4"/);
   assert.match(html, /id="set-para-gap"[^>]*max="3\.5"/);
+  assert.ok(html.includes('id="pen-hold-straight-toggle"'));
+  assert.ok(html.includes('id="pen-hold-straight-sec"'));
+
+  const inkCanvasJs = fs.readFileSync(path.join(rootDir, 'public/js/ink-canvas.js'), 'utf8');
+  assert.ok(inkCanvasJs.includes('snapCurrentStrokeStraight()'));
+  assert.ok(inkCanvasJs.includes('this.holdStraightenEnabled && this.isDrawingPenTool(this.currentStroke.tool)'));
+  assert.ok(inkCanvasJs.includes('this.getHoldStraightenMs()'));
 });

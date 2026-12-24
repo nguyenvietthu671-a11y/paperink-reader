@@ -419,6 +419,9 @@
       this.opacity = 0.96;
       this.activePaletteId = 'essential';
       this.straightHighlighter = false;
+      const savedHoldPref = this.loadHoldStraightenPref();
+      this.holdStraightenEnabled = savedHoldPref.enabled;
+      this.holdStraightenSec = savedHoldPref.sec;
       this.eraserMode = 'stroke'; // stroke | area
       this.eraserSize = 18;
       this.recentCustomColors = this.loadRecentColors();
@@ -460,6 +463,8 @@
       this._straightenHoldTimer = null;
       this._strokeSnappedStraight = false;
       this._snappedLockedNy = null;
+      this._snappedStartPt = null;
+      this._snappedAvgPressure = 0.55;
       this._holdAnchor = null;
       this._hlStartClient = null;
       this._lastMoveClient = null;
@@ -890,6 +895,49 @@
       }
     }
 
+    loadHoldStraightenPref() {
+      const fallback = { enabled: true, sec: 0.4 };
+      try {
+        const raw = localStorage.getItem('paperink_hold_straighten_v1');
+        if (!raw) return fallback;
+        const parsed = JSON.parse(raw);
+        const sec = window.PaperInkPerf?.clampHoldStraightenSec
+          ? window.PaperInkPerf.clampHoldStraightenSec(parsed?.sec, 0.4)
+          : Math.round(Math.max(0.2, Math.min(1.5, Number(parsed?.sec) || 0.4)) * 10) / 10;
+        return {
+          enabled: parsed?.enabled !== false,
+          sec,
+        };
+      } catch (_) {
+        return fallback;
+      }
+    }
+
+    saveHoldStraightenPref() {
+      const sec = window.PaperInkPerf?.clampHoldStraightenSec
+        ? window.PaperInkPerf.clampHoldStraightenSec(this.holdStraightenSec, 0.4)
+        : Math.round(Math.max(0.2, Math.min(1.5, Number(this.holdStraightenSec) || 0.4)) * 10) / 10;
+      this.holdStraightenSec = sec;
+      try {
+        localStorage.setItem(
+          'paperink_hold_straighten_v1',
+          JSON.stringify({ enabled: Boolean(this.holdStraightenEnabled), sec })
+        );
+      } catch (_) {}
+    }
+
+    getHoldStraightenMs() {
+      const sec = window.PaperInkPerf?.clampHoldStraightenSec
+        ? window.PaperInkPerf.clampHoldStraightenSec(this.holdStraightenSec, 0.4)
+        : Math.max(0.2, Math.min(1.5, Number(this.holdStraightenSec) || 0.4));
+      return Math.round(sec * 1000);
+    }
+
+    isDrawingPenTool(tool) {
+      const t = this.normalizeTool(tool);
+      return t !== 'eraser' && t !== 'lasso';
+    }
+
     saveCurrentBookPenPrefs() {
       if (!this.bookId) return;
       this.toolPrefs[this.tool] = {
@@ -905,6 +953,8 @@
         opacity: this.opacity,
         activePaletteId: this.activePaletteId,
         straightHighlighter: this.straightHighlighter,
+        holdStraightenEnabled: this.holdStraightenEnabled,
+        holdStraightenSec: this.holdStraightenSec,
         eraserMode: this.eraserMode,
         eraserSize: this.eraserSize,
         toolPrefs: { ...this.toolPrefs },
@@ -954,6 +1004,14 @@
       this.opacity = prefs.opacity ?? 0.96;
       this.activePaletteId = prefs.activePaletteId || 'essential';
       this.straightHighlighter = Boolean(prefs.straightHighlighter);
+      if (typeof prefs.holdStraightenEnabled === 'boolean') {
+        this.holdStraightenEnabled = prefs.holdStraightenEnabled;
+      }
+      if (typeof prefs.holdStraightenSec === 'number' && Number.isFinite(prefs.holdStraightenSec)) {
+        this.holdStraightenSec = window.PaperInkPerf?.clampHoldStraightenSec
+          ? window.PaperInkPerf.clampHoldStraightenSec(prefs.holdStraightenSec, 0.4)
+          : Math.round(Math.max(0.2, Math.min(1.5, prefs.holdStraightenSec)) * 10) / 10;
+      }
       this.eraserMode = prefs.eraserMode === 'area' ? 'area' : 'stroke';
       this.eraserSize = prefs.eraserSize || 18;
       if (prefs.toolPrefs && typeof prefs.toolPrefs === 'object') {
@@ -1991,8 +2049,15 @@
       return null;
     }
 
-    snapCurrentHighlighterStraight() {
-      if (!this.drawing || !this.currentStroke || this.currentStroke.tool !== 'highlighter' || this._strokeSnappedStraight) {
+    snapCurrentStrokeStraight() {
+      this._straightenHoldTimer = null;
+      if (
+        !this.drawing ||
+        !this.currentStroke ||
+        !this.holdStraightenEnabled ||
+        !this.isDrawingPenTool(this.currentStroke.tool) ||
+        this._strokeSnappedStraight
+      ) {
         return;
       }
       const pts = this.currentStroke.points;
@@ -2001,47 +2066,70 @@
       const m = this.getStageMetrics(true);
       const rect = { top: m.top, height: m.rectH, width: m.rectW };
       const perf = window.PaperInkPerf;
+      const tool = this.normalizeTool(this.currentStroke.tool);
       const startPt = pts[0];
       const endNx = this._lastMoveClient.nx;
       const endNy = this._lastMoveClient.ny;
-      const dxPx = (endNx - startPt[0]) * rect.width;
-      const dyPx = (endNy - startPt[1]) * rect.height;
-      const totalPx = Math.hypot(dxPx, dyPx);
+      const totalPx = Math.hypot((endNx - startPt[0]) * rect.width, (endNy - startPt[1]) * rect.height);
       if (totalPx < 16) return;
 
-      const angleDeg = Math.abs((Math.atan2(dyPx, Math.abs(dxPx)) * 180) / Math.PI);
-      this._strokeSnappedStraight = true;
+      // Compute average pressure across drawn points so fountain/calligraphy/pencil keep natural weight
+      let sumP = 0;
+      let countP = 0;
+      for (let i = 0; i < pts.length; i++) {
+        if (typeof pts[i][2] === 'number' && pts[i][2] > 0) {
+          sumP += pts[i][2];
+          countP++;
+        }
+      }
+      const avgP = countP > 0 ? sumP / countP : 0.55;
 
-      let startSnappedNy = startPt[1];
-      let endSnappedNy = endNy;
-
-      // Within ±18° of horizontal -> snap cleanly along the printed book text line ("nắn thẳng dòng")!
-      if (angleDeg <= 18) {
-        const lineNy = this._hlStartClient
+      // For highlighter, snap horizontal strokes onto the printed book text line center ("nắn thẳng dòng")
+      const textLineNy =
+        tool === 'highlighter' && this._hlStartClient
           ? this.findBookLineCenterNy(this._hlStartClient.x, this._hlStartClient.y, rect)
           : null;
-        const rawNy = lineNy != null ? lineNy : (startPt[1] + endNy) * 0.5;
-        this._snappedLockedNy = perf ? perf.quantizeCoord(rawNy) : Math.round(rawNy * 10000) / 10000;
-        startSnappedNy = this._snappedLockedNy;
-        endSnappedNy = this._snappedLockedNy;
-      } else {
-        this._snappedLockedNy = null;
-      }
 
-      const qx = perf ? perf.quantizeCoord(endNx) : Math.round(endNx * 10000) / 10000;
-      const qy = perf ? perf.quantizeCoord(endSnappedNy) : Math.round(endSnappedNy * 10000) / 10000;
-      this.currentStroke.points = [
-        [startPt[0], startSnappedNy, 0.55],
-        [qx, qy, 0.55],
-      ];
+      const res = perf?.computeStraightenedStroke
+        ? perf.computeStraightenedStroke({
+            tool,
+            startPt,
+            endNx,
+            endNy,
+            W: rect.width,
+            H: rect.height,
+            avgPressure: avgP,
+            textLineNy,
+          })
+        : {
+            points: [
+              [startPt[0], startPt[1], avgP],
+              [endNx, endNy, avgP],
+            ],
+            axis: 'free',
+            lockedNy: null,
+          };
+
+      if (!res || !res.points?.length) return;
+
+      this._strokeSnappedStraight = true;
+      this._snappedStartPt = [startPt[0], startPt[1], avgP];
+      this._snappedAvgPressure = avgP;
+      this._snappedLockedNy = res.lockedNy ?? null;
+      this.currentStroke.points = res.points;
       this.renderLiveFrame(true);
       try {
         navigator.vibrate?.(12);
       } catch (_) {}
-      this.canvas?.classList.remove('hl-snap-pulse');
+      const pulseTarget = this.liveCanvas || this.canvas;
+      pulseTarget?.classList.remove('hl-snap-pulse');
       requestAnimationFrame(() => {
-        this.canvas?.classList.add('hl-snap-pulse');
+        pulseTarget?.classList.add('hl-snap-pulse');
       });
+    }
+
+    snapCurrentHighlighterStraight() {
+      return this.snapCurrentStrokeStraight();
     }
 
     getActivePalette() {
@@ -2319,6 +2407,22 @@
       const straightChk = document.getElementById('pen-straight-hl');
       if (straightChk) straightChk.checked = Boolean(this.straightHighlighter);
 
+      const holdChk = document.getElementById('pen-hold-straight-toggle');
+      const holdSlider = document.getElementById('pen-hold-straight-sec');
+      const holdVal = document.getElementById('pen-hold-straight-val');
+      const holdHint = document.getElementById('pen-hold-straight-hint');
+      const holdSliderRow = document.getElementById('pen-hold-straight-slider-row');
+      const holdSec = Number(this.holdStraightenSec || 0.4).toFixed(1);
+      if (holdChk) holdChk.checked = Boolean(this.holdStraightenEnabled);
+      if (holdSlider) holdSlider.value = holdSec;
+      if (holdVal) holdVal.textContent = `${holdSec}s`;
+      if (holdSliderRow) holdSliderRow.classList.toggle('hidden', !this.holdStraightenEnabled);
+      if (holdHint) {
+        holdHint.textContent = this.holdStraightenEnabled
+          ? `Mọi loại bút · Kẻ nét rồi giữ yên ${holdSec}s chưa thả để nắn thẳng`
+          : 'Đang tắt · Bật để tự nắn thẳng nét khi giữ yên đầu bút';
+      }
+
       document.querySelectorAll('[data-eraser-mode]').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.eraserMode === this.eraserMode);
       });
@@ -2564,8 +2668,11 @@
           this.activePointerType = e.pointerType || '';
           this.erasedDuringGesture = false;
           clearTimeout(this._straightenHoldTimer);
+          this._straightenHoldTimer = null;
           this._strokeSnappedStraight = false;
           this._snappedLockedNy = null;
+          this._snappedStartPt = null;
+          this._snappedAvgPressure = 0.55;
           this._holdAnchor = { x: e.clientX, y: e.clientY };
           this._hlStartClient = { x: e.clientX, y: e.clientY };
           this._lastMoveClient = { x: e.clientX, y: e.clientY, nx, ny };
@@ -2656,6 +2763,7 @@
           this.lastPenEventAt = Date.now();
           if (!this._gestureIsEraser && !this.lassoInteraction && this.tool !== 'lasso' && this.isSPenSideButtonPressed(e)) {
             clearTimeout(this._straightenHoldTimer);
+            this._straightenHoldTimer = null;
             if (this.currentStroke) {
               this.currentStroke = null;
               if (this.undoStack.length) this.undoStack.pop();
@@ -2833,29 +2941,32 @@
           if (!this.currentStroke) continue;
           const pts = this.currentStroke.points;
 
-          // 1. Live Straightened Highlighter (either explicit Straight Highlighter mode OR Draw-and-Hold snapped!)
-          if (this.currentStroke.tool === 'highlighter' && (this.straightHighlighter || this._strokeSnappedStraight)) {
-            const start = pts[0];
-            const dyPx = Math.abs((ny - start[1]) * metrics.rectH);
-            const dxPx = Math.abs((nx - start[0]) * metrics.rectW);
-            const angleDeg = Math.abs((Math.atan2(dyPx, Math.max(1, dxPx)) * 180) / Math.PI);
-            let snappedNy = ny;
-            if (this._strokeSnappedStraight) {
-              snappedNy = angleDeg <= 18 ? (this._snappedLockedNy ?? start[1]) : ny;
-            } else if (dxPx > 20 && angleDeg <= 16) {
-              snappedNy = start[1];
+          // 1. Live Straightened Stroke (works for ALL pen tools once Hold-Snapped, plus instant Straight Highlighter mode!)
+          const isAlwaysStraightHl = this.currentStroke.tool === 'highlighter' && this.straightHighlighter;
+          if (this._strokeSnappedStraight || isAlwaysStraightHl) {
+            const anchorStart = this._snappedStartPt || pts[0];
+            const tool = this.normalizeTool(this.currentStroke.tool);
+            const res = perf?.computeStraightenedStroke
+              ? perf.computeStraightenedStroke({
+                  tool,
+                  startPt: anchorStart,
+                  endNx: nx,
+                  endNy: ny,
+                  W: metrics.rectW,
+                  H: metrics.rectH,
+                  avgPressure: this._snappedAvgPressure || anchorStart[2] || 0.55,
+                  lockedNy: this._strokeSnappedStraight ? this._snappedLockedNy : anchorStart[1],
+                })
+              : null;
+            if (res?.points?.length) {
+              this.currentStroke.points = res.points;
+              dirtyHighlighter = true;
             }
-            const qx = perf ? perf.quantizeCoord(nx) : Math.round(nx * 10000) / 10000;
-            const qy = perf ? perf.quantizeCoord(snappedNy) : Math.round(snappedNy * 10000) / 10000;
-            const endPt = [qx, qy, 0.55];
-            if (pts.length === 1) pts.push(endPt);
-            else pts[1] = endPt;
-            dirtyHighlighter = true;
             continue;
           }
 
-          // 2. Draw-and-Hold Straightener Detection for Freehand Highlighter!
-          if (this.currentStroke.tool === 'highlighter') {
+          // 2. Universal Draw-and-Hold Straightener Detection for ALL Drawing Pen Tools!
+          if (this.holdStraightenEnabled && this.isDrawingPenTool(this.currentStroke.tool)) {
             const start = pts[0];
             const totalDistPx = Math.hypot((nx - start[0]) * metrics.rectW, (ny - start[1]) * metrics.rectH);
             const moveFromAnchor = this._holdAnchor
@@ -2864,11 +2975,12 @@
             if (moveFromAnchor > 5.5) {
               this._holdAnchor = { x: ev.clientX, y: ev.clientY };
               clearTimeout(this._straightenHoldTimer);
-              if (totalDistPx >= 18) {
-                this._straightenHoldTimer = setTimeout(() => {
-                  this.snapCurrentHighlighterStraight();
-                }, 340);
-              }
+              this._straightenHoldTimer = null;
+            }
+            if (!this._straightenHoldTimer && totalDistPx >= 16) {
+              this._straightenHoldTimer = setTimeout(() => {
+                this.snapCurrentStrokeStraight();
+              }, this.getHoldStraightenMs());
             }
           }
 
@@ -2905,6 +3017,7 @@
           return;
         }
         clearTimeout(this._straightenHoldTimer);
+        this._straightenHoldTimer = null;
         if (this._liveRafId) {
           cancelAnimationFrame(this._liveRafId);
           this._liveRafId = 0;
@@ -3003,6 +3116,8 @@
           this.currentStroke = null;
           this._strokeSnappedStraight = false;
           this._snappedLockedNy = null;
+          this._snappedStartPt = null;
+          this._snappedAvgPressure = 0.55;
           this.clearLiveCanvas();
           this.strokes.push(finished);
           this.commitSingleStrokeToCanvas(finished);
@@ -3192,6 +3307,23 @@
 
       document.getElementById('pen-straight-hl')?.addEventListener('change', (e) => {
         this.straightHighlighter = Boolean(e.target.checked);
+        this.saveCurrentBookPenPrefs();
+        this.syncToolbarUI();
+      });
+
+      document.getElementById('pen-hold-straight-toggle')?.addEventListener('change', (e) => {
+        this.holdStraightenEnabled = Boolean(e.target.checked);
+        this.saveHoldStraightenPref();
+        this.saveCurrentBookPenPrefs();
+        this.syncToolbarUI();
+      });
+
+      document.getElementById('pen-hold-straight-sec')?.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        this.holdStraightenSec = window.PaperInkPerf?.clampHoldStraightenSec
+          ? window.PaperInkPerf.clampHoldStraightenSec(val, 0.4)
+          : Math.round(Math.max(0.2, Math.min(1.5, val || 0.4)) * 10) / 10;
+        this.saveHoldStraightenPref();
         this.saveCurrentBookPenPrefs();
         this.syncToolbarUI();
       });
