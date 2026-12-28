@@ -3668,6 +3668,113 @@
       return true;
     }
 
+    splitTranslateChunks(text, maxLen = 1200) {
+      const clean = String(text || '').trim();
+      if (!clean) return [];
+      if (clean.length <= maxLen) return [clean];
+      const sentences = clean.match(/[^.!?…\n]+(?:[.!?…]+["”’)]*|\n+|\s*$)/g) || [clean];
+      const chunks = [];
+      let current = '';
+      for (const rawSent of sentences) {
+        const sent = rawSent.trim();
+        if (!sent) continue;
+        if (!current) {
+          if (sent.length <= maxLen) {
+            current = sent;
+          } else {
+            for (let i = 0; i < sent.length; i += maxLen) {
+              chunks.push(sent.slice(i, i + maxLen).trim());
+            }
+          }
+          continue;
+        }
+        if (current.length + 1 + sent.length <= maxLen) {
+          current = `${current} ${sent}`;
+        } else {
+          chunks.push(current);
+          if (sent.length <= maxLen) {
+            current = sent;
+          } else {
+            for (let i = 0; i < sent.length; i += maxLen) {
+              chunks.push(sent.slice(i, i + maxLen).trim());
+            }
+            current = '';
+          }
+        }
+      }
+      if (current) chunks.push(current);
+      return chunks;
+    }
+
+    async fetchClientTranslateChunk(chunk) {
+      const clean = String(chunk || '').trim();
+      if (!clean) return null;
+
+      // Provider A: Google Chrome dictionary-extension endpoint (CORS *, immune to gtx 429)
+      try {
+        const urlA = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=auto&tl=vi&q=${encodeURIComponent(clean)}`;
+        const resA = await fetch(urlA);
+        if (resA.ok) {
+          const dataA = await resA.json();
+          let trA = '';
+          if (Array.isArray(dataA)) {
+            if (typeof dataA[0] === 'string') {
+              trA = dataA.filter((x) => typeof x === 'string').join(' ').trim();
+            } else if (Array.isArray(dataA[0])) {
+              trA = dataA
+                .map((row) => (Array.isArray(row) && typeof row[0] === 'string' ? row[0] : typeof row === 'string' ? row : ''))
+                .join('')
+                .trim();
+            }
+          }
+          if (trA && trA.toLowerCase() !== clean.toLowerCase()) return trA;
+        }
+      } catch (_) {}
+
+      // Provider B: Google Translate gtx endpoint (fallback)
+      try {
+        const urlB = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=vi&dt=t&q=${encodeURIComponent(clean)}`;
+        const resB = await fetch(urlB);
+        if (resB.ok) {
+          const dataB = await resB.json();
+          if (Array.isArray(dataB?.[0])) {
+            const trB = dataB[0]
+              .map((seg) => (Array.isArray(seg) && typeof seg[0] === 'string' ? seg[0] : ''))
+              .join('')
+              .trim();
+            if (trB && trB.toLowerCase() !== clean.toLowerCase()) return trB;
+          }
+        }
+      } catch (_) {}
+
+      // Provider C: MyMemory public translation API (CORS *, chunked <= 440 chars)
+      try {
+        const subChunks = this.splitTranslateChunks(clean, 440);
+        const outC = [];
+        let okC = false;
+        for (const sub of subChunks) {
+          const urlC = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(sub)}&langpair=en|vi`;
+          const resC = await fetch(urlC);
+          if (!resC.ok) {
+            outC.push(sub);
+            continue;
+          }
+          const dataC = await resC.json();
+          const trC = String(dataC?.responseData?.translatedText || '').trim();
+          const isWarn = /MYMEMORY WARNING|PLEASE SELECT TWO DISTINCT|QUERY LENGTH LIMIT/i.test(trC);
+          if (dataC?.responseStatus === 200 && trC && !isWarn && trC.toLowerCase() !== sub.toLowerCase()) {
+            outC.push(trC);
+            okC = true;
+          } else {
+            outC.push(sub);
+          }
+        }
+        if (okC) return outC.join(' ').trim();
+      } catch (_) {}
+
+      return null;
+    }
+
     async translateDescriptionToVi(text, kind = 'book') {
       const raw = String(text || '').trim();
       const metaMod = window.PaperInkMetadata;
@@ -3690,28 +3797,23 @@
             const data = await res.json();
             if (data?.translated && data.translated.trim()) {
               const t = data.translated.trim();
-              return proseMod?.polishVietnameseBookProse ? proseMod.polishVietnameseBookProse(t, { kind }) || t : t;
+              if (metaMod?.isMostlyVietnamese?.(t)) {
+                return proseMod?.polishVietnameseBookProse ? proseMod.polishVietnameseBookProse(t, { kind }) || t : t;
+              }
             }
           }
         } catch (_) {}
       }
 
-      // 2. Fallback direct client translation via Google Translate client=gtx
+      // 2. Direct multi-provider client translation with safe sentence chunking
       const translateDirectUnit = async (unit) => {
-        const chunk = String(unit || '').trim().slice(0, 1400);
-        if (!chunk) return '';
-        const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=vi&dt=t&q=${encodeURIComponent(chunk)}`;
-        const res = await fetch(url);
-        if (!res.ok) return chunk;
-        const data = await res.json();
-        if (Array.isArray(data?.[0])) {
-          const tr = data[0]
-            .map((seg) => (Array.isArray(seg) && typeof seg[0] === 'string' ? seg[0] : ''))
-            .join('')
-            .trim();
-          return tr || chunk;
+        const chunks = this.splitTranslateChunks(unit, 1100);
+        const translatedParts = [];
+        for (const ch of chunks) {
+          const tr = await this.fetchClientTranslateChunk(ch);
+          translatedParts.push(tr || ch);
         }
-        return chunk;
+        return translatedParts.join(' ').trim();
       };
 
       try {
@@ -3769,9 +3871,22 @@
       if (!desc || metaMod?.isMostlyVietnamese?.(desc)) return;
 
       this.translatingDescKeys.add(key);
+      if (
+        document.getElementById('random-book-modal')?.classList.contains('open') &&
+        (this.randomPickerState?.currentCandidate?.bookId === bookId ||
+          this.randomPickerState?.selectedVolumeId === bookId)
+      ) {
+        this.renderRandomBookModal();
+      }
+      let didUpdateDesc = false;
       try {
         const translated = await this.translateDescriptionToVi(desc);
-        if (translated && translated !== desc && !this.state.bookMetaOverrides?.[bookId]?.manual) {
+        if (
+          translated &&
+          translated !== desc &&
+          (!metaMod?.isMostlyVietnamese || metaMod.isMostlyVietnamese(translated)) &&
+          !this.state.bookMetaOverrides?.[bookId]?.manual
+        ) {
           if (!this.state.bookMetaOverrides) this.state.bookMetaOverrides = {};
           const nextOv = {
             ...(this.state.bookMetaOverrides[bookId] || {
@@ -3789,27 +3904,40 @@
           this.state.bookMetaOverrides[bookId] = nextOv;
           await this.persistMetaOverrideToOffline(bookId, nextOv).catch(() => {});
           this.scheduleSync();
-          if (
-            this.activeBookInfoId === bookId &&
-            document.getElementById('book-info-modal')?.classList.contains('open')
-          ) {
-            this.renderBookInfoModal(bookId);
-          }
-          if (
-            document.getElementById('random-book-modal')?.classList.contains('open') &&
-            (this.randomPickerState?.currentCandidate?.bookId === bookId ||
-              this.randomPickerState?.selectedVolumeId === bookId)
-          ) {
-            this.renderRandomBookModal();
-          }
+          didUpdateDesc = true;
+        } else {
+          if (!this._failedDescTranslateKeys) this._failedDescTranslateKeys = new Set();
+          this._failedDescTranslateKeys.add(key);
         }
       } finally {
         this.translatingDescKeys.delete(key);
+        if (
+          this.activeBookInfoId === bookId &&
+          document.getElementById('book-info-modal')?.classList.contains('open')
+        ) {
+          this.renderBookInfoModal(bookId);
+        }
+        if (
+          document.getElementById('random-book-modal')?.classList.contains('open') &&
+          (this.randomPickerState?.currentCandidate?.bookId === bookId ||
+            this.randomPickerState?.selectedVolumeId === bookId)
+        ) {
+          this.renderRandomBookModal();
+        }
+        if (
+          didUpdateDesc &&
+          this.route === 'shelf' &&
+          !this.drilldown &&
+          !document.getElementById('continue-section')?.classList.contains('hidden')
+        ) {
+          this.renderShelfPage();
+        }
       }
     }
 
     async ensureVietnameseSeriesDesc(seriesName, booksArg = null) {
       const metaMod = window.PaperInkMetadata;
+      const proseMod = window.PaperInkViProse;
       const sKey = this.canonicalSeriesKey(seriesName);
       const lockKey = `series:${sKey}`;
       if (!sKey || this.translatingDescKeys.has(lockKey)) return;
@@ -3818,12 +3946,53 @@
       const books = Array.isArray(booksArg) ? booksArg : this.getBooksForSeries(seriesName);
       const prof = this.getSeriesProfile(seriesName, books);
       const desc = String(prof.description || '').trim();
-      if (!desc || metaMod?.isMostlyVietnamese?.(desc)) return;
+      const isPlaceholder = /Hệ thống sẽ tự động chuyển ngữ/i.test(desc);
+      if (!desc) return;
+      if (!isPlaceholder && metaMod?.isMostlyVietnamese?.(desc)) return;
 
       this.translatingDescKeys.add(lockKey);
+      if (
+        document.getElementById('random-book-modal')?.classList.contains('open') &&
+        this.randomPickerState?.currentCandidate?.type === 'series' &&
+        this.randomPickerState.currentCandidate.seriesKey === sKey
+      ) {
+        this.renderRandomBookModal();
+      }
       try {
-        const translated = await this.translateDescriptionToVi(desc, 'series');
-        if (translated && translated !== desc && !this.state.seriesMeta?.[sKey]?.manual) {
+        let translated = '';
+        if (isPlaceholder) {
+          const sorted = [...books].sort((a, b) => (a.seriesIndex ?? 9999) - (b.seriesIndex ?? 9999));
+          const firstWithDesc = sorted.find((b) => String(b.description || '').trim().length >= 30);
+          if (firstWithDesc) {
+            const rawBookDesc = String(firstWithDesc.description || '').trim();
+            const trBookDesc = metaMod?.isMostlyVietnamese?.(rawBookDesc)
+              ? rawBookDesc
+              : await this.translateDescriptionToVi(rawBookDesc, 'book');
+            if (trBookDesc && metaMod?.isMostlyVietnamese?.(trBookDesc)) {
+              const introLine = desc.split(/\n{2,}/)[0] || `${seriesName} (${books.length} tập).`;
+              const bookLabel =
+                firstWithDesc.seriesIndex != null
+                  ? `tập #${firstWithDesc.seriesIndex} “${firstWithDesc.title}”`
+                  : `“${firstWithDesc.title}”`;
+              const clipped = proseMod?.trimIncompleteEnding
+                ? proseMod.trimIncompleteEnding(trBookDesc.slice(0, 620))
+                : trBookDesc.slice(0, 560);
+              const built = `${introLine}\n\nMở đầu với ${bookLabel}: ${clipped}`;
+              translated = proseMod?.polishVietnameseBookProse
+                ? proseMod.polishVietnameseBookProse(built, { kind: 'series' }) || built
+                : built;
+            }
+          }
+        } else {
+          translated = await this.translateDescriptionToVi(desc, 'series');
+        }
+
+        if (
+          translated &&
+          translated !== desc &&
+          (!metaMod?.isMostlyVietnamese || metaMod.isMostlyVietnamese(translated)) &&
+          !this.state.seriesMeta?.[sKey]?.manual
+        ) {
           if (!this.state.seriesMeta) this.state.seriesMeta = {};
           this.state.seriesMeta[sKey] = {
             ...(this.state.seriesMeta[sKey] || {
@@ -3843,23 +4012,23 @@
           if (this.drilldown?.type === 'series' && this.canonicalSeriesKey(this.drilldown.value) === sKey) {
             this.renderSeriesShelfOverview(books);
           }
-          if (
-            this.activeSeriesInfoName &&
-            this.canonicalSeriesKey(this.activeSeriesInfoName) === sKey &&
-            document.getElementById('book-info-modal')?.classList.contains('open')
-          ) {
-            this.renderSeriesInfoModal(this.activeSeriesInfoName);
-          }
-          if (
-            document.getElementById('random-book-modal')?.classList.contains('open') &&
-            this.randomPickerState?.currentCandidate?.type === 'series' &&
-            this.randomPickerState.currentCandidate.seriesKey === sKey
-          ) {
-            this.renderRandomBookModal();
-          }
         }
       } finally {
         this.translatingDescKeys.delete(lockKey);
+        if (
+          this.activeSeriesInfoName &&
+          this.canonicalSeriesKey(this.activeSeriesInfoName) === sKey &&
+          document.getElementById('book-info-modal')?.classList.contains('open')
+        ) {
+          this.renderSeriesInfoModal(this.activeSeriesInfoName);
+        }
+        if (
+          document.getElementById('random-book-modal')?.classList.contains('open') &&
+          this.randomPickerState?.currentCandidate?.type === 'series' &&
+          this.randomPickerState.currentCandidate.seriesKey === sKey
+        ) {
+          this.renderRandomBookModal();
+        }
       }
     }
 
@@ -4205,7 +4374,7 @@
         }
         const profile = this.getSeriesProfile(targetName, scopedBooks);
         desc = (profile.description || '').trim();
-        if (desc && metaMod?.isMostlyVietnamese && !metaMod.isMostlyVietnamese(desc)) {
+        if (desc && (metaMod?.isMostlyVietnamese && (!metaMod.isMostlyVietnamese(desc) || /Hệ thống sẽ tự động chuyển ngữ/i.test(desc)))) {
           this.ensureVietnameseSeriesDesc(targetName, scopedBooks);
         }
         genresHtml = (profile.genres || [])
@@ -4631,7 +4800,21 @@
     renderNowReadingChip(book) {
       const pct = Math.round(book.progress?.bookPercent || 0);
       const rev = this.getBookReview(book.id);
-      const descPreview = (book.description || '').trim();
+      const metaMod = window.PaperInkMetadata;
+      const rawDescPreview = (book.description || '').trim();
+      const isDescVi = !rawDescPreview || Boolean(metaMod?.isMostlyVietnamese?.(rawDescPreview));
+      const bookKey = `book:${book.id}`;
+      const canAutoTranslate =
+        rawDescPreview &&
+        !isDescVi &&
+        navigator.onLine !== false &&
+        !this.state.bookMetaOverrides?.[book.id]?.manual &&
+        !this._failedDescTranslateKeys?.has(bookKey);
+      if (canAutoTranslate) {
+        this.ensureVietnameseBookDesc(book.id);
+      }
+      const isTranslatingNow = this.translatingDescKeys.has(bookKey);
+      const descPreview = !isDescVi && isTranslatingNow ? 'Đang dịch giới thiệu sang tiếng Việt…' : rawDescPreview;
       return `
         <article class="now-reading-card glass-card" data-open-book="${escHtml(book.id)}" tabindex="0" role="button" aria-label="Đọc tiếp ${escHtml(book.title)}">
           <div class="now-reading-thumb">${this.renderCoverMarkup(book)}</div>
@@ -5212,8 +5395,8 @@
           if (
             type === 'series' &&
             seriesDescPreview &&
-            metaMod?.isMostlyVietnamese &&
-            !metaMod.isMostlyVietnamese(seriesDescPreview)
+            ((metaMod?.isMostlyVietnamese && !metaMod.isMostlyVietnamese(seriesDescPreview)) ||
+              /Hệ thống sẽ tự động chuyển ngữ/i.test(seriesDescPreview))
           ) {
             this.ensureVietnameseSeriesDesc(g.name, g.books);
           }
@@ -6566,14 +6749,17 @@
       if (hasStale) {
         await this._runLocalCatalogClassification({ showProgress: false });
       }
-      // Silently queue translation for any visible book still showing an English/mixed description when online
+      // Silently queue sequential translation for visible books still showing English descriptions when online
       if (this.isOnlineToServer || navigator.onLine !== false) {
         const pendingEnBooks = this.getMergedBooks()
           .filter((b) => b && !this.state.bookMetaOverrides?.[b.id]?.manual && b.description && !metaMod.isMostlyVietnamese?.(b.description))
           .slice(0, 12);
-        for (const b of pendingEnBooks) {
-          this.ensureVietnameseBookDesc(b.id);
-        }
+        (async () => {
+          for (const b of pendingEnBooks) {
+            await this.ensureVietnameseBookDesc(b.id).catch(() => {});
+            await new Promise((r) => setTimeout(r, 120));
+          }
+        })();
       }
     }
 
@@ -8184,9 +8370,32 @@
         }
         let descVi = res.description || '';
         if (descVi && metaMod?.isMostlyVietnamese && !metaMod.isMostlyVietnamese(descVi)) {
-          descVi = await this.translateDescriptionToVi(descVi);
+          descVi = await this.translateDescriptionToVi(descVi, 'series');
         }
         const baseProf = metaMod.synthesizeSeriesOverview ? metaMod.synthesizeSeriesOverview(seriesName, books) : null;
+        if ((!descVi || /Hệ thống sẽ tự động chuyển ngữ/i.test(descVi)) && books.length) {
+          const firstWithDesc = books.find((b) => String(b.description || '').trim().length >= 30);
+          if (firstWithDesc) {
+            const trFirst = metaMod?.isMostlyVietnamese?.(firstWithDesc.description)
+              ? firstWithDesc.description.trim()
+              : await this.translateDescriptionToVi(firstWithDesc.description, 'book');
+            if (trFirst && metaMod?.isMostlyVietnamese?.(trFirst)) {
+              const introLine = (baseProf?.description || `${seriesName} (${books.length} tập).`).split(/\n{2,}/)[0];
+              const bookLabel =
+                firstWithDesc.seriesIndex != null
+                  ? `tập #${firstWithDesc.seriesIndex} “${firstWithDesc.title}”`
+                  : `“${firstWithDesc.title}”`;
+              const proseMod = window.PaperInkViProse;
+              const clipped = proseMod?.trimIncompleteEnding
+                ? proseMod.trimIncompleteEnding(trFirst.slice(0, 620))
+                : trFirst.slice(0, 560);
+              const built = `${introLine}\n\nMở đầu với ${bookLabel}: ${clipped}`;
+              descVi = proseMod?.polishVietnameseBookProse
+                ? proseMod.polishVietnameseBookProse(built, { kind: 'series' }) || built
+                : built;
+            }
+          }
+        }
         const resSpecific = Array.isArray(res.genres) ? res.genres.filter((g) => g && g !== 'General Fiction') : [];
         const baseSpecific = Array.isArray(baseProf?.genres) ? baseProf.genres.filter((g) => g && g !== 'General Fiction') : [];
         const finalGenres = resSpecific.length ? resSpecific : baseSpecific.length ? baseSpecific : ['General Fiction'];
@@ -8335,6 +8544,9 @@
           this.autoEnrichSeries(picked.seriesName, { silent: true });
         } else {
           this.ensureVietnameseSeriesDesc(picked.seriesName, picked.books);
+        }
+        if (this.randomPickerState.selectedVolumeId) {
+          this.ensureVietnameseBookDesc(this.randomPickerState.selectedVolumeId);
         }
       } else if (picked?.type === 'standalone' && picked.bookId) {
         this.ensureVietnameseBookDesc(picked.bookId);
@@ -8585,11 +8797,13 @@
         const tags = Array.isArray(book.tags) ? book.tags.slice(0, 6) : [];
         const rawDesc = String(book.description || '').trim();
         const isManualBookDesc = Boolean(this.state.bookMetaOverrides?.[book.id]?.manual);
+        const isBookDescVi = !rawDesc || Boolean(metaMod?.isMostlyVietnamese?.(rawDesc));
+        const isTranslatingBook = this.translatingDescKeys.has(`book:${book.id}`);
         const desc =
           !isManualBookDesc &&
           rawDesc &&
           proseMod?.polishVietnameseBookProse &&
-          metaMod?.isMostlyVietnamese?.(rawDesc)
+          isBookDescVi
             ? proseMod.polishVietnameseBookProse(rawDesc, { kind: 'book' }) || rawDesc
             : rawDesc;
 
@@ -8642,12 +8856,14 @@
             </div>
 
             <div class="inset-section" style="margin-bottom:0">
-              <div class="inset-section-label">Giới thiệu tác phẩm</div>
+              <div class="inset-section-label">Giới thiệu tác phẩm${isTranslatingBook && !isBookDescVi ? ' · Đang dịch tiếng Việt…' : ''}</div>
               <div class="inset-group">
                 <div class="inset-row stack-item">
                   <div class="random-desc-box">
                     ${
-                      desc
+                      isTranslatingBook && !isBookDescVi
+                        ? `<p class="muted-text" style="margin:0">Đang tự động dịch phần giới thiệu sang tiếng Việt…</p>`
+                        : desc
                         ? `<p class="book-info-desc">${escHtml(desc)}</p>`
                         : `<p class="muted-text" style="margin:0">Cuốn sách này chưa có đoạn giới thiệu trong metadata EPUB.</p>`
                     }
@@ -8736,16 +8952,23 @@
           : '';
 
       const selRawDesc = String(selectedBook?.description || '').trim();
+      const isSelDescVi = !selRawDesc || Boolean(metaMod?.isMostlyVietnamese?.(selRawDesc));
+      const isTranslatingSel = Boolean(selectedBook && this.translatingDescKeys.has(`book:${selectedBook.id}`));
       const selDesc =
         selectedBook &&
         !this.state.bookMetaOverrides?.[selectedBook.id]?.manual &&
         selRawDesc &&
         proseMod?.polishVietnameseBookProse &&
-        metaMod?.isMostlyVietnamese?.(selRawDesc)
+        isSelDescVi
           ? proseMod.polishVietnameseBookProse(selRawDesc, { kind: 'book' }) || selRawDesc
           : selRawDesc;
       const selIdxLabel =
         selectedBook && selectedBook.seriesIndex != null ? `Tập #${selectedBook.seriesIndex}` : 'Tập đã chọn';
+      const seriesRawDesc = String(profile.description || '').trim();
+      const isSeriesDescVi = !seriesRawDesc || (Boolean(metaMod?.isMostlyVietnamese?.(seriesRawDesc)) && !/Hệ thống sẽ tự động chuyển ngữ/i.test(seriesRawDesc));
+      const isTranslatingSeries =
+        this.translatingDescKeys.has(`series:${candidate.seriesKey}`) ||
+        this.enrichingSeriesKeys.has(candidate.seriesKey);
 
       body.innerHTML = `
         <div class="random-result-card ${cardAnimClass}" data-random-kind="series">
@@ -8795,11 +9018,15 @@
           </div>
 
           <div class="inset-section" style="margin-bottom:0">
-            <div class="inset-section-label">Thông tin cả bộ truyện</div>
+            <div class="inset-section-label">Thông tin cả bộ truyện${isTranslatingSeries && !isSeriesDescVi ? ' · Đang dịch tiếng Việt…' : ''}</div>
             <div class="inset-group">
               <div class="inset-row stack-item">
                 <div class="random-desc-box">
-                  <p class="book-info-desc">${escHtml(profile.description || `${seriesName} gồm ${books.length} tập.`)}</p>
+                  ${
+                    isTranslatingSeries && !isSeriesDescVi
+                      ? `<p class="muted-text" style="margin:0">Đang tự động dịch phần giới thiệu bộ truyện sang tiếng Việt…</p>`
+                      : `<p class="book-info-desc">${escHtml(seriesRawDesc || `${seriesName} gồm ${books.length} tập.`)}</p>`
+                  }
                 </div>
               </div>
             </div>
@@ -8858,7 +9085,9 @@
                         <button class="random-reset-link" data-random-open-book-info="${escHtml(selectedBook.id)}" type="button">Chi tiết tập</button>
                       </div>
                       ${
-                        selDesc
+                        isTranslatingSel && !isSelDescVi
+                          ? `<p class="random-selected-vol-desc">Đang dịch tóm tắt tập sang tiếng Việt…</p>`
+                          : selDesc
                           ? `<p class="random-selected-vol-desc">${escHtml(selDesc)}</p>`
                           : `<p class="random-selected-vol-desc">Bấm nút “Đọc” để bắt đầu đọc tập này, hoặc chọn tập khác ở danh sách trên.</p>`
                       }
@@ -9853,6 +10082,9 @@
         if (subBtn) {
           this.randomPickerState.activeSubSeries = subBtn.dataset.randomSubseries || 'all';
           this.renderRandomBookModal();
+          if (this.randomPickerState.selectedVolumeId) {
+            this.ensureVietnameseBookDesc(this.randomPickerState.selectedVolumeId);
+          }
           return;
         }
         const readVolBtn = e.target.closest('[data-random-read-vol]');
