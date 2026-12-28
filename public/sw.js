@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'paperink-shell-v55';
+const SHELL_CACHE = 'paperink-shell-v56';
 const RUNTIME_CACHE = 'paperink-runtime-v1';
 
 const SHELL_ASSETS = [
@@ -21,6 +21,7 @@ const SHELL_ASSETS = [
   './js/dictionary-ui.js',
   './js/reader.js',
   './js/demo-book.js',
+  './js/random-picker.js',
   './js/app.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
