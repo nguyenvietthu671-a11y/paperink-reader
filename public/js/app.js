@@ -272,6 +272,17 @@
       this.selectedStickerId = null;
       this.dragState = null;
 
+      // Random Book Picker state (never auto-opens books)
+      this.randomPickerState = {
+        mode: 'free', // 'free' | 'filtered'
+        workType: 'all', // 'all' | 'series' | 'standalone'
+        genres: [],
+        currentCandidateId: null,
+        currentCandidate: null,
+        selectedVolumeId: null,
+        activeSubSeries: 'all',
+      };
+
       this.syncTimer = null;
       this.cloudSyncTimer = null;
       this.toastTimer = null;
@@ -523,7 +534,7 @@
           this.dictUI?.close?.();
           return true;
         }
-        const openModal = document.querySelector('.apple-modal.open, .apple-sheet.open');
+        const openModal = document.querySelector('.apple-modal.open, .apple-sheet.open, .modal-panel.open, .sheet-panel.open');
         if (openModal) {
           this.closeAllSheets?.();
           return true;
@@ -3784,6 +3795,13 @@
           ) {
             this.renderBookInfoModal(bookId);
           }
+          if (
+            document.getElementById('random-book-modal')?.classList.contains('open') &&
+            (this.randomPickerState?.currentCandidate?.bookId === bookId ||
+              this.randomPickerState?.selectedVolumeId === bookId)
+          ) {
+            this.renderRandomBookModal();
+          }
         }
       } finally {
         this.translatingDescKeys.delete(key);
@@ -3831,6 +3849,13 @@
             document.getElementById('book-info-modal')?.classList.contains('open')
           ) {
             this.renderSeriesInfoModal(this.activeSeriesInfoName);
+          }
+          if (
+            document.getElementById('random-book-modal')?.classList.contains('open') &&
+            this.randomPickerState?.currentCandidate?.type === 'series' &&
+            this.randomPickerState.currentCandidate.seriesKey === sKey
+          ) {
+            this.renderRandomBookModal();
           }
         }
       } finally {
@@ -8195,6 +8220,13 @@
         ) {
           this.renderSeriesInfoModal(this.activeSeriesInfoName);
         }
+        if (
+          document.getElementById('random-book-modal')?.classList.contains('open') &&
+          this.randomPickerState?.currentCandidate?.type === 'series' &&
+          this.randomPickerState.currentCandidate.seriesKey === key
+        ) {
+          this.renderRandomBookModal();
+        }
       }
     }
 
@@ -8226,6 +8258,648 @@
         this.renderSeriesInfoModal(this.activeSeriesInfoName);
       }
       this.toast(`Đã lưu thể loại & mô tả chung cho bộ "${seriesName}"!`);
+    }
+
+    // ---- RANDOM BOOK PICKER (Unconditional & Conditional, Never Auto-Opens) ----
+    getRandomCatalog() {
+      const picker = window.PaperInkRandomPicker;
+      if (!picker?.buildRandomCandidates) {
+        return { series: [], standalone: [], all: [] };
+      }
+      return picker.buildRandomCandidates(this.getMergedBooks(), {
+        isStandaloneBook: (b) => this.isStandaloneBook(b),
+        getSeriesProfile: (name, books) => this.getSeriesProfile(name, books),
+        canonicalizeGenreName: window.PaperInkMetadata?.canonicalizeGenreName,
+      });
+    }
+
+    getActiveRandomFilters() {
+      const st = this.randomPickerState || {};
+      if (st.mode !== 'filtered') {
+        return { workType: 'all', genres: [] };
+      }
+      return {
+        workType: st.workType || 'all',
+        genres: Array.isArray(st.genres) ? st.genres : [],
+      };
+    }
+
+    openRandomBookModal({ mode = 'free' } = {}) {
+      this.closeAllSheets();
+      this.randomPickerState.mode = mode === 'filtered' ? 'filtered' : 'free';
+      this.rollRandomSuggestion({ animate: false, allowRepeat: true });
+      document.getElementById('random-book-backdrop')?.classList.add('open');
+      document.getElementById('random-book-modal')?.classList.add('open');
+    }
+
+    rollRandomSuggestion({ animate = true, allowRepeat = false } = {}) {
+      const picker = window.PaperInkRandomPicker;
+      const catalog = this.getRandomCatalog();
+      const filters = this.getActiveRandomFilters();
+      const excludeId = allowRepeat ? '' : this.randomPickerState.currentCandidateId || '';
+      const result = picker?.pickRandomCandidate
+        ? picker.pickRandomCandidate(catalog.all, filters, { excludeId })
+        : { picked: null, poolCount: 0, seriesCount: 0, standaloneCount: 0, repeatedOnlyOption: false };
+
+      const picked = result.picked || null;
+      this.randomPickerState.currentCandidate = picked;
+      this.randomPickerState.currentCandidateId = picked ? picked.id : null;
+      this.randomPickerState.activeSubSeries = 'all';
+      if (picked?.type === 'series') {
+        this.randomPickerState.selectedVolumeId = picked.recommendedBookId || picked.books?.[0]?.id || null;
+      } else if (picked?.type === 'standalone') {
+        this.randomPickerState.selectedVolumeId = picked.bookId || null;
+      } else {
+        this.randomPickerState.selectedVolumeId = null;
+      }
+
+      if (animate) {
+        const rerollBtn = document.getElementById('random-reroll-btn');
+        if (rerollBtn) {
+          rerollBtn.classList.remove('rolling');
+          void rerollBtn.offsetWidth;
+          rerollBtn.classList.add('rolling');
+        }
+      }
+
+      if (result.repeatedOnlyOption && animate) {
+        this.toast('Chỉ có 1 lựa chọn phù hợp với điều kiện hiện tại');
+      }
+
+      this.renderRandomBookModal(catalog, { isFreshRoll: true });
+
+      // Silently enrich/translate Vietnamese description for better reading preview without ever auto-opening
+      if (picked?.type === 'series') {
+        const sKey = picked.seriesKey;
+        if (sKey && !this.state.seriesMeta?.[sKey] && !this.enrichingSeriesKeys.has(sKey)) {
+          this.autoEnrichSeries(picked.seriesName, { silent: true });
+        } else {
+          this.ensureVietnameseSeriesDesc(picked.seriesName, picked.books);
+        }
+      } else if (picked?.type === 'standalone' && picked.bookId) {
+        this.ensureVietnameseBookDesc(picked.bookId);
+      }
+    }
+
+    setRandomPickerMode(mode) {
+      const next = mode === 'filtered' ? 'filtered' : 'free';
+      if (this.randomPickerState.mode === next) return;
+      this.randomPickerState.mode = next;
+      const picker = window.PaperInkRandomPicker;
+      const catalog = this.getRandomCatalog();
+      const filters = this.getActiveRandomFilters();
+      const matching = picker?.filterRandomCandidates ? picker.filterRandomCandidates(catalog.all, filters) : [];
+      const curId = this.randomPickerState.currentCandidateId;
+      const stillMatches = Boolean(curId && matching.some((c) => c.id === curId));
+      if (!stillMatches) {
+        this.rollRandomSuggestion({ animate: true, allowRepeat: true });
+      } else {
+        this.renderRandomBookModal(catalog);
+      }
+    }
+
+    setRandomWorkType(workType) {
+      const picker = window.PaperInkRandomPicker;
+      const next = picker?.normalizeWorkType ? picker.normalizeWorkType(workType) : 'all';
+      if (this.randomPickerState.workType === next) return;
+      this.randomPickerState.workType = next;
+      const catalog = this.getRandomCatalog();
+      const matching = picker?.filterRandomCandidates
+        ? picker.filterRandomCandidates(catalog.all, this.getActiveRandomFilters())
+        : [];
+      const curId = this.randomPickerState.currentCandidateId;
+      const stillMatches = Boolean(curId && matching.some((c) => c.id === curId));
+      if (!stillMatches) {
+        this.rollRandomSuggestion({ animate: true, allowRepeat: true });
+      } else {
+        this.renderRandomBookModal(catalog);
+      }
+    }
+
+    toggleRandomGenre(genreKey) {
+      if (genreKey === '__all__') {
+        this.randomPickerState.genres = [];
+      } else {
+        const lower = String(genreKey || '').trim().toLowerCase();
+        const cur = Array.isArray(this.randomPickerState.genres) ? this.randomPickerState.genres : [];
+        const exists = cur.some((g) => g.toLowerCase() === lower);
+        this.randomPickerState.genres = exists
+          ? cur.filter((g) => g.toLowerCase() !== lower)
+          : [...cur, genreKey];
+      }
+      const picker = window.PaperInkRandomPicker;
+      const catalog = this.getRandomCatalog();
+      const matching = picker?.filterRandomCandidates
+        ? picker.filterRandomCandidates(catalog.all, this.getActiveRandomFilters())
+        : [];
+      const curId = this.randomPickerState.currentCandidateId;
+      const stillMatches = Boolean(curId && matching.some((c) => c.id === curId));
+      if (!stillMatches) {
+        this.rollRandomSuggestion({ animate: true, allowRepeat: true });
+      } else {
+        this.renderRandomBookModal(catalog);
+      }
+    }
+
+    resetRandomFilters() {
+      this.randomPickerState.workType = 'all';
+      this.randomPickerState.genres = [];
+      this.rollRandomSuggestion({ animate: true, allowRepeat: true });
+    }
+
+    formatRandomConditionSummary() {
+      const st = this.randomPickerState || {};
+      if (st.mode !== 'filtered') return 'Ngẫu nhiên tự do · Mọi thể loại';
+      const parts = [];
+      if (st.workType === 'series') parts.push('Chỉ bộ truyện');
+      else if (st.workType === 'standalone') parts.push('Chỉ tác phẩm độc lập');
+      else parts.push('Bộ truyện & Độc lập');
+
+      const metaMod = window.PaperInkMetadata;
+      const gs = Array.isArray(st.genres) ? st.genres : [];
+      if (gs.length === 1) {
+        parts.push(metaMod?.getGenreLabelVi ? metaMod.getGenreLabelVi(gs[0]) : gs[0]);
+      } else if (gs.length > 1) {
+        parts.push(`${gs.length} thể loại`);
+      } else {
+        parts.push('Mọi thể loại');
+      }
+      return parts.join(' · ');
+    }
+
+    renderRandomBookModal(catalogArg = null, { isFreshRoll = false } = {}) {
+      const picker = window.PaperInkRandomPicker;
+      const metaMod = window.PaperInkMetadata;
+      const proseMod = window.PaperInkViProse;
+      const st = this.randomPickerState;
+      const catalog = catalogArg || this.getRandomCatalog();
+      const filters = this.getActiveRandomFilters();
+      const pool = picker?.filterRandomCandidates ? picker.filterRandomCandidates(catalog.all, filters) : catalog.all;
+      const poolSeriesCount = pool.filter((c) => c.type === 'series').length;
+      const poolStandaloneCount = pool.length - poolSeriesCount;
+
+      const modalScrollEl = document.getElementById('random-book-scroll');
+      const prevModalScrollTop = !isFreshRoll && modalScrollEl ? modalScrollEl.scrollTop : 0;
+      const prevVolListEl = !isFreshRoll ? document.querySelector('#random-result-body .random-volume-list') : null;
+      const prevVolScrollTop = prevVolListEl ? prevVolListEl.scrollTop : 0;
+      const cardAnimClass = isFreshRoll ? 'is-fresh-roll' : '';
+
+      // Refresh current candidate from latest catalog so translations/progress stay live
+      let candidate = null;
+      if (st.currentCandidateId) {
+        candidate = pool.find((c) => c.id === st.currentCandidateId) || null;
+      }
+      st.currentCandidate = candidate;
+      if (!candidate) {
+        st.currentCandidateId = null;
+      }
+
+      // Sync mode buttons & filter panel visibility
+      document.querySelectorAll('.random-mode-btn').forEach((btn) => {
+        const active = btn.dataset.randomMode === st.mode;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', String(active));
+      });
+      document.getElementById('random-filter-panel')?.classList.toggle('hidden', st.mode !== 'filtered');
+
+      // Sync work-type counts & active pill
+      const countAllEl = document.getElementById('random-count-all');
+      const countSeriesEl = document.getElementById('random-count-series');
+      const countStandaloneEl = document.getElementById('random-count-standalone');
+      if (countAllEl) countAllEl.textContent = String(catalog.all.length);
+      if (countSeriesEl) countSeriesEl.textContent = String(catalog.series.length);
+      if (countStandaloneEl) countStandaloneEl.textContent = String(catalog.standalone.length);
+
+      document.querySelectorAll('.random-type-chip').forEach((btn) => {
+        const active = btn.dataset.randomWorktype === (st.workType || 'all');
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-checked', String(active));
+      });
+
+      const hasActiveFilters = st.workType !== 'all' || (Array.isArray(st.genres) && st.genres.length > 0);
+      document.getElementById('random-reset-filters-btn')?.classList.toggle('hidden', !hasActiveFilters);
+
+      // Render genre chips with Vietnamese labels & live counts for current workType
+      const genreWrap = document.getElementById('random-genre-chips');
+      if (genreWrap) {
+        const genreEntries = picker?.extractRandomGenres
+          ? picker.extractRandomGenres(catalog.all, st.workType, {
+              getGenreLabelVi: metaMod?.getGenreLabelVi,
+            })
+          : [];
+        const selectedLower = new Set((st.genres || []).map((g) => g.toLowerCase()));
+        const allGenresActive = selectedLower.size === 0;
+        const allChipHtml = `
+          <button class="random-genre-chip ${allGenresActive ? 'active' : ''}" data-random-genre="__all__" type="button" aria-pressed="${allGenresActive}">
+            <span>Tất cả thể loại</span>
+          </button>
+        `;
+        const chipsHtml = genreEntries
+          .map((g) => {
+            const isSel = selectedLower.has(g.lowerKey);
+            const isZero = g.count === 0;
+            return `
+              <button class="random-genre-chip ${isSel ? 'active' : ''} ${isZero ? 'is-zero' : ''}"
+                      data-random-genre="${escHtml(g.key)}"
+                      type="button"
+                      aria-pressed="${isSel}"
+                      title="${escHtml(g.label)} (${g.count} lựa chọn phù hợp)">
+                <span>${escHtml(g.label)}</span>
+                <span class="random-chip-count tabular">${g.count}</span>
+              </button>
+            `;
+          })
+          .join('');
+        genreWrap.innerHTML = allChipHtml + chipsHtml;
+      }
+
+      // Header subtitle
+      const subEl = document.getElementById('random-pool-subtitle');
+      if (subEl) {
+        if (catalog.all.length === 0) {
+          subEl.textContent = 'Thư viện chưa có sách nào';
+        } else if (st.mode === 'filtered') {
+          subEl.textContent = `Khớp ${pool.length} lựa chọn (${poolSeriesCount} bộ · ${poolStandaloneCount} độc lập)`;
+        } else {
+          subEl.textContent = `${catalog.series.length} bộ truyện · ${catalog.standalone.length} tác phẩm độc lập`;
+        }
+      }
+
+      const body = document.getElementById('random-result-body');
+      const primaryBtn = document.getElementById('random-primary-cta');
+      const primaryLbl = document.getElementById('random-primary-cta-label');
+      const rerollBtn = document.getElementById('random-reroll-btn');
+      const rerollLbl = document.getElementById('random-reroll-label');
+      if (!body) return;
+
+      if (rerollLbl) {
+        rerollLbl.textContent = st.mode === 'filtered' ? 'Random theo lọc' : 'Random lại';
+      }
+      if (rerollBtn) {
+        rerollBtn.disabled = pool.length === 0;
+      }
+
+      // Case 0: Empty library
+      if (catalog.all.length === 0) {
+        body.innerHTML = `
+          <div class="random-empty-state">
+            <h3>Thư viện đang trống</h3>
+            <p>Hãy thêm tệp .EPUB vào kệ sách để PaperInk gợi ý ngẫu nhiên bộ truyện hoặc tác phẩm độc lập cho bạn.</p>
+            <button class="apple-pill-btn small" data-trigger-import="1" type="button">Thêm sách EPUB</button>
+          </div>
+        `;
+        if (primaryBtn) {
+          primaryBtn.disabled = true;
+          delete primaryBtn.dataset.randomActionBook;
+        }
+        if (primaryLbl) primaryLbl.textContent = 'Chưa có sách';
+        return;
+      }
+
+      // Case 1: Conditional filter has 0 matches
+      if (!candidate) {
+        body.innerHTML = `
+          <div class="random-empty-state">
+            <h3>Không tìm thấy tác phẩm khớp điều kiện</h3>
+            <p>Không có bộ truyện hoặc tác phẩm độc lập nào phù hợp với lựa chọn hiện tại. Bạn có thể đổi thể loại hoặc đặt lại điều kiện.</p>
+            <button class="apple-pill-btn secondary small" data-random-reset-all="1" type="button">Đặt lại điều kiện</button>
+          </div>
+        `;
+        if (primaryBtn) {
+          primaryBtn.disabled = true;
+          delete primaryBtn.dataset.randomActionBook;
+        }
+        if (primaryLbl) primaryLbl.textContent = 'Chưa có kết quả';
+        return;
+      }
+
+      const condTag = this.formatRandomConditionSummary();
+
+      // Case 2: Standalone work
+      if (candidate.type === 'standalone') {
+        const book = candidate.book;
+        const pct = Math.min(100, Math.round(book.progress?.bookPercent || 0));
+        const statusLabel =
+          pct >= 96 ? 'Đã hoàn thành' : pct > 0 || book.progress?.updatedAt ? `Đang đọc · ${pct}%` : 'Chưa bắt đầu';
+        const genres = (candidate.genres || []).slice(0, 5);
+        const tags = Array.isArray(book.tags) ? book.tags.slice(0, 6) : [];
+        const rawDesc = String(book.description || '').trim();
+        const isManualBookDesc = Boolean(this.state.bookMetaOverrides?.[book.id]?.manual);
+        const desc =
+          !isManualBookDesc &&
+          rawDesc &&
+          proseMod?.polishVietnameseBookProse &&
+          metaMod?.isMostlyVietnamese?.(rawDesc)
+            ? proseMod.polishVietnameseBookProse(rawDesc, { kind: 'book' }) || rawDesc
+            : rawDesc;
+
+        body.innerHTML = `
+          <div class="random-result-card ${cardAnimClass}" data-random-kind="standalone">
+            <div class="random-result-kicker-row">
+              <span class="random-kind-badge is-standalone">Tác phẩm độc lập</span>
+              <span class="random-condition-tag">${escHtml(condTag)}</span>
+            </div>
+
+            <div class="random-hero-card">
+              <div class="book-info-hero">
+                <div class="book-info-cover">${this.renderCoverMarkup(book)}</div>
+                <div class="book-info-meta">
+                  <h3 class="book-info-name">${escHtml(book.title)}</h3>
+                  <div class="book-info-author">${escHtml(book.author || 'Unknown Author')}</div>
+                  <div class="book-info-status-row">
+                    <span class="pct-pill tabular">${escHtml(statusLabel)}</span>
+                    ${
+                      book.goodreadsRating
+                        ? `<span class="goodreads-pill tabular">★ ${escHtml(String(book.goodreadsRating))} Goodreads</span>`
+                        : ''
+                    }
+                    ${book.isOffline ? `<span class="offline-pill">Offline</span>` : ''}
+                  </div>
+                  ${
+                    genres.length
+                      ? `<div class="book-info-genres">${genres
+                          .map(
+                            (g) =>
+                              `<span class="genre-chip">${escHtml(metaMod?.getGenreLabelVi ? metaMod.getGenreLabelVi(g) : g)}</span>`
+                          )
+                          .join('')}</div>`
+                      : ''
+                  }
+                  ${
+                    tags.length
+                      ? `<div class="book-info-tags">${tags
+                          .map((t) => `<span class="tag-chip">#${escHtml(t)}</span>`)
+                          .join('')}</div>`
+                      : ''
+                  }
+                </div>
+              </div>
+              ${
+                pct > 0
+                  ? `<div class="book-info-prog-bar" style="margin-top:12px"><div class="prog-bar-track"><div class="prog-bar-fill" style="width:${pct}%"></div></div></div>`
+                  : ''
+              }
+            </div>
+
+            <div class="inset-section" style="margin-bottom:0">
+              <div class="inset-section-label">Giới thiệu tác phẩm</div>
+              <div class="inset-group">
+                <div class="inset-row stack-item">
+                  <div class="random-desc-box">
+                    ${
+                      desc
+                        ? `<p class="book-info-desc">${escHtml(desc)}</p>`
+                        : `<p class="muted-text" style="margin:0">Cuốn sách này chưa có đoạn giới thiệu trong metadata EPUB.</p>`
+                    }
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="random-secondary-actions">
+              <button class="apple-pill-btn secondary small" data-random-open-book-info="${escHtml(book.id)}" type="button">Xem thông tin &amp; đánh giá</button>
+            </div>
+          </div>
+        `;
+
+        if (primaryBtn) {
+          primaryBtn.disabled = false;
+          primaryBtn.dataset.randomActionBook = book.id;
+        }
+        if (primaryLbl) {
+          primaryLbl.textContent = pct > 0 && pct < 96 ? `Đọc tiếp (${pct}%)` : 'Đọc sách này';
+        }
+        return;
+      }
+
+      // Case 3: Series (Cả bộ) — show full series overview FIRST + interactive volume selector (user chooses volume!)
+      const seriesName = candidate.seriesName;
+      const books = candidate.books || [];
+      const profile = this.getSeriesProfile(seriesName, books);
+      const genres = (candidate.genres || profile.genres || []).slice(0, 6);
+      const tags = (profile.tags || []).slice(0, 6);
+      const readCount = books.filter((b) => (b.progress?.bookPercent || 0) >= 95).length;
+      const pct = books.length ? Math.round((readCount / books.length) * 100) : 0;
+
+      const subGroups = this.groupSeriesSubfolders(books, seriesName);
+      let visibleVolumes = books;
+      if (subGroups.length >= 2 && st.activeSubSeries && st.activeSubSeries !== 'all') {
+        const foundSub = subGroups.find((sg) => sg.name === st.activeSubSeries);
+        if (foundSub) {
+          visibleVolumes = foundSub.books;
+        } else {
+          st.activeSubSeries = 'all';
+        }
+      }
+
+      // Ensure selected volume belongs to visible volumes (default to recommended or first)
+      let selectedBook = visibleVolumes.find((b) => b.id === st.selectedVolumeId) || null;
+      if (!selectedBook) {
+        selectedBook =
+          (picker?.getRecommendedVolume ? picker.getRecommendedVolume(visibleVolumes) : null) ||
+          visibleVolumes[0] ||
+          books[0] ||
+          null;
+        st.selectedVolumeId = selectedBook ? selectedBook.id : null;
+      }
+
+      const fanCovers = books.slice(0, 3);
+      const fanHtml = fanCovers
+        .map(
+          (b, idx) =>
+            `<div class="fan-cover fan-${idx}">${this.renderCoverMarkup(b)}${
+              b.seriesIndex != null ? `<span class="fan-series-badge tabular">#${b.seriesIndex}</span>` : ''
+            }</div>`
+        )
+        .join('');
+
+      const subSeriesBarHtml =
+        subGroups.length >= 2
+          ? `
+            <div class="random-subseries-bar" role="tablist" aria-label="Lọc nhánh truyện trong bộ">
+              <button class="random-subseries-chip ${st.activeSubSeries === 'all' ? 'active' : ''}" data-random-subseries="all" type="button">
+                <span>Tất cả</span>
+                <span class="tabular">${books.length}</span>
+              </button>
+              ${subGroups
+                .map(
+                  (sg) => `
+                    <button class="random-subseries-chip ${st.activeSubSeries === sg.name ? 'active' : ''}" data-random-subseries="${escHtml(sg.name)}" type="button">
+                      <span>${escHtml(sg.displayName)}</span>
+                      <span class="tabular">${sg.books.length}</span>
+                    </button>
+                  `
+                )
+                .join('')}
+            </div>
+          `
+          : '';
+
+      const selRawDesc = String(selectedBook?.description || '').trim();
+      const selDesc =
+        selectedBook &&
+        !this.state.bookMetaOverrides?.[selectedBook.id]?.manual &&
+        selRawDesc &&
+        proseMod?.polishVietnameseBookProse &&
+        metaMod?.isMostlyVietnamese?.(selRawDesc)
+          ? proseMod.polishVietnameseBookProse(selRawDesc, { kind: 'book' }) || selRawDesc
+          : selRawDesc;
+      const selIdxLabel =
+        selectedBook && selectedBook.seriesIndex != null ? `Tập #${selectedBook.seriesIndex}` : 'Tập đã chọn';
+
+      body.innerHTML = `
+        <div class="random-result-card ${cardAnimClass}" data-random-kind="series">
+          <div class="random-result-kicker-row">
+            <span class="random-kind-badge is-series">Bộ truyện · ${books.length} tập</span>
+            <span class="random-condition-tag">${escHtml(condTag)}</span>
+          </div>
+
+          <div class="random-hero-card">
+            <div class="book-info-hero series-info-hero">
+              <div class="collection-fan series-modal-fan">${fanHtml}</div>
+              <div class="book-info-meta">
+                <h3 class="book-info-name">${escHtml(seriesName)}</h3>
+                <div class="book-info-author">${escHtml(profile.author || candidate.author)}</div>
+                <div class="book-info-status-row">
+                  <span class="pct-pill tabular">${books.length} tập · Đã đọc ${readCount}/${books.length}</span>
+                  ${
+                    profile.seriesUrl
+                      ? `<a class="goodreads-pill tabular" href="${escHtml(profile.seriesUrl)}" target="_blank" rel="noopener noreferrer">Goodreads Series</a>`
+                      : ''
+                  }
+                </div>
+                ${
+                  genres.length
+                    ? `<div class="book-info-genres">${genres
+                        .map(
+                          (g) =>
+                            `<span class="genre-chip">${escHtml(metaMod?.getGenreLabelVi ? metaMod.getGenreLabelVi(g) : g)}</span>`
+                        )
+                        .join('')}</div>`
+                    : ''
+                }
+                ${
+                  tags.length
+                    ? `<div class="book-info-tags">${tags
+                        .map((t) => `<span class="tag-chip">#${escHtml(t)}</span>`)
+                        .join('')}</div>`
+                    : ''
+                }
+              </div>
+            </div>
+            ${
+              pct > 0
+                ? `<div class="book-info-prog-bar" style="margin-top:12px"><div class="prog-bar-track"><div class="prog-bar-fill" style="width:${pct}%"></div></div></div>`
+                : ''
+            }
+          </div>
+
+          <div class="inset-section" style="margin-bottom:0">
+            <div class="inset-section-label">Thông tin cả bộ truyện</div>
+            <div class="inset-group">
+              <div class="inset-row stack-item">
+                <div class="random-desc-box">
+                  <p class="book-info-desc">${escHtml(profile.description || `${seriesName} gồm ${books.length} tập.`)}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="inset-section" style="margin-bottom:0">
+            <div class="inset-section-label">Chọn tập để đọc (${visibleVolumes.length} tập · chạm chọn tập hoặc bấm Đọc)</div>
+            <div class="inset-group">
+              ${subSeriesBarHtml}
+              <div class="random-volume-list" role="listbox" aria-label="Danh sách các tập trong bộ ${escHtml(seriesName)}">
+                ${visibleVolumes
+                  .map((b) => {
+                    const bp = Math.round(b.progress?.bookPercent || 0);
+                    const isSelected = selectedBook && b.id === selectedBook.id;
+                    const isRec = b.id === candidate.recommendedBookId;
+                    const idxDisp =
+                      st.activeSubSeries !== 'all' && b.subSeriesIndex != null
+                        ? `#${b.subSeriesIndex}`
+                        : b.seriesIndex != null
+                        ? `#${b.seriesIndex}`
+                        : '•';
+                    const progTxt = bp >= 95 ? 'Đã đọc xong' : bp > 0 ? `Đang đọc · ${bp}%` : 'Chưa đọc';
+                    const branchTxt =
+                      st.activeSubSeries === 'all' && subGroups.length >= 2 && b.subSeries
+                        ? this.formatSubSeriesDisplayName(b.subSeries, seriesName)
+                        : '';
+                    return `
+                      <div class="random-volume-row ${isSelected ? 'selected' : ''}"
+                           data-random-select-vol="${escHtml(b.id)}"
+                           role="option"
+                           aria-selected="${isSelected}"
+                           tabindex="0">
+                        <span class="series-mini-idx tabular">${escHtml(idxDisp)}</span>
+                        <div class="random-vol-main">
+                          <span class="random-vol-title">${escHtml(b.title)}</span>
+                          <span class="random-vol-sub tabular">
+                            <span>${escHtml(progTxt)}</span>
+                            ${branchTxt ? `<span>· ${escHtml(branchTxt)}</span>` : ''}
+                            ${isRec ? `<span class="random-vol-rec-pill">${bp > 0 && bp < 95 ? 'Đọc tiếp' : 'Gợi ý'}</span>` : ''}
+                          </span>
+                        </div>
+                        <button class="random-vol-read-btn" data-random-read-vol="${escHtml(b.id)}" type="button" aria-label="Đọc ${escHtml(b.title)}">
+                          ${bp > 0 && bp < 95 ? 'Tiếp' : 'Đọc'}
+                        </button>
+                      </div>
+                    `;
+                  })
+                  .join('')}
+              </div>
+              ${
+                selectedBook
+                  ? `
+                    <div class="random-selected-vol-note">
+                      <div class="random-selected-vol-head">
+                        <strong>${escHtml(selIdxLabel)}: ${escHtml(selectedBook.title)}</strong>
+                        <button class="random-reset-link" data-random-open-book-info="${escHtml(selectedBook.id)}" type="button">Chi tiết tập</button>
+                      </div>
+                      ${
+                        selDesc
+                          ? `<p class="random-selected-vol-desc">${escHtml(selDesc)}</p>`
+                          : `<p class="random-selected-vol-desc">Bấm nút “Đọc” để bắt đầu đọc tập này, hoặc chọn tập khác ở danh sách trên.</p>`
+                      }
+                    </div>
+                  `
+                  : ''
+              }
+            </div>
+          </div>
+
+          <div class="random-secondary-actions">
+            <button class="apple-pill-btn secondary small" data-random-open-series-shelf="${escHtml(seriesName)}" type="button">Mở kệ bộ truyện</button>
+            <button class="apple-pill-btn secondary small" data-random-open-series-info="${escHtml(seriesName)}" type="button">Chi tiết cả bộ</button>
+          </div>
+        </div>
+      `;
+
+      if (primaryBtn) {
+        primaryBtn.disabled = !selectedBook;
+        if (selectedBook) primaryBtn.dataset.randomActionBook = selectedBook.id;
+        else delete primaryBtn.dataset.randomActionBook;
+      }
+      if (primaryLbl) {
+        if (selectedBook) {
+          const selPct = Math.round(selectedBook.progress?.bookPercent || 0);
+          const idxPart = selectedBook.seriesIndex != null ? `Tập #${selectedBook.seriesIndex}` : selectedBook.title;
+          primaryLbl.textContent = selPct > 0 && selPct < 96 ? `Đọc tiếp ${idxPart} (${selPct}%)` : `Đọc ${idxPart}`;
+        } else {
+          primaryLbl.textContent = 'Chọn tập để đọc';
+        }
+      }
+
+      if (!isFreshRoll) {
+        if (modalScrollEl && prevModalScrollTop > 0) {
+          modalScrollEl.scrollTop = prevModalScrollTop;
+        }
+        const nextVolListEl = body.querySelector('.random-volume-list');
+        if (nextVolListEl && prevVolScrollTop > 0) {
+          nextVolListEl.scrollTop = prevVolScrollTop;
+        }
+      }
     }
 
     openBookInfoModal(bookId) {
@@ -9135,12 +9809,120 @@
           this.setDescHeight(targetKey, targetH);
         }
       });
+      document.getElementById('lib-random-btn')?.addEventListener('click', () => this.openRandomBookModal());
+      document.getElementById('shelf-random-btn')?.addEventListener('click', () => this.openRandomBookModal());
       document.getElementById('lib-studio-btn')?.addEventListener('click', () => this.openStudioSheet());
       document.getElementById('lib-more-btn')?.addEventListener('click', () => this.openMoreSheet());
+
+      // Random Book Picker modal events
+      document.getElementById('random-book-close')?.addEventListener('click', () => this.closeAllSheets());
+      document.getElementById('random-book-backdrop')?.addEventListener('click', () => this.closeAllSheets());
+      document.getElementById('random-reroll-btn')?.addEventListener('click', () => {
+        this.rollRandomSuggestion({ animate: true, allowRepeat: false });
+      });
+      document.getElementById('random-primary-cta')?.addEventListener('click', (e) => {
+        const bookId = e.currentTarget?.dataset?.randomActionBook;
+        if (!bookId) return;
+        this.closeAllSheets();
+        this.openBookById(bookId);
+      });
+      document.getElementById('random-reset-filters-btn')?.addEventListener('click', () => {
+        this.resetRandomFilters();
+      });
+      document.getElementById('random-book-modal')?.addEventListener('click', (e) => {
+        const modeBtn = e.target.closest('.random-mode-btn');
+        if (modeBtn) {
+          this.setRandomPickerMode(modeBtn.dataset.randomMode || 'free');
+          return;
+        }
+        const typeBtn = e.target.closest('.random-type-chip');
+        if (typeBtn) {
+          this.setRandomWorkType(typeBtn.dataset.randomWorktype || 'all');
+          return;
+        }
+        const genreBtn = e.target.closest('.random-genre-chip');
+        if (genreBtn) {
+          this.toggleRandomGenre(genreBtn.dataset.randomGenre || '__all__');
+          return;
+        }
+        if (e.target.closest('[data-random-reset-all]')) {
+          this.resetRandomFilters();
+          return;
+        }
+        const subBtn = e.target.closest('[data-random-subseries]');
+        if (subBtn) {
+          this.randomPickerState.activeSubSeries = subBtn.dataset.randomSubseries || 'all';
+          this.renderRandomBookModal();
+          return;
+        }
+        const readVolBtn = e.target.closest('[data-random-read-vol]');
+        if (readVolBtn) {
+          e.stopPropagation();
+          const bId = readVolBtn.dataset.randomReadVol;
+          if (bId) {
+            this.closeAllSheets();
+            this.openBookById(bId);
+          }
+          return;
+        }
+        const selVolRow = e.target.closest('[data-random-select-vol]');
+        if (selVolRow) {
+          const bId = selVolRow.dataset.randomSelectVol;
+          if (bId && this.randomPickerState.selectedVolumeId !== bId) {
+            this.randomPickerState.selectedVolumeId = bId;
+            this.renderRandomBookModal();
+            this.ensureVietnameseBookDesc(bId);
+          }
+          return;
+        }
+        const openBookInfo = e.target.closest('[data-random-open-book-info]');
+        if (openBookInfo) {
+          const bId = openBookInfo.dataset.randomOpenBookInfo;
+          if (bId) this.openBookInfoModal(bId);
+          return;
+        }
+        const openSeriesInfo = e.target.closest('[data-random-open-series-info]');
+        if (openSeriesInfo) {
+          const sName = openSeriesInfo.dataset.randomOpenSeriesInfo;
+          if (sName) this.openSeriesInfoModal(sName);
+          return;
+        }
+        const openSeriesShelf = e.target.closest('[data-random-open-series-shelf]');
+        if (openSeriesShelf) {
+          const sName = openSeriesShelf.dataset.randomOpenSeriesShelf;
+          if (sName) {
+            this.closeAllSheets();
+            if (!document.getElementById('reader-view')?.classList.contains('hidden')) {
+              this.reader.closeBook();
+              document.getElementById('library-view')?.classList.remove('hidden');
+            }
+            this.setRoute('series', { type: 'series', value: sName, label: sName });
+          }
+          return;
+        }
+        if (e.target.closest('[data-trigger-import]')) {
+          this.closeAllSheets();
+          document.getElementById('import-epub-input')?.click();
+        }
+      });
+      document.getElementById('random-book-modal')?.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        const selVolRow = e.target.closest('[data-random-select-vol]');
+        if (selVolRow && !e.target.closest('button')) {
+          e.preventDefault();
+          const bId = selVolRow.dataset.randomSelectVol;
+          if (bId) {
+            this.randomPickerState.selectedVolumeId = bId;
+            this.renderRandomBookModal();
+            this.ensureVietnameseBookDesc(bId);
+          }
+        }
+      });
 
       // More sheet actions
       document.getElementById('more-close-btn')?.addEventListener('click', () => this.closeAllSheets());
       document.getElementById('more-backdrop')?.addEventListener('click', () => this.closeAllSheets());
+      document.getElementById('more-random-btn')?.addEventListener('click', () => this.openRandomBookModal());
       document.getElementById('more-connect-btn')?.addEventListener('click', () => this.openConnectModal());
       document.getElementById('more-vocab-btn')?.addEventListener('click', () => this.openVocabModal());
       document.getElementById('more-import-btn')?.addEventListener('click', () => {
