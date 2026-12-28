@@ -254,33 +254,31 @@ test('Upgraded series & genre classification handles Vietnamese descriptions, ex
 
   assert.equal(byId.wr1.series, 'Captain Alexei Dimitrevich Korolev');
   assert.equal(byId.wr1.seriesIndex, 1);
-  assert.ok(byId.wr1.genres.includes('Mystery & Detective'));
-  assert.ok(byId.wr1.genres.includes('Historical Fiction'));
+  assert.ok(byId.wr1.genres.includes('Historical Mystery'));
 
   assert.equal(byId.rjb25.series, 'Shadow of the Leviathan');
   assert.equal(byId.rjb25.seriesIndex, 2.5);
-  assert.ok(byId.rjb25.genres.includes('Fantasy'));
+  assert.ok(byId.rjb25.genres.includes('Epic & High Fantasy'));
 
   assert.equal(byId.ac1.series, 'Kiss, Merry, Kill');
   assert.equal(byId.ac1.seriesIndex, 1);
   assert.equal(byId.ac2.series, 'Kiss, Merry, Kill');
   assert.equal(byId.ac2.seriesIndex, 2);
-  assert.ok(byId.ac1.genres.includes('Mystery & Detective'));
+  assert.ok(byId.ac1.genres.includes('Amateur Sleuth'));
 
   assert.equal(byId.vs4.series, 'Veronica Speedwell');
   assert.equal(byId.vs4.seriesIndex, 4);
-  assert.ok(byId.vs4.genres.includes('Mystery & Detective'));
-  assert.ok(byId.vs4.genres.includes('Historical Fiction'));
+  assert.ok(byId.vs4.genres.includes('Historical Mystery'));
 
-  assert.ok(byId.ni1.genres.includes('Thriller & Suspense'));
-  assert.ok(byId.ar1.genres.includes('Thriller & Suspense'));
-  assert.ok(byId.dw2.genres.includes('Thriller & Suspense'));
-  assert.ok(byId.tc1.genres.includes('Romance'));
+  assert.ok(byId.ni1.genres.includes('Psychological Thriller'));
+  assert.ok(byId.ar1.genres.includes('Psychological Thriller') || byId.ar1.genres.includes('Dark & Steamy Romance'));
+  assert.ok(byId.dw2.genres.includes('Action Thriller'));
+  assert.ok(byId.tc1.genres.includes('Dark & Steamy Romance'));
   assert.ok(byId.tc1.genres.includes('Young Adult'));
 
   assert.equal(byId.viSer.series, 'Hồ Sơ Bóng Đêm');
   assert.equal(byId.viSer.seriesIndex, 2);
-  assert.ok(byId.viSer.genres.includes('Mystery & Detective'));
+  assert.ok(byId.viSer.genres.includes('Mystery & Detective') || byId.viSer.genres.includes('Police Procedural'));
 });
 
 test('Instant book-import popup & fast ingest hooks are wired in order across app.js, epub-engine.js, library.js, and server.js', () => {
@@ -406,14 +404,13 @@ test('Donna Andrews, Gabrielle Meyer, Elly Griffiths, Tonya Kappes, junk-series 
   assert.equal(byId.da25.seriesIndex, 25);
   assert.equal(byId.da33.seriesIndex, 33);
   assert.equal(byId.da38.seriesIndex, 38);
-  assert.ok(byId.da33.genres.includes('Mystery & Detective'));
+  assert.ok(byId.da33.genres.includes('Cozy Mystery') && byId.da33.genres.includes('Amateur Sleuth'));
 
   assert.equal(byId.gm1.series, 'Timeless');
   assert.equal(byId.gm1.seriesIndex, 1);
   assert.equal(byId.gm4.series, 'Timeless');
   assert.equal(byId.gm4.seriesIndex, 4);
-  assert.ok(byId.gm1.genres.includes('Historical Fiction'));
-  assert.ok(byId.gm1.genres.includes('Romance'));
+  assert.ok(byId.gm1.genres.includes('Historical Romance'));
 
   assert.equal(byId.gmdp1.title, 'To Love a Lady');
   assert.equal(byId.gmdp1.series, 'Dollar Princess');
@@ -421,11 +418,11 @@ test('Donna Andrews, Gabrielle Meyer, Elly Griffiths, Tonya Kappes, junk-series 
 
   assert.equal(byId.eg25.series, 'Ali Dawson');
   assert.equal(byId.eg25.seriesIndex, 2.5);
-  assert.ok(byId.eg25.genres.includes('Mystery & Detective'));
+  assert.ok(byId.eg25.genres.includes('Amateur Sleuth') || byId.eg25.genres.includes('Forensic & Crime'));
 
   assert.equal(byId.tk10.series, 'Holiday Cozy');
   assert.equal(byId.tk10.seriesIndex, 10);
-  assert.ok(byId.tk10.genres.includes('Mystery & Detective'));
+  assert.ok(byId.tk10.genres.includes('Cozy Mystery'));
 
   assert.equal(byId.ve1.series, '');
   assert.equal(byId.ve1.seriesIndex, null);

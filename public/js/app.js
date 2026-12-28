@@ -2696,16 +2696,18 @@
           if (ov.subSeriesIndex !== undefined && (ov.subSeriesIndex !== null || manualOverride || merged.subSeriesIndex == null)) {
             merged.subSeriesIndex = ov.subSeriesIndex;
           }
-        } else if (!merged.isOnline && metaMod?.analyzeBookMetadata) {
-          // Offline book still carrying a pre-schema non-manual override: refresh author/series cleanly from EPUB metadata
+          if (Array.isArray(ov.genres) && ov.genres.length) merged.genres = ov.genres;
+          if (Array.isArray(ov.tags)) merged.tags = ov.tags;
+        } else if (metaMod?.analyzeBookMetadata) {
+          // Book carrying a pre-schema non-manual override: refresh author/series/granular Goodreads sub-genres cleanly
           const fresh = metaMod.analyzeBookMetadata({
             title: merged.title,
-            author: merged.author,
-            fileName: merged.fileName || '',
+            author: merged.author || ov.author || '',
+            fileName: merged.fileName || ov.fileName || '',
             description: merged.description || ov.description || '',
-            series: merged.series || '',
+            series: merged.series || ov.series || '',
             seriesIndex: null,
-            subjects: Array.isArray(merged.genres) ? merged.genres : [],
+            subjects: Array.isArray(ov.rawGenres) && ov.rawGenres.length ? ov.rawGenres : [],
             language: merged.language || '',
             size: merged.size || 0,
           });
@@ -2714,9 +2716,10 @@
           merged.seriesIndex = merged.series ? (fresh.seriesIndex ?? null) : null;
           merged.subSeries = merged.series ? (fresh.subSeries || '') : '';
           merged.subSeriesIndex = merged.subSeries ? (fresh.subSeriesIndex ?? null) : null;
+          if (Array.isArray(fresh.genres) && fresh.genres.length) merged.genres = fresh.genres;
+          if (Array.isArray(fresh.tags) && fresh.tags.length) merged.tags = fresh.tags;
         }
-        if (Array.isArray(ov.genres) && ov.genres.length) merged.genres = ov.genres;
-        if (Array.isArray(ov.tags)) merged.tags = ov.tags;
+        if (Array.isArray(ov.rawGenres) && ov.rawGenres.length) merged.rawGenres = ov.rawGenres;
         if (typeof ov.description === 'string' && ov.description.trim()) merged.description = ov.description.trim();
         if (ov.goodreadsRating) merged.goodreadsRating = ov.goodreadsRating;
         if (ov.goodreadsUrl) merged.goodreadsUrl = ov.goodreadsUrl;
@@ -2724,7 +2727,7 @@
         merged.autoTaggedAt = ov.updatedAt || 0;
       }
 
-      // Canonicalize & dedupe genres so Goodreads/legacy overrides never split duplicate shelves
+      // Canonicalize, dedupe & prune redundant umbrella genres so Goodreads sub-genres shine cleanly
       if (Array.isArray(merged.genres) && merged.genres.length && metaMod?.canonicalizeGenreName) {
         const seenG = new Set();
         const canonGenres = [];
@@ -2737,7 +2740,12 @@
             canonGenres.push(cg);
           }
         }
-        if (canonGenres.length) merged.genres = canonGenres.slice(0, 3);
+        if (canonGenres.length) {
+          const pruned = metaMod.suppressRedundantBroadGenres
+            ? metaMod.suppressRedundantBroadGenres(canonGenres)
+            : canonGenres;
+          merged.genres = pruned.slice(0, 4);
+        }
       }
 
       // Normalize legacy blanket healing tag on classic/literary books
@@ -6743,10 +6751,18 @@
       const schemaVer = Number(metaMod?.META_SCHEMA_VERSION || 0);
       if (!schemaVer) return;
       const ovMap = this.state.bookMetaOverrides || {};
-      const hasStale = Object.values(ovMap).some(
+      const currentBooks = this.getMergedBooks();
+      const hasStaleOverride = Object.values(ovMap).some(
         (ov) => ov && !ov.manual && (Number(ov.metaSchema || 0) < schemaVer || (ov.description && !metaMod.isMostlyVietnamese?.(ov.description)))
       );
-      if (hasStale) {
+      const hasUnclassifiedBook = currentBooks.some((b) => {
+        const ov = ovMap[b.id];
+        return !ov?.manual && Number(ov?.metaSchema || 0) < schemaVer;
+      });
+      const hasStaleSeriesMeta = Object.values(this.state.seriesMeta || {}).some(
+        (sm) => sm && !sm.manual && Number(sm.metaSchema || 0) < schemaVer
+      );
+      if (hasStaleOverride || hasUnclassifiedBook || hasStaleSeriesMeta) {
         await this._runLocalCatalogClassification({ showProgress: false });
       }
       // Silently queue sequential translation for visible books still showing English descriptions when online
@@ -6785,7 +6801,7 @@
             seriesIndex: !cleanS || isStaleSchema ? null : b.seriesIndex ?? null,
             subSeries: !cleanS || isStaleSchema ? '' : b.subSeries || '',
             subSeriesIndex: !cleanS || isStaleSchema ? null : b.subSeriesIndex ?? null,
-            subjects: [],
+            subjects: Array.isArray(ov?.rawGenres) && ov.rawGenres.length ? ov.rawGenres : Array.isArray(b.rawGenres) ? b.rawGenres : [],
             language: b.language || '',
             size: b.size || 0,
           });
@@ -6855,6 +6871,38 @@
         this.state.bookMetaOverrides[b.id] = nextOv;
         if (this.offlineMap.has(b.id)) {
           await this.persistMetaOverrideToOffline(b.id, nextOv);
+        }
+      }
+
+      // Also refresh non-manual seriesMeta genres from reclassified books so Series shelves & Random filters update immediately
+      if (this.state.seriesMeta && typeof this.state.seriesMeta === 'object') {
+        const seriesBooksMap = new Map();
+        for (const b of catalog) {
+          if (!b?.series) continue;
+          const sKey = this.canonicalSeriesKey(b.series);
+          if (!sKey) continue;
+          if (!seriesBooksMap.has(sKey)) seriesBooksMap.set(sKey, { name: b.series, books: [] });
+          seriesBooksMap.get(sKey).books.push(b);
+        }
+        for (const [sKey, sm] of Object.entries(this.state.seriesMeta)) {
+          if (!sm || sm.manual) continue;
+          const entry = seriesBooksMap.get(sKey);
+          if (!entry || !entry.books.length) continue;
+          const baseProf = metaMod?.synthesizeSeriesOverview ? metaMod.synthesizeSeriesOverview(entry.name, entry.books) : null;
+          if (baseProf?.genres?.length) {
+            const nextGenres = metaMod?.suppressRedundantBroadGenres
+              ? metaMod.suppressRedundantBroadGenres(baseProf.genres).slice(0, 4)
+              : baseProf.genres.slice(0, 4);
+            if (Number(sm.metaSchema || 0) < schemaVer || JSON.stringify(sm.genres || []) !== JSON.stringify(nextGenres)) {
+              this.state.seriesMeta[sKey] = {
+                ...sm,
+                genres: nextGenres,
+                metaSchema: schemaVer,
+                updatedAt: Date.now(),
+              };
+              updatedCount++;
+            }
+          }
         }
       }
 
@@ -7600,6 +7648,7 @@
             subSeries: result.subSeries || b.subSeries || '',
             subSeriesIndex: result.subSeriesIndex ?? b.subSeriesIndex ?? null,
             genres: Array.isArray(result.genres) && result.genres.length ? result.genres : ['General Fiction'],
+            rawGenres: Array.isArray(result.rawGenres) && result.rawGenres.length ? result.rawGenres : undefined,
             tags: Array.isArray(result.tags) ? result.tags : [],
             description: descVi,
             goodreadsRating: result.goodreadsRating || b.goodreadsRating || null,

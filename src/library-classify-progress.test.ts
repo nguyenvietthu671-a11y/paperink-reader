@@ -110,10 +110,10 @@ test('weighted genre scoring resists weak romance blurb hits on thrillers and su
     description: 'A shocking murder mystery and psychological thriller about a detective who fell in love story long ago.',
   });
   assert.ok(
-    thriller.genres[0] === 'Thriller & Suspense' || thriller.genres[0] === 'Mystery & Detective',
-    `Expected thriller/mystery primary genre, got ${thriller.genres.join(', ')}`
+    thriller.genres[0] === 'Psychological Thriller' || thriller.genres[0] === 'Domestic Noir',
+    `Expected Psychological Thriller or Domestic Noir primary genre, got ${thriller.genres.join(', ')}`
   );
-  assert.ok(!thriller.genres.includes('Romance'), 'Romance should be suppressed when crime dominates');
+  assert.ok(!thriller.genres.includes('Romance') && !thriller.genres.includes('Contemporary Romance'), 'Romance should be suppressed when crime dominates');
 
   const adventure = meta.inferGenresAndTags({
     title: 'Lost City Expedition',
@@ -186,11 +186,11 @@ test('Sherlock Holmes & classic/literary books do not get false-positive healing
     description: 'A classic Victorian detective mystery in London featuring Sherlock Holmes.',
     subjects: ['Mystery & Detective', 'Classic Literature'],
   });
-  assert.ok(holmes.genres.includes('Mystery & Detective'));
-  assert.ok(!holmes.genres.includes('Historical Fiction'), 'Victorian Sherlock Holmes should not be Historical Fiction');
+  assert.ok(holmes.genres.includes('Private Investigator'));
+  assert.ok(!holmes.genres.includes('Historical Fiction') && !holmes.genres.includes('Historical Mystery'), 'Victorian Sherlock Holmes should not be Historical Fiction');
   assert.ok(!holmes.tags.includes('Văn học · Chữa lành'), 'Sherlock Holmes must never get healing tag');
   assert.ok(!holmes.tags.includes('Lịch sử'), 'Sherlock Holmes must never get Lịch sử tag');
-  assert.ok(holmes.tags.includes('Kinh điển') || holmes.tags.includes('Trinh thám'));
+  assert.ok(holmes.tags.includes('Kinh điển') || holmes.tags.includes('Thám tử tư'));
 
   const metaphor = meta.inferGenresAndTags({
     title: 'A Quiet Afternoon',

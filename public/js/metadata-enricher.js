@@ -1466,7 +1466,7 @@
         subSeries,
         subSeriesIndex: knownVol,
         cleanTitle: cleanedInDeathTitle || undefined,
-        genres: ['Mystery & Detective', 'Thriller & Suspense'],
+        genres: ['Police Procedural', 'Cyberpunk & Tech Sci-Fi'],
       };
     }
 
@@ -2355,7 +2355,7 @@
     'mystery & detective': 'Mystery & Detective',
     'mystery & suspense': 'Mystery & Detective',
     'detective': 'Mystery & Detective',
-    'espionage & thriller': 'Thriller & Suspense',
+    'espionage & thriller': 'Espionage & Spy',
     'thriller': 'Thriller & Suspense',
     'thriller & suspense': 'Thriller & Suspense',
     'suspense': 'Thriller & Suspense',
@@ -2384,7 +2384,239 @@
     'young adult': 'Young Adult',
     'ya': 'Young Adult',
     'general fiction': 'General Fiction',
+    // Granular Goodreads Sub-Genre Shelves
+    'domestic noir': 'Domestic Noir',
+    'domestic thriller': 'Domestic Noir',
+    'domestic suspense': 'Domestic Noir',
+    'domestic': 'Domestic Noir',
+    'amateur sleuth': 'Amateur Sleuth',
+    'amateur sleuths': 'Amateur Sleuth',
+    'amateur detective': 'Amateur Sleuth',
+    'whodunit': 'Whodunit',
+    'whodunnit': 'Whodunit',
+    'locked room': 'Whodunit',
+    'locked room mystery': 'Whodunit',
+    'locked-room mystery': 'Whodunit',
+    'classic mystery': 'Whodunit',
+    'golden age mystery': 'Whodunit',
+    'murder mystery': 'Whodunit',
+    'cozy mystery': 'Cozy Mystery',
+    'cozy mysteries': 'Cozy Mystery',
+    'cosy mystery': 'Cozy Mystery',
+    'culinary mystery': 'Cozy Mystery',
+    'cozy': 'Cozy Mystery',
+    'police procedural': 'Police Procedural',
+    'police procedurals': 'Police Procedural',
+    'detective procedural': 'Police Procedural',
+    'psychological thriller': 'Psychological Thriller',
+    'psychological suspense': 'Psychological Thriller',
+    'psych thriller': 'Psychological Thriller',
+    'historical mystery': 'Historical Mystery',
+    'historical detective': 'Historical Mystery',
+    'victorian mystery': 'Historical Mystery',
+    'regency mystery': 'Historical Mystery',
+    'private investigator': 'Private Investigator',
+    'private eye': 'Private Investigator',
+    'pi mystery': 'Private Investigator',
+    'hardboiled': 'Private Investigator',
+    'hard-boiled': 'Private Investigator',
+    'noir': 'Private Investigator',
+    'nordic noir': 'Nordic Noir',
+    'scandinavian noir': 'Nordic Noir',
+    'scandi noir': 'Nordic Noir',
+    'nordic crime': 'Nordic Noir',
+    'forensic': 'Forensic & Crime',
+    'forensic mystery': 'Forensic & Crime',
+    'forensic thriller': 'Forensic & Crime',
+    'forensic crime': 'Forensic & Crime',
+    'forensic & crime': 'Forensic & Crime',
+    'medical thriller': 'Forensic & Crime',
+    'true crime': 'Forensic & Crime',
+    'legal thriller': 'Legal Thriller',
+    'courtroom thriller': 'Legal Thriller',
+    'courtroom drama': 'Legal Thriller',
+    'espionage': 'Espionage & Spy',
+    'spy': 'Espionage & Spy',
+    'spy thriller': 'Espionage & Spy',
+    'spy fiction': 'Espionage & Spy',
+    'espionage & spy': 'Espionage & Spy',
+    'political thriller': 'Espionage & Spy',
+    'action thriller': 'Action Thriller',
+    'crime thriller': 'Action Thriller',
+    'conspiracy thriller': 'Action Thriller',
+    'techno-thriller': 'Action Thriller',
+    'serial killer': 'Serial Killer & Dark Crime',
+    'serial killers': 'Serial Killer & Dark Crime',
+    'serial killer & dark crime': 'Serial Killer & Dark Crime',
+    'dark crime': 'Serial Killer & Dark Crime',
+    'gothic': 'Gothic & Haunted',
+    'gothic horror': 'Gothic & Haunted',
+    'gothic fiction': 'Gothic & Haunted',
+    'gothic mystery': 'Gothic & Haunted',
+    'haunted house': 'Gothic & Haunted',
+    'ghost story': 'Gothic & Haunted',
+    'ghost stories': 'Gothic & Haunted',
+    'gothic & haunted': 'Gothic & Haunted',
+    'supernatural horror': 'Supernatural & Body Horror',
+    'body horror': 'Supernatural & Body Horror',
+    'cosmic horror': 'Supernatural & Body Horror',
+    'lovecraftian': 'Supernatural & Body Horror',
+    'paranormal horror': 'Supernatural & Body Horror',
+    'supernatural & body horror': 'Supernatural & Body Horror',
+    'slasher': 'Supernatural & Body Horror',
+    'dystopia': 'Dystopian & Near-Future',
+    'dystopian': 'Dystopian & Near-Future',
+    'post-apocalyptic': 'Dystopian & Near-Future',
+    'post apocalyptic': 'Dystopian & Near-Future',
+    'apocalyptic': 'Dystopian & Near-Future',
+    'near future': 'Dystopian & Near-Future',
+    'near-future': 'Dystopian & Near-Future',
+    'dystopian & near-future': 'Dystopian & Near-Future',
+    'speculative fiction': 'Dystopian & Near-Future',
+    'space opera': 'Space Opera & Sci-Fi',
+    'military sci-fi': 'Space Opera & Sci-Fi',
+    'space opera & sci-fi': 'Space Opera & Sci-Fi',
+    'first contact': 'Space Opera & Sci-Fi',
+    'cyberpunk': 'Cyberpunk & Tech Sci-Fi',
+    'futuristic': 'Cyberpunk & Tech Sci-Fi',
+    'tech thriller': 'Cyberpunk & Tech Sci-Fi',
+    'cyberpunk & tech sci-fi': 'Cyberpunk & Tech Sci-Fi',
+    'time travel': 'Cyberpunk & Tech Sci-Fi',
+    'romantasy': 'Romantasy',
+    'romantic fantasy': 'Romantasy',
+    'fantasy romance': 'Romantasy',
+    'epic fantasy': 'Epic & High Fantasy',
+    'high fantasy': 'Epic & High Fantasy',
+    'dark fantasy': 'Epic & High Fantasy',
+    'grimdark': 'Epic & High Fantasy',
+    'sword and sorcery': 'Epic & High Fantasy',
+    'epic & high fantasy': 'Epic & High Fantasy',
+    'mythology': 'Mythological Retelling',
+    'mythological': 'Mythological Retelling',
+    'mythological retelling': 'Mythological Retelling',
+    'greek mythology': 'Mythological Retelling',
+    'retellings': 'Mythological Retelling',
+    'fairy tale retelling': 'Mythological Retelling',
+    'urban fantasy': 'Urban & Cozy Fantasy',
+    'cozy fantasy': 'Urban & Cozy Fantasy',
+    'paranormal fantasy': 'Urban & Cozy Fantasy',
+    'magical realism': 'Urban & Cozy Fantasy',
+    'urban & cozy fantasy': 'Urban & Cozy Fantasy',
+    'contemporary romance': 'Contemporary Romance',
+    'rom-com': 'Contemporary Romance',
+    'romantic comedy': 'Contemporary Romance',
+    'small town romance': 'Contemporary Romance',
+    'chick lit': 'Contemporary Romance',
+    'dark romance': 'Dark & Steamy Romance',
+    'erotica': 'Dark & Steamy Romance',
+    'erotic romance': 'Dark & Steamy Romance',
+    'steamy romance': 'Dark & Steamy Romance',
+    'dark & steamy romance': 'Dark & Steamy Romance',
+    'historical romance': 'Historical Romance',
+    'regency romance': 'Historical Romance',
+    'ya mystery': 'YA Mystery & Thriller',
+    'ya thriller': 'YA Mystery & Thriller',
+    'young adult mystery': 'YA Mystery & Thriller',
+    'young adult thriller': 'YA Mystery & Thriller',
+    'teen thriller': 'YA Mystery & Thriller',
+    'ya mystery & thriller': 'YA Mystery & Thriller',
+    'healing fiction': 'Healing & Cozy Fiction',
+    'cozy fiction': 'Healing & Cozy Fiction',
+    'comfort read': 'Healing & Cozy Fiction',
+    'slice of life': 'Healing & Cozy Fiction',
+    'healing & cozy fiction': 'Healing & Cozy Fiction',
+    'feminism': 'Feminism & Gender',
+    'feminist': 'Feminism & Gender',
+    'gender studies': 'Feminism & Gender',
+    'womens studies': 'Feminism & Gender',
+    'feminism & gender': 'Feminism & Gender',
+    'health': 'Health & Body Science',
+    'medicine': 'Health & Body Science',
+    'womens health': 'Health & Body Science',
+    'health & body science': 'Health & Body Science',
   };
+
+  // Broad umbrella genres -> their specific Goodreads sub-genres (used to split mega-buckets cleanly!)
+  const BROAD_TO_SUBGENRES = {
+    'Mystery & Detective': [
+      'Whodunit',
+      'Amateur Sleuth',
+      'Cozy Mystery',
+      'Police Procedural',
+      'Historical Mystery',
+      'Private Investigator',
+      'Nordic Noir',
+      'Forensic & Crime',
+    ],
+    'Thriller & Suspense': [
+      'Domestic Noir',
+      'Psychological Thriller',
+      'Legal Thriller',
+      'Espionage & Spy',
+      'Action Thriller',
+      'Serial Killer & Dark Crime',
+      'YA Mystery & Thriller',
+    ],
+    'Sci-Fi': ['Dystopian & Near-Future', 'Space Opera & Sci-Fi', 'Cyberpunk & Tech Sci-Fi'],
+    Fantasy: ['Romantasy', 'Epic & High Fantasy', 'Mythological Retelling', 'Urban & Cozy Fantasy'],
+    Romance: ['Contemporary Romance', 'Dark & Steamy Romance', 'Historical Romance', 'Romantasy'],
+    Horror: ['Gothic & Haunted', 'Supernatural & Body Horror'],
+    'Historical Fiction': ['Historical Mystery', 'Historical Romance'],
+    'Classic & Literary Fiction': ['Healing & Cozy Fiction', 'Classic Literature'],
+    'History & Society': ['Feminism & Gender'],
+    'Science & Tech': ['Health & Body Science'],
+    'Young Adult': ['YA Mystery & Thriller'],
+  };
+
+  const CRIME_THRILLER_HORROR_GENRES = new Set([
+    'Mystery & Detective',
+    'Thriller & Suspense',
+    'Horror',
+    'Domestic Noir',
+    'Psychological Thriller',
+    'Whodunit',
+    'Amateur Sleuth',
+    'Cozy Mystery',
+    'Police Procedural',
+    'Historical Mystery',
+    'Private Investigator',
+    'Nordic Noir',
+    'Forensic & Crime',
+    'Legal Thriller',
+    'Espionage & Spy',
+    'Action Thriller',
+    'Serial Killer & Dark Crime',
+    'Gothic & Haunted',
+    'Supernatural & Body Horror',
+    'YA Mystery & Thriller',
+  ]);
+
+  function suppressRedundantBroadGenres(genresList = []) {
+    const clean = [];
+    const seen = new Set();
+    for (const raw of Array.isArray(genresList) ? genresList : []) {
+      const g = canonicalizeGenreName(raw);
+      if (!g) continue;
+      const k = g.toLowerCase();
+      if (!seen.has(k)) {
+        seen.add(k);
+        clean.push(g);
+      }
+    }
+    const present = new Set(clean);
+    const hasSpecificCrimeOrThriller =
+      BROAD_TO_SUBGENRES['Mystery & Detective'].some((sg) => present.has(sg)) ||
+      BROAD_TO_SUBGENRES['Thriller & Suspense'].some((sg) => present.has(sg));
+    const filtered = clean.filter((g) => {
+      if ((g === 'Mystery & Detective' || g === 'Thriller & Suspense') && hasSpecificCrimeOrThriller) {
+        return false;
+      }
+      const subs = BROAD_TO_SUBGENRES[g];
+      if (!subs) return true;
+      return !subs.some((sg) => present.has(sg));
+    });
+    return filtered.length ? filtered : clean;
+  }
 
   function canonicalizeGenreName(name) {
     const raw = decodeEntities(String(name || '')).replace(/\s+/g, ' ').trim();
@@ -2394,54 +2626,214 @@
     return raw;
   }
 
-  // Bilingual Genre & Smart Tag Taxonomy Rules (Precision-guarded against thriller/classic blurb false positives)
+  // Bilingual Granular Goodreads Tag & Genre Taxonomy Rules
   const GENRE_RULES = [
+    // --- Granular Mystery & Crime Goodreads Sub-Genres ---
+    {
+      genre: 'Domestic Noir',
+      tag: 'Domestic Noir',
+      re: /\b(domestic noir|domestic thriller|domestic suspense|husband'?s secret|wife'?s secret|perfect marriage|missing wife|couple next door|family upstairs|housemaid|surrogate mother|suburban secrets|marriage of lies|unhappy marriage|dark family secret)\b|hôn nhân đen tối|bí mật gia đình|người vợ mất tích|hàng xóm bí ẩn|cuộc hôn nhân hoàn hảo|người giúp việc/i,
+    },
+    {
+      genre: 'Psychological Thriller',
+      tag: 'Giật gân tâm lý',
+      re: /\b(psychological thriller|psychological suspense|unreliable narrator|gaslight|gaslighting|mind games|twisted truth|amnesia|memory loss|paranoia|obsession|stalker|dark past|everyone here is lying|sometimes i lie|never lie|first lie wins|unputdownable)\b|giật gân tâm lý|tâm lý đen tối|thao túng tâm lý|mất trí nhớ|ám ảnh tâm lý|dối trá|cú lừa ngoạn mục/i,
+    },
+    {
+      genre: 'Whodunit',
+      tag: 'Whodunit',
+      re: /\b(whodunit|whodunnit|locked[- ]room|impossible crime|country house mystery|isolated island|snowbound|everyone'?s a suspect|every guest is a suspect|golden age mystery|puzzling murder|fair[- ]play mystery|murder party|manor house murder|hercule poirot|orient express|knives out|clue[- ]puzzle)\b|phá án cổ điển|án mạng phòng kín|phòng kín|mọi người đều là nghi phạm|biệt thự cô lập|đảo hoang án mạng|giải đố phá án/i,
+    },
+    {
+      genre: 'Amateur Sleuth',
+      tag: 'Amateur Sleuth',
+      re: /\b(amateur sleuth|amateur detective|sleuths?|murder club|good girl'?s guide to murder|podcast investigation|true[- ]crime podcast|nosy neighbor|bookshop sleuth|baker sleuth|retired friends? solve|investigates? the murder on her own|takes matters into her own hands|unlikely sleuth|accidental detective)\b|thám tử nghiệp dư|câu lạc bộ phá án|tự mình điều tra|phá án nghiệp dư/i,
+    },
+    {
+      genre: 'Cozy Mystery',
+      tag: 'Cozy Mystery',
+      re: /\b(cozy mystery|cozy mysteries|cosy mystery|culinary mystery|bakeshop mystery|bakery mystery|donut mystery|bookshop mystery|tea shop mystery|cat cafe mystery|small[- ]town mystery|quaint village|charming mystery|holiday cozy|crafting mystery|gardening mystery)\b|trinh thám nhẹ nhàng|trinh thám ấm áp|tiệm bánh phá án|thị trấn nhỏ yên bình/i,
+    },
+    {
+      genre: 'Police Procedural',
+      tag: 'Điều tra cảnh sát',
+      re: /\b(police procedural|homicide detective|homicide squad|police lieutenant|detective inspector|chief inspector|dci\b|nypd|lapd|metropolitan police|scotland yard|major crimes|precinct|cold case unit|fbi agent|special agent|detective sergeant|task force|police investigation)\b|điều tra cảnh sát|đội trọng án|thanh tra cảnh sát|trung úy cảnh sát|sở cảnh sát|đội điều tra án mạng|hồ sơ vụ án nguội/i,
+    },
+    {
+      genre: 'Forensic & Crime',
+      tag: 'Pháp y · Hình sự',
+      re: /\b(forensic|medical examiner|pathologist|autopsy|post[- ]mortem|crime lab|dna evidence|coroner|forensic archaeologist|forensic anthropologist|criminal profiler|behavioral analysis|true crime)\b|pháp y|giám định tử thi|khám nghiệm tử thi|bác sĩ pháp y|tâm lý học tội phạm|phân tích hành vi/i,
+    },
+    {
+      genre: 'Historical Mystery',
+      tag: 'Trinh thám lịch sử',
+      re: /\b(historical mystery|historical detective|victorian mystery|edwardian mystery|regency mystery|tudor mystery|wartime mystery|1920s mystery|1930s mystery|1940s mystery|medieval mystery|gaslamp mystery|gilded age mystery)\b|trinh thám lịch sử|phá án thời cổ|vụ án thời victoria|kỳ án cổ đại/i,
+      excludeIf: /\b(sherlock\s+holmes|arthur\s+conan\s+doyle)\b/i,
+    },
+    {
+      genre: 'Private Investigator',
+      tag: 'Thám tử tư',
+      re: /\b(private investigator|private detective|private eye|detective agency|hardboiled|hard[- ]boiled|gumshoe|hired to find|consulting detective|baker street)\b|thám tử tư|văn phòng thám tử|thám tử cố vấn/i,
+    },
+    {
+      genre: 'Nordic Noir',
+      tag: 'Nordic Noir',
+      re: /\b(nordic noir|scandinavian noir|scandi noir|stockholm|oslo|swedish detective|norwegian detective|icelandic mystery|danish crime|nordic crime|frozen swedish forest)\b|trinh thám bắc âu|tội phạm bắc âu/i,
+    },
+    {
+      genre: 'Legal Thriller',
+      tag: 'Pháp đình',
+      re: /\b(legal thriller|courtroom thriller|defense attorney|criminal defense|prosecutor|trial lawyer|law firm|cross[- ]examination|verdict|jury trial|lincoln lawyer|mickey haller)\b|giật gân pháp đình|luật sư bào chữa|phiên tòa sinh tử|tòa án hình sự/i,
+    },
+    {
+      genre: 'Espionage & Spy',
+      tag: 'Tình báo · Điệp viên',
+      re: /\b(espionage|spy thriller|spy fiction|intelligence agency|secret agent|double agent|cia operative|mi6|mossad|kgb|cold war spy|covert operation|slough house|counterintelligence|intelligence officer)\b|tình báo|điệp viên|gián điệp|điệp vụ tuyệt mật|mật vụ/i,
+    },
+    {
+      genre: 'Action Thriller',
+      tag: 'Hành động · Truy đuổi',
+      re: /\b(action thriller|conspiracy thriller|manhunt|on the run|fugitive|assassin|mercenary|cartel|drug war|hostage rescue|high[- ]stakes chase|ticking clock|global conspiracy|special forces|ex[- ]military)\b|hành động giật gân|truy đuổi nghẹt thở|sát thủ chuyên nghiệp|âm mưu toàn cầu|giải cứu con tin|tập đoàn ma túy/i,
+    },
+    {
+      genre: 'Serial Killer & Dark Crime',
+      tag: 'Sát nhân hàng loạt',
+      re: /\b(serial killer|serial murderer|twisted killer|sadistic killer|copycat killer|cat[- ]and[- ]mouse|abducted women|missing girls|dark crime|grim crime|signature kill|hunting a monster)\b|sát nhân hàng loạt|kẻ giết người hàng loạt|tên sát nhân biến thái|mèo vờn chuột/i,
+    },
+    // --- Granular Horror Goodreads Sub-Genres ---
+    {
+      genre: 'Gothic & Haunted',
+      tag: 'Gothic · Ma ám',
+      re: /\b(gothic horror|gothic thriller|gothic mystery|gothic fiction|haunted house|haunted mansion|crumbling estate|cliffside mansion|ghost story|ghosts?|apparition|spectral|cursed house|isolated manor|seance|eerie estate)\b|kinh dị gothic|ngôi nhà ma ám|biệt thự ma ám|hồn ma|bóng ma|lời nguyền cổ/i,
+    },
+    {
+      genre: 'Supernatural & Body Horror',
+      tag: 'Kinh dị siêu nhiên',
+      re: /\b(supernatural horror|body horror|cosmic horror|lovecraftian|occult|exorcism|demonic|possession|slasher|macabre|zombie|zombies|eldritch|grotesque|cannibal|parasite|quarantined island|nightmare creature)\b|kinh dị siêu nhiên|trừ tà|ác quỷ|quỷ ám|kinh dị cơ thể|xác sống|linh dị/i,
+    },
+    // --- Granular Sci-Fi Goodreads Sub-Genres ---
+    {
+      genre: 'Dystopian & Near-Future',
+      tag: 'Phản địa đàng',
+      re: /\b(dystopia|dystopian|post[- ]apocalyptic|apocalyptic|near[- ]future|totalitarian|authoritarian regime|reproductive rights|fertility crisis|surveillance state|collapse of society|outbreak|pandemic|emp|self[- ]driving cars|marriage act|speculative fiction)\b|phản địa đàng|hậu tận thế|tận thế|tương lai gần|xã hội kiểm soát|dịch bệnh toàn cầu/i,
+    },
+    {
+      genre: 'Space Opera & Sci-Fi',
+      tag: 'Space Opera',
+      re: /\b(space opera|spaceship|starship|interstellar|galaxy|galactic empire|alien civilization|mars colony|orbital|terraforming|deep space|fleet|military sci[- ]fi|first contact|exoplanet)\b|sử thi không gian|đế chế thiên hà|phi thuyền|vũ trụ bao la|thuộc địa sao hỏa|người ngoài hành tinh/i,
+    },
+    {
+      genre: 'Cyberpunk & Tech Sci-Fi',
+      tag: 'Cyberpunk · Công nghệ',
+      re: /\b(cyberpunk|artificial intelligence|cybernetic|android|virtual reality|simulation|quantum|dna match|genetic engineering|futuristic new york|year 205\d|year 206\d|time travel|multiverse|tech thriller)\b|công nghệ tương lai|trí tuệ nhân tạo|thực tế ảo|du hành thời gian|đa vũ trụ|thế giới mạng/i,
+    },
+    // --- Granular Fantasy Goodreads Sub-Genres ---
+    {
+      genre: 'Romantasy',
+      tag: 'Romantasy',
+      re: /\b(romantasy|romantic fantasy|fantasy romance|fae|faerie|fated mates?|high lord|shadow daddy|court of|dragon rider|married to magic|dark fae|forbidden magic romance)\b|kỳ ảo lãng mạn|tiên tộc lãng mạn|định mệnh kỳ ảo/i,
+    },
+    {
+      genre: 'Epic & High Fantasy',
+      tag: 'Epic Fantasy',
+      re: /\b(epic fantasy|high fantasy|dark fantasy|grimdark|magic system|ancient kingdom|chosen one|dark lord|sword and sorcery|warring kingdoms|imperial throne|prophecy|leviathan|dragons? of|wuxia|xianxia)\b|kỳ ảo sử thi|vương quốc cổ đại|tiên hiệp|kiếm hiệp|huyền huyễn|tu tiên|ngai vàng|lời tiên tri/i,
+    },
+    {
+      genre: 'Mythological Retelling',
+      tag: 'Thần thoại cải biên',
+      re: /\b(mythological retelling|greek mythology|norse mythology|mythology|olympus|medusa|circe|achilles|persephone|hades|athena|aphrodite|artemis|atalanta|elektra|hekate|hera|hercules|jocasta|lilith|medea|pandora|perseus|psyche|styx|troy|trojan war|fairy tale retelling|folklore retelling|goddesses?)\b|thần thoại hy lạp|thần thoại cải biên|truyền thuyết cổ đại|cải biên cổ tích/i,
+    },
+    {
+      genre: 'Urban & Cozy Fantasy',
+      tag: 'Kỳ ảo đô thị',
+      re: /\b(urban fantasy|cozy fantasy|magical realism|hidden magic|modern[- ]day witch|witchcraft|magical bakery|enchanted shop|secret magical world|vampire|werewolf|necromancer|wizardry)\b|kỳ ảo đô thị|hiện thực huyền ảo|phù thủy hiện đại|ma cà rồng|tiệm bánh phép thuật/i,
+      excludeIf: /\bmagic\s+of\s+(?:love|life|music|cinema|friendship|words|books|reading|cooking|storytelling|christmas|the\s+moment)\b/i,
+    },
+    // --- Granular Romance Goodreads Sub-Genres ---
+    {
+      genre: 'Contemporary Romance',
+      tag: 'Tình cảm hiện đại',
+      re: /\b(contemporary romance|romantic comedy|rom[- ]com|enemies to lovers|friends to lovers|fake dating|grumpy sunshine|small[- ]town romance|second chance romance|workplace romance|slow burn romance|dream harbor|beach read)\b|ngôn tình hiện đại|tình cảm hiện đại|hài lãng mạn|oan gia ngõ hẹp|thị trấn nhỏ lãng mạn/i,
+    },
+    {
+      genre: 'Dark & Steamy Romance',
+      tag: 'Dark Romance',
+      re: /\b(dark romance|erotic romance|erotica|steamy romance|billionaire romance|obsessive love|forbidden desire|bdsm|sensual romance|captive romance|mafia romance)\b|tình cảm gai góc|lãng mạn táo bạo|ngôn tình ngược|đam mê mãnh liệt/i,
+    },
+    {
+      genre: 'Historical Romance',
+      tag: 'Lãng mạn cổ điển',
+      re: /\b(historical romance|regency romance|gilded age romance|duke|earl|viscount|ballroom|heiress|marrying for title|dollar princess|time[- ]slip romance)\b|lãng mạn lịch sử|tình yêu quý tộc|thời nhiếp chính/i,
+    },
+    // --- Granular YA, Healing & Nonfiction Goodreads Sub-Genres ---
+    {
+      genre: 'YA Mystery & Thriller',
+      tag: 'YA Mystery',
+      re: /\b(ya mystery|ya thriller|young adult mystery|young adult thriller|teen detective|high school murder|prep school mystery|boarding school mystery|teenager investigates|five survive|we were liars)\b|trinh thám tuổi teen|bí ẩn học đường|án mạng học đường/i,
+    },
+    {
+      genre: 'Healing & Cozy Fiction',
+      tag: 'Chữa lành',
+      re: /\b(healing fiction|cozy fiction|comfort read|japanese healing|korean healing|bookshop|pastry shop|convenience store|mind laundry|cat cafe|slice of life|heartwarming novel|before the coffee gets cold)\b|chữa lành|văn học chữa lành|cửa hàng tiện lợi|tiệm bánh|hiệu sách nhỏ|bốt điện thoại|ấm áp dịu dàng/i,
+    },
+    {
+      genre: 'Feminism & Gender',
+      tag: 'Nữ quyền · Giới',
+      re: /\b(feminism|feminist|white feminism|decolonial feminism|patriarchy|gender gap|gender bias|gender studies|women'?s rights|misogyny|sexism|invisible women|asexuality)\b|nữ quyền|bình đẳng giới|nghiên cứu giới|phụ nữ trong xã hội/i,
+      excludeIf: /\b(thriller|serial killer|detective|murder|fantasy)\b/i,
+    },
+    {
+      genre: 'Health & Body Science',
+      tag: 'Sức khỏe · Cơ thể',
+      re: /\b(women'?s health|birth control|hormones?|menstrual cycle|fertility|vital sign|reproductive health|brain on|clinical medicine|medical science|nutrition science|sleep science)\b|sức khỏe phụ nữ|nội tiết tố|chu kỳ sinh học|y học thường thức|khoa học giấc ngủ/i,
+    },
+    // --- Broad Umbrella Fallbacks (used when no specific sub-genre matched) ---
     {
       genre: 'Mystery & Detective',
       tag: 'Trinh thám',
-      re: /\b(detective|murder|murdered|murderer|killer|homicide|police|inspector|crime|fbi|forensic|whodunit|sherlock|poirot|miss marple|sleuth|investigation|investigator|mystery|mysteries|private investigator|cold case|serial killer|suspect|corpse|autopsy|missing person|disappearance|unsolved)\b|trinh thám|án mạng|phá án|vụ án|kỳ án|thám tử|hung thủ|tội phạm|giết người|sát hại|mất tích|cảnh sát|thanh tra|thi thể|xác chết|nghi phạm|điều tra|pháp y|kẻ sát nhân|vụ giết|sát nhân|tàn sát|bắt cóc/i,
+      re: /\b(detective|murder|murdered|murderer|killer|homicide|police|inspector|crime|fbi|sleuth|investigation|investigator|mystery|mysteries|cold case|suspect|corpse|missing person|disappearance|unsolved)\b|trinh thám|án mạng|phá án|vụ án|kỳ án|thám tử|hung thủ|tội phạm|giết người|sát hại|mất tích|cảnh sát|thanh tra|thi thể|xác chết|nghi phạm|điều tra|kẻ sát nhân|vụ giết|sát nhân|bắt cóc/i,
     },
     {
       genre: 'Thriller & Suspense',
       tag: 'Giật gân',
-      re: /\b(thriller|thrillers|suspense|espionage|spy|cia|mossad|mi6|assassin|conspiracy|hostage|kidnap|kidnapped|abduction|manhunt|domestic noir|psychological thriller|psychological suspense|legal thriller|stalker|blackmail|cult|cartel|drug war|revenge|betrayal|fugitive|amnesia|terrorist|bioweapon|deadly)\b|giật gân|ly kỳ|điệp viên|âm mưu|hồi hộp|sát thủ|bí mật đen tối|phản bội|mất trí nhớ|giáo phái|đe dọa|kinh hoàng|tâm lý đen tối|truy đuổi|tuyệt mật|tống tiền|dối trá|cái chết bí ẩn|nguy hiểm chết người|bẫy|sống sót|sinh tử|ám ảnh|căng thẳng|tập đoàn ma túy|chống ma túy|trả thù|kẻ giết người/i,
+      re: /\b(thriller|thrillers|suspense|conspiracy|hostage|kidnap|kidnapped|abduction|blackmail|cult|revenge|betrayal|terrorist|bioweapon|deadly)\b|giật gân|ly kỳ|âm mưu|hồi hộp|sát thủ|bí mật đen tối|phản bội|giáo phái|đe dọa|kinh hoàng|tuyệt mật|tống tiền|cái chết bí ẩn|nguy hiểm chết người|bẫy|sống sót|sinh tử|căng thẳng|trả thù/i,
     },
     {
       genre: 'Sci-Fi',
       tag: 'Khoa học VT',
-      re: /\b(sci-fi|science fiction|cyberpunk|dystopia|dystopian|post-apocalyptic|apocalyptic|space opera|spaceship|interstellar|galaxy|alien|aliens|mars|android|time travel|speculative fiction|self-driving|artificial intelligence|cybernetic|starship|colony|simulation|emp|outbreak)\b|khoa học viễn tưởng|viễn tưởng|vũ trụ|hành tinh|hậu tận thế|phi thuyền|tương lai gần|người ngoài hành tinh|trí tuệ nhân tạo|robot|công nghệ cao|du hành thời gian|đế chế thiên hà|tận thế|xe không người lái|dịch bệnh toàn cầu|vũ khí sinh học/i,
+      re: /\b(sci-fi|science fiction|alien|aliens|mars|colony|starship)\b|khoa học viễn tưởng|viễn tưởng|vũ trụ|hành tinh|phi thuyền|robot/i,
     },
     {
       genre: 'Fantasy',
       tag: 'Kỳ ảo',
-      re: /\b(fantasy|magical realism|magic system|ancient magic|dark magic|spellcraft|dragon|dragons|witch|witches|wizard|sorcerer|sorceress|spell|elf|elves|fae|faerie|vampire|werewolf|necromancer|fairytale retelling|mythological|mythology|romantasy|court of|immortal|enchanted|alchemy|leviathan)\b|kỳ ảo|ma thuật|phép thuật|rồng|vương quốc|tiên hiệp|kiếm hiệp|huyền huyễn|dị giới|tu tiên|tu chân|đấu khí|thương khung|xuyên không|trùng sinh|phù thủy|tiên tộc|ma cà rồng|người sói|thần thoại|lời tiên tri|ma pháp|triều đình mùa đông|vương miện|ngai vàng|phép màu|siêu năng lực/i,
+      re: /\b(fantasy|ancient magic|dark magic|spellcraft|dragon|dragons|witch|witches|wizard|sorcerer|sorceress|spell|elf|elves|immortal|enchanted|alchemy)\b|kỳ ảo|ma thuật|phép thuật|rồng|vương quốc|dị giới|xuyên không|trùng sinh|phù thủy|tiên tộc|ma pháp|phép màu|siêu năng lực/i,
       excludeIf: /\bmagic\s+of\s+(?:love|life|music|cinema|friendship|words|books|reading|cooking|storytelling|christmas|the\s+moment)\b/i,
     },
     {
       genre: 'Romance',
       tag: 'Tình cảm',
-      re: /\b(romance|romantic comedy|rom-com|love story|soulmate|enemies to lovers|second chance romance|contemporary romance|small town romance|historical romance|first love|heartbreak|boyfriend|kisses)\b|ngôn tình|tình cảm|lãng mạn|chuyện tình|nụ hôn|mối tình|tình yêu đích thực|yêu nhau|bạn thuở nhỏ|rung động|chuyện tình yêu|người yêu cũ/i,
+      re: /\b(romance|love story|soulmate|first love|heartbreak|boyfriend|kisses)\b|ngôn tình|tình cảm|lãng mạn|chuyện tình|nụ hôn|mối tình|tình yêu đích thực|yêu nhau|bạn thuở nhỏ|rung động|chuyện tình yêu|người yêu cũ/i,
     },
     {
       genre: 'Horror',
       tag: 'Kinh dị',
-      re: /\b(horror|ghost story|exorcism|demonic|possession|supernatural horror|gothic horror|slasher|macabre|zombie|zombies|occult|lovecraft|lovecraftian|haunted house|haunted|paranormal horror|nightmare|curse|cursed|ghosts|apparition|terrorizing)\b|kinh dị|ma quái|trừ tà|ác quỷ|linh dị|ma ám|bóng ma|hồn ma|lời nguyền|ngôi nhà ma|quái vật|xác sống|kinh hãi|rùng rợn|siêu nhiên|quỷ ám|cơn ác mộng|rình rập trong nhà/i,
+      re: /\b(horror|nightmare|curse|cursed|terrorizing)\b|kinh dị|ma quái|quái vật|kinh hãi|rùng rợn|cơn ác mộng|rình rập trong nhà/i,
     },
     {
       genre: 'Historical Fiction',
       tag: 'Lịch sử',
-      re: /\b(historical fiction|historical mystery|tudor|medieval|world war|wwii|wwi|16th century|17th century|18th century|19th century|victorian|regency|ancient rome|samurai|blitzkrieg|nazi|civil war|stalinist|soviet|188\d|189\d|193\d|194\d)\b|tiểu thuyết lịch sử|triều đại|cổ đại|thời victoria|thế kỷ 19|thế kỷ 18|thế chiến|chiến tranh thế giới|đức quốc xã|năm 188\d|năm 189\d|năm 193\d|năm 194\d|thời trung cổ|nữ hoàng victoria|hoàng gia anh|moscow năm 193/i,
+      re: /\b(historical fiction|tudor|medieval|world war|wwii|wwi|16th century|17th century|18th century|19th century|victorian|regency|ancient rome|samurai|blitzkrieg|nazi|civil war|stalinist|soviet|188\d|189\d|193\d|194\d)\b|tiểu thuyết lịch sử|triều đại|cổ đại|thời victoria|thế kỷ 19|thế kỷ 18|thế chiến|chiến tranh thế giới|đức quốc xã|năm 188\d|năm 189\d|năm 193\d|năm 194\d|thời trung cổ|nữ hoàng victoria|hoàng gia anh|moscow năm 193/i,
       excludeIf: /\b(sherlock\s+holmes|hercule\s+poirot|miss\s+marple|arthur\s+conan\s+doyle|agatha\s+christie)\b/i,
     },
     {
       genre: 'Classic Literature',
       tag: 'Kinh điển',
-      re: /\b(classic literature|classic novel|classics|gutenberg|world classic|literary masterpiece|dostoevsky|tolstoy|austen|dickens|shakespeare|hemingway|orwell|kafka|hugo|f\.?\s*scott\s*fitzgerald|bront[eë])\b|kinh điển|văn học cổ điển|kiệt tác văn học/i,
+      re: /\b(classic literature|classic novel|classics|gutenberg|world classic|literary masterpiece|dostoevsky|tolstoy|austen|dickens|shakespeare|hemingway|orwell|kafka|hugo|f\.?\s*scott\s*fitzgerald|bront[eë]|edith wharton)\b|kinh điển|văn học cổ điển|kiệt tác văn học/i,
     },
     {
       genre: 'Classic & Literary Fiction',
       tag: 'Văn học',
-      re: /\b(literary fiction|contemporary fiction|healing fiction|bookshop|pastry shop|convenience store|mind laundry|murakami|slice of life)\b|văn học đương đại|văn học nhật bản|văn học hàn quốc|chữa lành|cửa hàng tiện lợi|tiệm bánh|hiệu sách nhỏ|bốt điện thoại/i,
+      re: /\b(literary fiction|contemporary fiction|murakami|booker prize|pulitzer fiction)\b|văn học đương đại|văn học nhật bản|văn học hàn quốc/i,
     },
     {
       genre: 'Business & Finance',
@@ -2456,13 +2848,13 @@
     {
       genre: 'Psychology & Philosophy',
       tag: 'Tâm lý · Triết học',
-      re: /\b(philosophy|stoicism|stoic|cognitive psychology|neuroscience|behavioral science|attachment theory|existentialism|metaphysics|epistemology|plato|socrates|aristotle|nietzsche|meditations|freud|jung)\b|tâm lý học|triết học|nhận thức luận|chủ nghĩa khắc kỷ/i,
+      re: /\b(philosophy|stoicism|stoic|cognitive psychology|behavioral science|attachment theory|existentialism|metaphysics|epistemology|plato|socrates|aristotle|nietzsche|meditations|freud|jung)\b|tâm lý học|triết học|nhận thức luận|chủ nghĩa khắc kỷ/i,
       excludeIf: /\b(thriller|murder|serial killer|detective|homicide|inspector|domestic noir|crime fiction)\b|sát hại|án mạng|thám tử|kẻ sát nhân|giật gân/i,
     },
     {
       genre: 'History & Society',
       tag: 'Xã hội · Khảo cứu',
-      re: /\b(social science|sociology|feminism|feminist|cultural studies|gender studies|anthropology|political science|social analysis|asexuality)\b|xã hội học|khảo cứu|văn hóa|nữ quyền|lịch sử xã hội/i,
+      re: /\b(social science|sociology|cultural studies|anthropology|political science|social analysis)\b|xã hội học|khảo cứu|văn hóa|lịch sử xã hội/i,
       excludeIf: /\b(thriller|serial killer|detective|fantasy|magic system|murder)\b|sát hại|án mạng|thám tử|kẻ sát nhân|phù thủy/i,
     },
     {
@@ -2503,30 +2895,135 @@
     },
   ];
 
-  // Author & Series Priors for fast accurate classification even when EPUB lacks OPF subjects/blurb
+  // Granular Goodreads Author & Series Priors (splits broad buckets into accurate Goodreads shelves!)
   const AUTHOR_GENRE_PRIORS = [
-    { re: /\b(?:j\.?\s*d\.?\s*robb|eve\s+dallas|in\s+death)\b/i, genre: 'Mystery & Detective', tag: 'Trinh thám' },
-    { re: /\b(?:j\.?\s*d\.?\s*robb|eve\s+dallas|in\s+death)\b/i, genre: 'Thriller & Suspense', tag: 'Giật gân' },
-    { re: /\b(agatha christie|arthur conan doyle|sherlock holmes|hercule poirot|miss marple|keigo higashino|higashino keigo|minato kanae|robert galbraith|michael connelly|harlan coben|richard osman|anthony horowitz|tana french|louise penny|elizabeth george|val mcdermid|robert bryndza|angela marsons|c\.?\s*j\.?\s*sansom|stieg larsson|david lagercrantz|karin smirnoff|jo nesb[oø]|raymond chandler|dashiell hammett|edogawa ranpo|seishi yokomizo|đông dã khuê ngô|lôi mễ|tử kim trần|deanna raybourn|veronica speedwell|john sandford|lucas davenport|robert dugoni|tracy crosswhite|sujata massey|perveen mistry|katharine schellman|lily adler|susan elia macneal|maggie hope|william ryan|rory clements|laura joh rowland|sano ichiro|ellie alexander|bakeshop|secret bookcase|ellery adams|jennifer stanley|hope street church|secret,?\s*book|bailey cates|magical bakery|elle cosimano|finlay donovan|robert thorogood|marlow murder club|c\.?\s*l\.?\s*miller|antique hunter|ally carter|kiss,?\s*merry,?\s*kill|suk pannu|mrs sidhu|masateru konishi|master detective|hisashi kashiwai|kamogawa food|jane harper|aaron falk|joe ide|erin lindsey|rose gallagher|charles veley|anna elliott|homefront sleuths|s\.?\s*j\.?\s*bennett|jesse q\.?\s*sutanto|vera wong|shichiri nakayama|asako yuzuki|alice bell|donna andrews|meg langslow|tonya kappes|holiday cozy|elly griffiths|ali dawson)\b/i, genre: 'Mystery & Detective', tag: 'Trinh thám' },
-    { re: /\b(lee child|jack reacher|david baldacci|daniel silva|gabriel allon|james patterson|alex cross|freida mcfadden|gillian flynn|paula hawkins|john grisham|brad thor|mark greaney|vince flynn|s\.?\s*a\.?\s*cosby|alice feeney|lisa jewell|ruth ware|kimberly belle|dan brown|robert langdon|tom clancy|frederick forsyth|john le carr[eé]|karin slaughter|will trent|shari lapena|j\.?\s*d\.?\s*barker|4mk|m\.?\s*w\.?\s*craven|noelle w\.?\s*ihli|ask for andrea|aleatha romig|don winslow|power of the dog|liane moriarty|big little lies|victoria helen stone|charlie donlea|seraphina nova glass|joshilyn jackson|jennifer mcmahon|kelley armstrong|simone st\.?\s*james|kendra elliot|rachel grant|greg iles|penn cage|brian freeman|frost easton|tess gerritsen|rizzoli\s*&\s*isles|sarah a\.?\s*denzil|mick herron|slough house|megan goldin|rachel caine|stillhouse lake|sarah pinborough|jonathan maberry|joe ledger|dan wells|john cleaver|laura dave|christina dotson|jo salazar|caleb stephens|lilli sutton|kristina brune|annie neugebauer|outsiders sequence|steph broadribb)\b/i, genre: 'Thriller & Suspense', tag: 'Giật gân' },
-    { re: /\b(isaac asimov|frank herbert|arthur c\.?\s*clarke|philip k\.?\s*dick|liu cixin|lưu từ hân|andy weir|blake crouch|pierce brown|octavia butler|ursula k\.?\s*le guin|neal stephenson|dan simmons|christopher ruocchio|sun eater|michael crichton|margaret atwood|ted chiang|adrian tchaikovsky|martha wells|murderbot|james s\.?\s*a\.?\s*corey|the expanse|john marrs|dark future|william r\.?\s*forstchen|john matherson|william gibson|m\.?\s*r\.?\s*carey|arkady martine|hank green|matthew fitzsimmons)\b/i, genre: 'Sci-Fi', tag: 'Khoa học VT' },
-    { re: /\b(j\.?\s*k\.?\s*rowling|harry potter|j\.?\s*r\.?\s*r\.?\s*tolkien|brandon sanderson|george r\.?\s*r\.?\s*martin|patrick rothfuss|sarah j\.?\s*maas|rebecca yarros|robin hobb|joe abercrombie|robert jordan|terry pratchett|neil gaiman|r\.?\s*f\.?\s*kuang|v\.?\s*e\.?\s*schwab|leigh bardugo|kim dung|cổ long|ôn thụy an|thiên tàm thổ đậu|đường gia tam thiếu|mặc hương đồng khứu|nhĩ căn|ngã cật tây hồng thị|thần đông|krista street|fae of snow|elise kova|married to magic|k\.?\s*a\.?\s*tucker|fate\s*&\s*flame|tessonja odette|entangled with fae|elizabeth lim|shelley parker[-\s]chan|andrea stewart|eliza chan|jasmine mas|brent weeks|night angel|robert jackson bennett|shadow of the leviathan|tasha creed|lena jeong|sarah a\.?\s*parker|jordanna max brodsky|bailey cates|magical bakery|emily hauser|t\.?\s*kingfisher|amanda foody|jay aury|amanda clover|overlord or breeding slave|eldritch)\b/i, genre: 'Fantasy', tag: 'Kỳ ảo' },
-    { re: /\b(stephen king|clive barker|shirley jackson|paul tremblay|grady hendrix|darcy coates|h\.?\s*p\.?\s*lovecraft|junji ito|otsuichi|richard chizmar|stephanie perkins|t\.?\s*kingfisher|sworn soldier|simone st\.?\s*james|jennifer mcmahon|dan wells|matt ruff|lovecraft country|kelley armstrong)\b/i, genre: 'Horror', tag: 'Kinh dị' },
-    { re: /\b(deanna raybourn|veronica speedwell|c\.?\s*j\.?\s*sansom|matthew shardlake|sujata massey|perveen mistry|katharine schellman|lily adler|susan elia macneal|maggie hope|william ryan|korolev|rory clements|sebastian wolff|laura joh rowland|sano ichiro|erin lindsey|rose gallagher|charles veley|anna elliott|homefront sleuths|jeffrey archer|william warwick|emily hauser|gabrielle meyer|timeless|dollar princess)\b/i, genre: 'Historical Fiction', tag: 'Lịch sử' },
-    { re: /\b(colleen hoover|emily henry|ali hazelwood|abby jimenez|laurie gilmore|dream harbor|nicholas sparks|jojo moyes|nora roberts|taylor jenkins reid|tillie cole|thousand boy kisses|laura nowlin|jennifer niven|aleatha romig|gabrielle meyer|dollar princess|timeless|cố mạn|tân di ổ|điệp chi linh|đồng hoa|phỉ ngã tư tồn)\b/i, genre: 'Romance', tag: 'Tình cảm', excludeIf: /\b(?:j\.?\s*d\.?\s*robb|eve\s+dallas|in\s+death)\b/i },
-    { re: /\b(nguyễn nhật ánh|nguyen nhat anh|john green|suzanne collins|rick riordan|holly black|cửu nguyệt hi|laura nowlin|jennifer niven|tillie cole|e\.?\s*lockhart|we were liars|jerry spinelli|stephanie perkins|jo salazar|elizabeth lim|amanda foody)\b/i, genre: 'Young Adult', tag: 'Tuổi mới lớn' },
+    // Police Procedural & Forensic
+    { re: /\b(?:j\.?\s*d\.?\s*robb|eve\s+dallas|in\s+death)\b/i, genre: 'Police Procedural', tag: 'Điều tra cảnh sát' },
+    { re: /\b(?:j\.?\s*d\.?\s*robb|eve\s+dallas|in\s+death)\b/i, genre: 'Cyberpunk & Tech Sci-Fi', tag: 'Cyberpunk · Công nghệ' },
+    { re: /\b(michael connelly|harry bosch|ren[eé]e ballard|john sandford|lucas davenport|louise penny|armand gamache|robert dugoni|tracy crosswhite|tana french|elizabeth george|robert bryndza|angela marsons|karin slaughter|will trent|tess gerritsen|rizzoli\s*&\s*isles|val mcdermid|m\.?\s*w\.?\s*craven|jane harper|aaron falk|keigo higashino|higashino keigo|đông dã khuê ngô|james patterson|alex cross)\b/i, genre: 'Police Procedural', tag: 'Điều tra cảnh sát', excludeIf: /\b(lincoln lawyer|mickey haller)\b/i },
+    { re: /\b(tess gerritsen|rizzoli\s*&\s*isles|elly griffiths|ruth galloway|val mcdermid|j\.?\s*d\.?\s*barker|4mk|lôi mễ|tử kim trần|shichiri nakayama|asako yuzuki)\b/i, genre: 'Forensic & Crime', tag: 'Pháp y · Hình sự' },
+    // Whodunit / Locked-Room
+    { re: /\b(agatha christie|hercule poirot|miss marple|benjamin stevenson|ernest cunningham|lucy foley|hunting party|guest list|paris apartment|anthony horowitz|daisy darker|peter swanson|christmas guest|stephanie von reiswitz|murder most puzzling|edogawa ranpo|seishi yokomizo)\b/i, genre: 'Whodunit', tag: 'Whodunit' },
+    // Amateur Sleuth
+    { re: /\b(richard osman|thursday murder club|robert thorogood|marlow murder club|holly jackson|good girl'?s guide|ginger bolton|deputy donut|donna andrews|meg langslow|ellie alexander|bakeshop|ellery adams|secret bookcase|jennifer stanley|hope street church|elle cosimano|finlay donovan|jesse q\.?\s*sutanto|vera wong|s\.?\s*j\.?\s*bennett|c\.?\s*l\.?\s*miller|antique hunter|m\.?\s*c\.?\s*beaton|suk pannu|mrs sidhu|hisashi kashiwai|kamogawa food|ally carter|kiss,?\s*merry,?\s*kill|ali dawson|bailey cates|magical bakery|miss marple|benjamin stevenson|ernest cunningham)\b/i, genre: 'Amateur Sleuth', tag: 'Amateur Sleuth' },
+    // Cozy Mystery
+    { re: /\b(ginger bolton|deputy donut|tonya kappes|holiday cozy|donna andrews|meg langslow|ellie alexander|bakeshop|ellery adams|secret bookcase|jennifer stanley|hope street church|bailey cates|magical bakery|m\.?\s*c\.?\s*beaton|richard osman|thursday murder club|robert thorogood|marlow murder club|jesse q\.?\s*sutanto|vera wong|s\.?\s*j\.?\s*bennett|hisashi kashiwai|kamogawa food|alice bell|c\.?\s*l\.?\s*miller|suk pannu)\b/i, genre: 'Cozy Mystery', tag: 'Cozy Mystery' },
+    // Historical Mystery
+    { re: /\b(deanna raybourn|veronica speedwell|c\.?\s*j\.?\s*sansom|matthew shardlake|sujata massey|perveen mistry|katharine schellman|lily adler|susan elia macneal|maggie hope|william ryan|korolev|rory clements|sebastian wolff|laura joh rowland|sano ichiro|erin lindsey|rose gallagher|charles veley|anna elliott|homefront sleuths)\b/i, genre: 'Historical Mystery', tag: 'Trinh thám lịch sử' },
+    // Private Investigator
+    { re: /\b(arthur conan doyle|sherlock holmes|robert galbraith|cormoran strike|raymond chandler|dashiell hammett|joe ide|masateru konishi|master detective)\b/i, genre: 'Private Investigator', tag: 'Thám tử tư' },
+    // Nordic Noir
+    { re: /\b(stieg larsson|david lagercrantz|karin smirnoff|millennium|jo nesb[oø]|tuva moodyson)\b/i, genre: 'Nordic Noir', tag: 'Nordic Noir' },
+    // Domestic Noir
+    { re: /\b(freida mcfadden|lisa jewell|shari lapena|alice feeney|gillian flynn|paula hawkins|liane moriarty|big little lies|kimberly belle|lucinda berry|saving noah|ruth ware|clare mackintosh|liv constantine|senator'?s wife|victoria helen stone|seraphina nova glass|laura dave|sarah pinborough|joshilyn jackson|sophie stava|count my lies|liza north|weekend guests|saratoga schaefer|trad wife)\b/i, genre: 'Domestic Noir', tag: 'Domestic Noir', excludeIf: /\bdaisy darker\b/i },
+    // Psychological Thriller
+    { re: /\b(freida mcfadden|lisa jewell|alice feeney|riley sager|shari lapena|ruth ware|gillian flynn|paula hawkins|ashley elston|first lie wins|john marrs|will dean|the last one|lisa unger|megan goldin|charlie donlea|rachel caine|stillhouse lake|noelle w\.?\s*ihli|ask for andrea|aleatha romig|sarah a\.?\s*denzil|minato kanae|caleb stephens|kristina brune|annie neugebauer|lilli sutton|christina dotson|lucy foley|sophie stava|liza north|alison gaylin|the collective)\b/i, genre: 'Psychological Thriller', tag: 'Giật gân tâm lý' },
+    // Legal Thriller
+    { re: /\b(lincoln lawyer|mickey haller|john grisham|greg iles|penn cage)\b/i, genre: 'Legal Thriller', tag: 'Pháp đình' },
+    // Espionage & Spy
+    { re: /\b(daniel silva|gabriel allon|john le carr[eé]|mick herron|slough house|tom clancy|frederick forsyth|brad thor|mark greaney|vince flynn)\b/i, genre: 'Espionage & Spy', tag: 'Tình báo · Điệp viên' },
+    // Action Thriller
+    { re: /\b(lee child|jack reacher|david baldacci|dan brown|robert langdon|don winslow|power of the dog|amy mcculloch|breathless|steph broadribb|jonathan maberry|joe ledger|rachel grant|kendra elliot)\b/i, genre: 'Action Thriller', tag: 'Hành động · Truy đuổi' },
+    // Serial Killer & Dark Crime
+    { re: /\b(j\.?\s*d\.?\s*barker|4mk|dan wells|john cleaver|s\.?\s*a\.?\s*cosby|brian freeman|frost easton|karin slaughter|m\.?\s*w\.?\s*craven)\b/i, genre: 'Serial Killer & Dark Crime', tag: 'Sát nhân hàng loạt' },
+    // Gothic & Supernatural Horror
+    { re: /\b(riley sager|only one left|michelle paver|thin air|simone st\.?\s*james|darcy coates|shirley jackson|jennifer mcmahon|t\.?\s*kingfisher|sworn soldier|carissa orlando|september house)\b/i, genre: 'Gothic & Haunted', tag: 'Gothic · Ma ám' },
+    { re: /\b(stephen king|clive barker|h\.?\s*p\.?\s*lovecraft|junji ito|otsuichi|paul tremblay|grady hendrix|monika kim|eyes are the best part|rory power|wilder girls|rachel yoder|nightbitch|matt ruff|lovecraft country|richard chizmar|kelley armstrong|mona awad|agustina bazterrica|sayaka murata|tlotlo tsamaase)\b/i, genre: 'Supernatural & Body Horror', tag: 'Kinh dị siêu nhiên' },
+    // Sci-Fi Sub-Genres
+    { re: /\b(john marrs|marriage act|the passengers|dark future|margaret atwood|hillary jordan|when she woke|leni zumas|red clocks|johanna sinisalo|core of the sun|william r\.?\s*forstchen|john matherson|blake crouch|m\.?\s*r\.?\s*carey|matthew fitzsimmons|suzanne collins|joanne ramos|the farm|agustina bazterrica|tlotlo tsamaase|womb city)\b/i, genre: 'Dystopian & Near-Future', tag: 'Phản địa đàng' },
+    { re: /\b(pierce brown|red rising|iron gold|james s\.?\s*a\.?\s*corey|the expanse|martha wells|murderbot|christopher ruocchio|sun eater|frank herbert|liu cixin|lưu từ hân|arkady martine|isaac asimov|arthur c\.?\s*clarke|andy weir|adrian tchaikovsky|dan simmons|octavia butler|ursula k\.?\s*le guin)\b/i, genre: 'Space Opera & Sci-Fi', tag: 'Space Opera' },
+    { re: /\b(william gibson|neal stephenson|philip k\.?\s*dick|ted chiang|michael crichton|hank green)\b/i, genre: 'Cyberpunk & Tech Sci-Fi', tag: 'Cyberpunk · Công nghệ' },
+    // Fantasy Sub-Genres
+    { re: /\b(sarah j\.?\s*maas|rebecca yarros|krista street|fae of snow|elise kova|married to magic|k\.?\s*a\.?\s*tucker|fate\s*&\s*flame|tessonja odette|entangled with fae|sarah a\.?\s*parker|jasmine mas|elizabeth lim|danielle l\.?\s*jensen|inadequate heir|tempest blade|sue lynn tan|moon goddess|celestial kingdom|judy i\.?\s*lin|magic steeped|sarah k\.?\s*l\.?\s*wilson|teagan olivia king|jennifer donnelly|shallcross leife)\b/i, genre: 'Romantasy', tag: 'Romantasy' },
+    { re: /\b(j\.?\s*r\.?\s*r\.?\s*tolkien|brandon sanderson|george r\.?\s*r\.?\s*martin|patrick rothfuss|robin hobb|joe abercrombie|robert jordan|r\.?\s*f\.?\s*kuang|brent weeks|night angel|andrea stewart|shelley parker[-\s]chan|robert jackson bennett|shadow of the leviathan|joan he|descendant of the crane|zen cho|sue lynn tan|kim dung|cổ long|ôn thụy an|thiên tàm thổ đậu|đường gia tam thiếu|nhĩ căn|ngã cật tây hồng thị|thần đông)\b/i, genre: 'Epic & High Fantasy', tag: 'Epic Fantasy' },
+    { re: /\b(rosie hewlett|medusa|madeline miller|emily hauser|jordanna max brodsky|jennifer saint|natalie haynes|nikita gill|claire heywood|eilish quin|hannah lynn|luna mcnamara|nikki marmery|bea fitzgerald|sarah underwood|elyse john|stokes[-\s]chapman|phoenicia rogerson|katharine corr|patricia monaghan)\b/i, genre: 'Mythological Retelling', tag: 'Thần thoại cải biên' },
+    { re: /\b(j\.?\s*k\.?\s*rowling|harry potter|neil gaiman|v\.?\s*e\.?\s*schwab|terry pratchett|leigh bardugo|bailey cates|magical bakery|t\.?\s*kingfisher|eliza chan|mặc hương đồng khứu|amanda foody|tasha creed|lena jeong|jay aury|amanda clover|lindsey lamar|c\.?\s*a\.?\s*wright|skysong)\b/i, genre: 'Urban & Cozy Fantasy', tag: 'Kỳ ảo đô thị' },
+    // Romance Sub-Genres
+    { re: /\b(colleen hoover|emily henry|ali hazelwood|abby jimenez|laurie gilmore|dream harbor|nicholas sparks|jojo moyes|nora roberts|taylor jenkins reid|laura nowlin|jennifer niven|carley fortune|every summer after|rainbow rowell|libby page|jana casale|lai sanders|cố mạn|tân di ổ|điệp chi linh|đồng hoa|phỉ ngã tư tồn)\b/i, genre: 'Contemporary Romance', tag: 'Tình cảm hiện đại', excludeIf: /\b(?:j\.?\s*d\.?\s*robb|eve\s+dallas|in\s+death)\b/i },
+    { re: /\b(sylvia day|crossfire|a\.?\s*n\.?\s*roquelaure|sleeping beauty|beauty'?s release|beauty'?s kingdom|jayne rylon|pick your pleasure|tillie cole|thousand boy kisses|aleatha romig|emily mcintire|hooked)\b/i, genre: 'Dark & Steamy Romance', tag: 'Dark Romance' },
+    { re: /\b(gabrielle meyer|dollar princess|timeless)\b/i, genre: 'Historical Romance', tag: 'Lãng mạn cổ điển' },
+    // YA Mystery, Healing, Nonfiction & Classics
+    { re: /\b(holly jackson|good girl'?s guide|five survive|megan lally|no place left to hide|e\.?\s*lockhart|we were liars|olivia worley|so happy together|stephanie perkins|jo salazar)\b/i, genre: 'YA Mystery & Thriller', tag: 'YA Mystery' },
+    { re: /\b(nguyễn nhật ánh|nguyen nhat anh|john green|rick riordan|holly black|cửu nguyệt hi|laura nowlin|jennifer niven|tillie cole|jerry spinelli|elizabeth lim|amanda foody)\b/i, genre: 'Young Adult', tag: 'Tuổi mới lớn' },
+    { re: /\b(toshikazu kawaguchi|hwang bo-reum|kim ji-yun|sonoko machida|laura imai messina|fredrik backman|jungeun yun|lee onhwa|yuta takahashi|genki kawamura)\b|卢思浩|张嘉佳|大冰|张皓宸/i, genre: 'Healing & Cozy Fiction', tag: 'Chữa lành' },
+    { re: /\b(rafia zakaria|white feminism|fran[cç]oise verg[eè]s|decolonial feminism|caroline criado[-\s]perez|angela saini|angela y\.?\s*davis|women,?\s*race|eleanor herman|off with her head)\b/i, genre: 'Feminism & Gender', tag: 'Nữ quyền · Giới' },
+    { re: /\b(sarah e\.?\s*hill|brain on birth control|lisa hendrickson[-\s]jack|fifth vital sign|siddhartha mukherjee|anna lembke|dopamine nation)\b/i, genre: 'Health & Body Science', tag: 'Sức khỏe · Cơ thể' },
+    { re: /史铁生|季羡林/i, genre: 'Essays & Travel', tag: 'Tản văn · Du ký' },
+    { re: /\b(jeffrey archer|william warwick|gabrielle meyer|timeless|dollar princess)\b/i, genre: 'Historical Fiction', tag: 'Lịch sử' },
     { re: /\b(roald dahl|tô hoài|enid blyton|e\.?\s*b\.?\s*white|antoine de saint-exup[eé]ry|lucy maud montgomery|l\.?\s*m\.?\s*montgomery|anne tóc đỏ)\b/i, genre: 'Children & Middle Grade', tag: 'Thiếu nhi' },
     { re: /\b(james clear|cal newport|dale carnegie|stephen covey|charles duhigg|mark manson|ryan holiday|rosie nguyễn|napoleon hill|robin sharma|bodo sch[aä]fer)\b/i, genre: 'Self-Help & Productivity', tag: 'Phát triển bản thân' },
     { re: /\b(morgan housel|benjamin graham|peter lynch|robert kiyosaki|nassim nicholas taleb|ray dalio|peter thiel|eric ries)\b/i, genre: 'Business & Finance', tag: 'Kinh doanh' },
     { re: /\b(yuval noah harari|malcolm gladwell|jared diamond|bill bryson|walter isaacson|đặng hoàng giang|erik larson|anne applebaum)\b/i, genre: 'History & Society', tag: 'Xã hội · Khảo cứu' },
     { re: /\b(daniel kahneman|viktor frankl|marcus aurelius|epictetus|seneca|friedrich nietzsche|carl jung|sigmund freud|alain de botton|thích nhất hạnh|thich nhat hanh|jonathan haidt)\b/i, genre: 'Psychology & Philosophy', tag: 'Tâm lý · Triết học' },
-    { re: /\b(carl sagan|stephen hawking|richard dawkins|neil degrasse tyson|brian greene|siddhartha mukherjee|richard feynman)\b/i, genre: 'Science & Tech', tag: 'Khoa học · Công nghệ' },
-    { re: /\b(fyodor dostoevsky|leo tolstoy|jane austen|charles dickens|george orwell|franz kafka|victor hugo|ernest hemingway|f\.?\s*scott fitzgerald|albert camus|nam cao|vũ trọng phụng|thạch lam|ngô tất tố|bảo ninh)\b/i, genre: 'Classic Literature', tag: 'Kinh điển' },
-    { re: /\b(haruki murakami|kazuo ishiguro|elena ferrante|fredrik backman|paulo coelho|gabriel garc[ií]a m[aá]rquez|madeline miller|jodi picoult|kristin hannah|nguyễn ngọc tư|toshikazu kawaguchi|hwang bo-reum|kim ji-yun|ocean vuong|jungeun yun|lee onhwa|sonoko machida|yuta takahashi|genki kawamura|laura imai messina|gu byeong-mo|young-ha kim)\b/i, genre: 'Classic & Literary Fiction', tag: 'Văn học' },
+    { re: /\b(carl sagan|stephen hawking|richard dawkins|neil degrasse tyson|brian greene|richard feynman)\b/i, genre: 'Science & Tech', tag: 'Khoa học · Công nghệ' },
+    { re: /\b(fyodor dostoevsky|leo tolstoy|jane austen|charles dickens|george orwell|franz kafka|victor hugo|ernest hemingway|f\.?\s*scott fitzgerald|albert camus|edith wharton|nam cao|vũ trọng phụng|thạch lam|ngô tất tố|bảo ninh)\b/i, genre: 'Classic Literature', tag: 'Kinh điển' },
+    { re: /\b(haruki murakami|kazuo ishiguro|elena ferrante|paulo coelho|gabriel garc[ií]a m[aá]rquez|jodi picoult|kristin hannah|nguyễn ngọc tư|ocean vuong|gu byeong-mo|young-ha kim|madhuri vijay|jessi jezewska stevens)\b/i, genre: 'Classic & Literary Fiction', tag: 'Văn học' },
   ];
 
   // Comprehensive Multi-Paragraph Literary Genre Descriptions (Bilingual / Vietnamese)
   const GENRE_TAXONOMY_DESCRIPTIONS = {
+    // --- Granular Goodreads Sub-Genre Descriptions ---
+    'Domestic Noir':
+      'Domestic Noir (Hôn nhân & Gia đình Đen tối) xoay quanh những bí mật rợn người ẩn giấu ngay sau cánh cửa những gia đình tưởng như hoàn hảo, khu ngoại ô yên bình hay cuộc hôn nhân đáng mơ ước. Khác với trinh thám đường phố, hiểm nguy ở đây đến từ chính người đầu ấp tay gối, hàng xóm thân quen hoặc quá khứ gia tộc bị chôn vùi.\n\nNhịp truyện dồn dập, đa góc nhìn (multiple POVs) và những cú lật kèo nghẹt thở khiến người đọc liên tục nghi ngờ từng nhân vật cho đến chương cuối cùng.',
+    'Psychological Thriller':
+      'Psychological Thriller (Giật gân Tâm lý) khai thác sâu vào sự mong manh của tâm trí, người kể chuyện không đáng tin cậy (unreliable narrator), những trò thao túng tinh thần (gaslighting) và nỗi ám ảnh quá khứ. Căng thẳng không chỉ đến từ tội ác mà từ cuộc đấu trí căng như dây đàn bên trong suy nghĩ của nhân vật.\n\nĐây là dòng sách nổi tiếng với những cú twist khó lường, khiến bạn muốn đọc một mạch không dừng lại để tìm ra sự thật thật sự.',
+    Whodunit:
+      'Whodunit (Trinh thám Phá án Cổ điển) là nghệ thuật giải đố công bằng (fair-play mystery): một án mạng xảy ra giữa một nhóm nghi phạm giới hạn — trong biệt thự cô lập, trên chuyến tàu đêm, đảo hoang hay bữa tiệc gia đình — nơi ai cũng có động cơ và bí mật riêng.\n\nTừng manh mối được cài cắm khéo léo qua lời khai và hiện trường, mời gọi người đọc thi tài suy luận cùng thám tử để chỉ mặt đúng hung thủ.',
+    'Amateur Sleuth':
+      'Amateur Sleuth (Thám tử Nghiệp dư) theo chân những nhân vật không thuộc lực lượng cảnh sát — từ cụ ông cụ bà hưu trí, nữ sinh làm podcast, thợ làm bánh đến chủ tiệm sách — bất đắc dĩ hoặc đầy tò mò dấn thân vào cuộc điều tra phá án.\n\nSức hấp dẫn của dòng sách này nằm ở góc nhìn đời thường duyên dáng, sự nhanh trí, những mối quan hệ cộng đồng gần gũi và tinh thần dám đi tới tận cùng sự thật.',
+    'Cozy Mystery':
+      'Cozy Mystery (Trinh thám Nhẹ nhàng) kết hợp niềm vui giải đố phá án với bầu không khí ấm áp, hài hước và dễ chịu — thường lấy bối cảnh thị trấn nhỏ, tiệm bánh ngọt, hiệu sách cổ hay kỳ nghỉ lễ hội, tránh mô tả bạo lực ghê rợn.\n\nĐây là thể loại hoàn hảo để thư giãn cuối ngày: vẫn đủ tò mò và lắt léo của một vụ án, nhưng luôn giữ cảm giác dễ thương và chữa lành.',
+    'Police Procedural':
+      'Police Procedural (Điều tra Cảnh sát) bám sát quy trình nghiệp vụ thực tế của các thám tử hình sự, đội trọng án và thanh tra cảnh sát — từ khám nghiệm hiện trường, lấy lời khai, lần theo hồ sơ vụ án nguội (cold case) cho đến áp lực nội bộ sở cảnh sát.\n\nDòng sách chinh phục độc giả nhờ tính chân thực cao, sự bền bỉ của đội ngũ phá án và những nhân vật thám tử mang chiều sâu nội tâm qua nhiều tập dài kỳ.',
+    'Forensic & Crime':
+      'Forensic & Crime (Pháp y & Hình sự) đưa người đọc vào phòng thí nghiệm pháp y, bàn giải phẫu tử thi và khoa học phân tích hành vi tội phạm. Những dấu vết vi mô tưởng chừng vô hình lại trở thành chiếc chìa khóa phơi bày chân tướng kẻ thủ ác.\n\nSự kết hợp giữa tri thức khoa học hình sự chính xác và nhịp điều tra căng thẳng tạo nên sức hút đặc biệt sắc lạnh và trí tuệ.',
+    'Historical Mystery':
+      'Historical Mystery (Trinh thám Lịch sử) đặt những vụ án hóc búa vào bối cảnh các thời đại đã qua — nước Anh thời Victoria, triều đại Tudor, thời Chiến tranh Thế giới hay Nhật Bản phong kiến — khi chưa có công nghệ pháp y hiện đại.\n\nNgười đọc vừa được đắm mình trong không khí lịch sử giàu tư liệu, vừa dõi theo trí tuệ sắc sảo của các nhà điều tra vượt qua định kiến thời đại để tìm công lý.',
+    'Private Investigator':
+      'Private Investigator (Thám tử Tư) tôn vinh hình tượng những nhà điều tra độc lập, sắc bén và đôi khi gai góc — từ phòng khách phố Baker cổ điển cho đến văn phòng thám tử tư giữa lòng đô thị hiện đại.\n\nKhông bị ràng buộc bởi khuôn khổ hành chính, họ tự do len lỏi vào mọi ngóc ngách xã hội để vạch trần những bí mật mà người khác muốn giấu kín.',
+    'Nordic Noir':
+      'Nordic Noir (Trinh thám Bắc Âu) nổi bật với bầu không khí lạnh lẽo u ám, tiết tấu sâu lắng nhưng sắc lẹm và cái nhìn trực diện vào những mặt tối ẩn sau xã hội hiện đại. Các nhân vật điều tra thường mang vết thương nội tâm và sự kiên định đáng nể.\n\nPhong cách kể chuyện tinh giản mà ám ảnh tạo nên dấu ấn không thể nhầm lẫn của dòng văn học tội phạm vùng Scandinavia.',
+    'Legal Thriller':
+      'Legal Thriller (Giật gân Pháp đình) biến phòng xử án thành chiến trường trí tuệ nghẹt thở giữa luật sư bào chữa, công tố viên và những thế lực đứng sau bức màn. Từng màn thẩm vấn chéo, bằng chứng phút chót và tình huống tiến thoái lưỡng nan về đạo đức nghề nghiệp giữ nhịp truyện luôn căng như dây đàn.',
+    'Espionage & Spy':
+      'Espionage & Spy (Tình báo & Điệp viên) mở ra thế giới ngầm của các cơ quan tình báo quốc tế, điệp viên hai mang, mật mã và những phi vụ chạy đua ngăn chặn khủng hoảng toàn cầu.\n\nMọi liên minh đều mong manh, mọi danh tính đều có thể là vỏ bọc — đòi hỏi sự lạnh lùng, mưu trí và bản lĩnh thép.',
+    'Action Thriller':
+      'Action Thriller (Hành động & Truy đuổi) mang tiết tấu bùng nổ không ngừng nghỉ với những cuộc truy đuổi xuyên biên giới, âm mưu quy mô lớn và các nhân vật chính bản lĩnh đối đầu giữa lằn ranh sinh tử.',
+    'Serial Killer & Dark Crime':
+      'Serial Killer & Dark Crime (Sát nhân Hàng loạt & Tội phạm Đen tối) là cuộc đấu trí mèo vờn chuột lạnh gáy giữa lực lượng điều tra và những kẻ sát nhân mưu mô để lại dấu ấn riêng qua từng vụ án.\n\nKhông khí căng thẳng tột độ và những màn truy vết đầy ám ảnh dành cho độc giả thích trinh thám gai góc.',
+    'Gothic & Haunted':
+      'Gothic & Haunted (Kinh dị Gothic & Ma ám) bao trùm người đọc bằng bầu không khí u tịch của những tòa biệt thự đổ nát ven vách đá, gia tộc mang lời nguyền và những bóng ma quá khứ chưa chịu ngủ yên.\n\nSự giao thoa giữa bí ẩn, lãng mạn u tối và nỗi rờn rợn tinh tế khiến thể loại này có sức mê hoặc rất riêng.',
+    'Supernatural & Body Horror':
+      'Supernatural & Body Horror (Kinh dị Siêu nhiên & Ám ảnh) chạm vào những nỗi sợ nguyên sơ nhất — từ thực thể siêu nhiên, nghi thức huyền bí cho đến sự biến đổi dị thường của cơ thể và tâm trí con người.',
+    'Dystopian & Near-Future':
+      'Dystopian & Near-Future (Phản địa đàng & Tương lai Gần) đặt ra những giả thuyết rợn người chỉ cách hiện tại vài bước chân: công nghệ kiểm soát hôn nhân, xe tự hành bị chiếm quyền, xã hội toàn trị hay hậu tận thế.\n\nMỗi câu chuyện vừa hồi hộp như thriller, vừa là lời cảnh tỉnh sâu sắc về xã hội đương đại.',
+    'Space Opera & Sci-Fi':
+      'Space Opera & Sci-Fi (Sử thi Không gian) đưa độc giả du hành qua các hệ sao, đế chế thiên hà, cuộc nổi dậy giữa các hành tinh và những nền văn minh ngoài Trái Đất với quy mô hoành tráng cùng thế giới quan đồ sộ.',
+    'Cyberpunk & Tech Sci-Fi':
+      'Cyberpunk & Tech Sci-Fi (Công nghệ & Tương lai) kết hợp đô thị công nghệ cao, trí tuệ nhân tạo, thực tế ảo, kỹ thuật gen hoặc du hành thời gian vào cốt truyện sắc sảo, đậm chất tương lai.',
+    Romantasy:
+      'Romantasy (Kỳ ảo Lãng mạn) hòa quyện trọn vẹn giữa thế giới phép thuật, tiên tộc, rồng thiêng hay triều đình bóng tối với tuyến tình cảm mãnh liệt, cháy bỏng và đầy kịch tính (enemies-to-lovers, fated mates).',
+    'Epic & High Fantasy':
+      'Epic & High Fantasy (Kỳ ảo Sử thi) xây dựng những thế giới rộng lớn với hệ thống ma thuật chặt chẽ, bản đồ vương quốc, chính trị quyền mưu và những cuộc hành trình định đoạt vận mệnh thời đại.',
+    'Mythological Retelling':
+      'Mythological Retelling (Thần thoại Cải biên) thổi hồn hiện đại và chiều sâu nhân tính mới mẻ vào các nhân vật huyền thoại Hy Lạp, Bắc Âu hay cổ tích kinh điển — kể lại câu chuyện từ góc nhìn chưa từng được lắng nghe.',
+    'Urban & Cozy Fantasy':
+      'Urban & Cozy Fantasy (Kỳ ảo Đô thị & Nhẹ nhàng) mang phép thuật len lỏi vào phố thị hiện đại, tiệm bánh huyền bí hay những góc nhỏ đời thường, tạo nên thế giới vừa kỳ diệu vừa gần gũi.',
+    'Contemporary Romance':
+      'Contemporary Romance (Tình cảm Hiện đại) khắc họa những chuyện tình ngọt ngào, dí dỏm và giàu cảm xúc giữa nhịp sống hôm nay — từ oan gia ngõ hẹp, bạn thân thành người yêu đến thị trấn nhỏ ấm áp.',
+    'Dark & Steamy Romance':
+      'Dark & Steamy Romance (Tình cảm Gai góc & Táo bạo) tập trung vào những mối quan hệ mãnh liệt, nhiều giằng xé cảm xúc, đam mê cháy bỏng và ranh giới mong manh giữa yêu thương và chiếm hữu (dành cho độc giả trưởng thành).',
+    'Historical Romance':
+      'Historical Romance (Lãng mạn Cổ điển) mở ra những mối tình thanh lịch mà sâu nặng giữa bối cảnh quý tộc châu Âu, thời kỳ Gilded Age hay những chuyến xuyên thời gian đầy duyên nợ.',
+    'YA Mystery & Thriller':
+      'YA Mystery & Thriller (Trinh thám Tuổi mới lớn) kết hợp nhịp điệu trẻ trung, sắc sảo của văn học tuổi teen với những bí ẩn học đường, vụ án mất tích và hành trình tự điều tra đầy kịch tính.',
+    'Healing & Cozy Fiction':
+      'Healing & Cozy Fiction (Văn học Chữa lành) mang đến những trang viết dịu êm về hiệu sách nhỏ, quán cà phê, tiệm bánh đêm và những cuộc gặp gỡ bình dị giúp sưởi ấm và xoa dịu tâm hồn.',
+    'Feminism & Gender':
+      'Feminism & Gender (Nữ quyền & Nghiên cứu Giới) tập hợp các công trình tiểu luận và khảo cứu sắc bén phân tích bình đẳng giới, định kiến xã hội, lịch sử phụ nữ và những góc nhìn đa chiều về bản sắc trong thế giới hiện đại.',
+    'Health & Body Science':
+      'Health & Body Science (Sức khỏe & Khoa học Cơ thể) giải mã sinh học con người, nội tiết tố, não bộ và sức khỏe phụ nữ dựa trên nghiên cứu khoa học cập nhật, dễ hiểu và thiết thực cho đời sống hằng ngày.',
+    // --- Broad Umbrella Descriptions ---
     'Mystery & Detective':
       'Trinh thám & Điều tra (Mystery & Detective) là dòng văn học tôn vinh trí tuệ sắc bén, óc quan sát tinh tường và nghệ thuật suy luận logic trước những vụ án tưởng chừng không lời giải. Từ hiện trường khép kín đầy bí ẩn, những manh mối mong manh bị che giấu khéo léo cho đến quá khứ phức tạp của từng nghi phạm, mỗi trang sách đều mời gọi người đọc trực tiếp tham gia vào cuộc điều tra phá án cùng người thám tử.\n\nDòng sách này trải rộng từ trinh thám cổ điển (Whodunit), điều tra cảnh sát hiện đại (Police Procedural), pháp y hình sự (Forensic Mystery) cho tới trinh thám tâm lý Bắc Âu (Nordic Noir). Sức hút bền bỉ của thể loại nằm ở sự cân bằng hoàn hảo giữa những cú ngoặt bất ngờ (plot twists), bầu không khí căng thẳng và chiều sâu đạo đức đằng sau mỗi tội ác.',
     'Thriller & Suspense':
@@ -2596,6 +3093,38 @@
   };
 
   const GENRE_LABELS_VI = {
+    // Granular Goodreads Sub-Genre Labels (Bilingual Goodreads tag + Vietnamese gloss)
+    'Domestic Noir': 'Domestic Noir · Hôn nhân đen tối',
+    'Psychological Thriller': 'Psychological Thriller · Giật gân tâm lý',
+    Whodunit: 'Whodunit · Phá án cổ điển',
+    'Amateur Sleuth': 'Amateur Sleuth · Thám tử nghiệp dư',
+    'Cozy Mystery': 'Cozy Mystery · Trinh thám nhẹ nhàng',
+    'Police Procedural': 'Police Procedural · Điều tra cảnh sát',
+    'Forensic & Crime': 'Forensic & Crime · Pháp y & Hình sự',
+    'Historical Mystery': 'Historical Mystery · Trinh thám lịch sử',
+    'Private Investigator': 'Private Investigator · Thám tử tư',
+    'Nordic Noir': 'Nordic Noir · Trinh thám Bắc Âu',
+    'Legal Thriller': 'Legal Thriller · Giật gân pháp đình',
+    'Espionage & Spy': 'Espionage · Tình báo & Điệp viên',
+    'Action Thriller': 'Action Thriller · Hành động & Truy đuổi',
+    'Serial Killer & Dark Crime': 'Serial Killer · Sát nhân hàng loạt',
+    'Gothic & Haunted': 'Gothic Horror · Kinh dị Ma ám',
+    'Supernatural & Body Horror': 'Supernatural Horror · Kinh dị Siêu nhiên',
+    'Dystopian & Near-Future': 'Dystopian · Phản địa đàng',
+    'Space Opera & Sci-Fi': 'Space Opera · Sử thi Không gian',
+    'Cyberpunk & Tech Sci-Fi': 'Cyberpunk · Công nghệ & AI',
+    Romantasy: 'Romantasy · Kỳ ảo Lãng mạn',
+    'Epic & High Fantasy': 'Epic Fantasy · Kỳ ảo Sử thi',
+    'Mythological Retelling': 'Mythology · Thần thoại Cải biên',
+    'Urban & Cozy Fantasy': 'Urban Fantasy · Kỳ ảo Đô thị',
+    'Contemporary Romance': 'Contemporary Romance · Tình cảm Hiện đại',
+    'Dark & Steamy Romance': 'Dark Romance · Tình cảm Gai góc',
+    'Historical Romance': 'Historical Romance · Lãng mạn Cổ điển',
+    'YA Mystery & Thriller': 'YA Mystery · Trinh thám Tuổi teen',
+    'Healing & Cozy Fiction': 'Healing Fiction · Văn học Chữa lành',
+    'Feminism & Gender': 'Feminism · Nữ quyền & Giới',
+    'Health & Body Science': 'Health & Body · Sức khỏe & Cơ thể',
+    // Broad Umbrella Labels
     'Mystery & Detective': 'Trinh thám & Điều tra',
     'Thriller & Suspense': 'Giật gân & Hồi hộp',
     'Sci-Fi': 'Khoa học Viễn tưởng',
@@ -2760,15 +3289,41 @@
       }
     };
 
-    // Map legacy/fine-grained subjects cleanly to canonical genres
+    // Preserve granular Goodreads sub-genre subjects directly instead of flattening them!
     const subGenreMap = [
-      { re: /\b(private investigator|cozy mystery|police procedural|amateur sleuth|crime)\b/i, genre: 'Mystery & Detective', tag: 'Trinh thám' },
-      { re: /\b(domestic noir|psychological thriller|espionage|legal thriller)\b/i, genre: 'Thriller & Suspense', tag: 'Giật gân' },
+      { re: /\b(domestic noir|domestic thriller|domestic suspense)\b/i, genre: 'Domestic Noir', tag: 'Domestic Noir' },
+      { re: /\b(psychological thriller|psychological suspense)\b/i, genre: 'Psychological Thriller', tag: 'Giật gân tâm lý' },
+      { re: /\b(whodunit|whodunnit|locked[- ]room|murder mystery|golden age mystery)\b/i, genre: 'Whodunit', tag: 'Whodunit' },
+      { re: /\b(amateur sleuth|amateur detective)\b/i, genre: 'Amateur Sleuth', tag: 'Amateur Sleuth' },
+      { re: /\b(cozy mystery|cosy mystery|culinary mystery)\b/i, genre: 'Cozy Mystery', tag: 'Cozy Mystery' },
+      { re: /\b(police procedural|detective procedural)\b/i, genre: 'Police Procedural', tag: 'Điều tra cảnh sát' },
+      { re: /\b(forensic|true crime|medical thriller)\b/i, genre: 'Forensic & Crime', tag: 'Pháp y · Hình sự' },
+      { re: /\b(historical mystery|victorian mystery|regency mystery)\b/i, genre: 'Historical Mystery', tag: 'Trinh thám lịch sử' },
+      { re: /\b(private investigator|private eye|hardboiled|noir)\b/i, genre: 'Private Investigator', tag: 'Thám tử tư' },
+      { re: /\b(nordic noir|scandinavian noir|scandi noir)\b/i, genre: 'Nordic Noir', tag: 'Nordic Noir' },
+      { re: /\b(legal thriller|courtroom)\b/i, genre: 'Legal Thriller', tag: 'Pháp đình' },
+      { re: /\b(espionage|spy thriller|spy fiction)\b/i, genre: 'Espionage & Spy', tag: 'Tình báo · Điệp viên' },
+      { re: /\b(action thriller|conspiracy thriller|techno-thriller)\b/i, genre: 'Action Thriller', tag: 'Hành động · Truy đuổi' },
+      { re: /\b(serial killer|dark crime)\b/i, genre: 'Serial Killer & Dark Crime', tag: 'Sát nhân hàng loạt' },
+      { re: /\b(gothic|haunted house|ghost story)\b/i, genre: 'Gothic & Haunted', tag: 'Gothic · Ma ám' },
+      { re: /\b(supernatural horror|body horror|cosmic horror|lovecraftian)\b/i, genre: 'Supernatural & Body Horror', tag: 'Kinh dị siêu nhiên' },
+      { re: /\b(post[- ]apocalyptic|dystopia|dystopian|near[- ]future|speculative)\b/i, genre: 'Dystopian & Near-Future', tag: 'Phản địa đàng' },
+      { re: /\b(space opera|military sci-fi)\b/i, genre: 'Space Opera & Sci-Fi', tag: 'Space Opera' },
+      { re: /\b(cyberpunk|time travel|futuristic)\b/i, genre: 'Cyberpunk & Tech Sci-Fi', tag: 'Cyberpunk · Công nghệ' },
+      { re: /\b(romantasy|romantic fantasy|fantasy romance)\b/i, genre: 'Romantasy', tag: 'Romantasy' },
+      { re: /\b(epic fantasy|high fantasy|dark fantasy|grimdark)\b/i, genre: 'Epic & High Fantasy', tag: 'Epic Fantasy' },
+      { re: /\b(mytholog|retelling|fairy tale retelling)\b/i, genre: 'Mythological Retelling', tag: 'Thần thoại cải biên' },
+      { re: /\b(urban fantasy|cozy fantasy|magical realism)\b/i, genre: 'Urban & Cozy Fantasy', tag: 'Kỳ ảo đô thị' },
+      { re: /\b(contemporary romance|rom-com|romantic comedy|chick lit)\b/i, genre: 'Contemporary Romance', tag: 'Tình cảm hiện đại' },
+      { re: /\b(dark romance|erotica|erotic romance|steamy romance)\b/i, genre: 'Dark & Steamy Romance', tag: 'Dark Romance' },
+      { re: /\b(historical romance|regency romance)\b/i, genre: 'Historical Romance', tag: 'Lãng mạn cổ điển' },
+      { re: /\b(ya mystery|ya thriller|young adult mystery|young adult thriller)\b/i, genre: 'YA Mystery & Thriller', tag: 'YA Mystery' },
+      { re: /\b(healing fiction|cozy fiction|comfort read|slice of life)\b/i, genre: 'Healing & Cozy Fiction', tag: 'Chữa lành' },
+      { re: /\b(feminism|feminist|gender studies)\b/i, genre: 'Feminism & Gender', tag: 'Nữ quyền · Giới' },
+      { re: /\b(women'?s health|reproductive health|birth control|medical science)\b/i, genre: 'Health & Body Science', tag: 'Sức khỏe · Cơ thể' },
       { re: /\b(action\s*&\s*adventure|tomb raiding)\b/i, genre: 'Adventure & Action', tag: 'Phiêu lưu' },
-      { re: /\b(post-apocalyptic|dystopian|space opera|cyberpunk)\b/i, genre: 'Sci-Fi', tag: 'Khoa học VT' },
-      { re: /\b(magical realism|fairytale|mythological|urban fantasy|epic fantasy)\b/i, genre: 'Fantasy', tag: 'Kỳ ảo' },
-      { re: /\b(literary|contemporary|baking|cuisine|cooking|food|bookshop|slice of life|humorous|satire)\b/i, genre: 'Classic & Literary Fiction', tag: 'Văn học' },
-      { re: /\b(history\s*&\s*social|social|sociology|feminism|cultural|politics)\b/i, genre: 'History & Society', tag: 'Xã hội · Khảo cứu' },
+      { re: /\b(literary|contemporary|bookshop|humorous|satire)\b/i, genre: 'Classic & Literary Fiction', tag: 'Văn học' },
+      { re: /\b(history\s*&\s*social|social|sociology|cultural|politics)\b/i, genre: 'History & Society', tag: 'Xã hội · Khảo cứu' },
     ];
 
     const fullSubjectStr = list.join(' ; ');
@@ -2810,12 +3365,12 @@
         if (!strictCanonical && !matchedRule && part.length >= 3 && part.length <= 36) {
           addGenre(part);
         }
-        if (genres.length >= 3) break;
+        if (genres.length >= 5) break;
       }
-      if (genres.length >= 3) break;
+      if (genres.length >= 5) break;
     }
 
-    return { genres, tags };
+    return { genres: suppressRedundantBroadGenres(genres).slice(0, 4), tags };
   }
 
   function detectLanguageTag(lang, title, description) {
@@ -2900,15 +3455,37 @@
       }
     }
 
-    // Slight suppression for weak blurb-only noise when Mystery/Thriller/Horror strongly dominate
-    const strongCrime =
-      (scoreMap.get('Thriller & Suspense') || 0) + (scoreMap.get('Mystery & Detective') || 0) + (scoreMap.get('Horror') || 0);
+    // Slight suppression for weak blurb-only noise when Mystery/Thriller/Horror sub-genres strongly dominate
+    let strongCrime = 0;
+    for (const [g, pts] of scoreMap.entries()) {
+      if (CRIME_THRILLER_HORROR_GENRES.has(g)) strongCrime += pts;
+    }
     if (strongCrime >= 4) {
-      for (const noisy of ['Romance', 'Adventure & Action', 'History & Society']) {
+      for (const noisy of ['Romance', 'Contemporary Romance', 'Adventure & Action', 'History & Society']) {
         if ((scoreMap.get(noisy) || 0) > 0 && (scoreMap.get(noisy) || 0) <= 1.5) {
           scoreMap.delete(noisy);
         }
       }
+    }
+
+    // Drop broad umbrella buckets whenever at least one specific Goodreads sub-genre of that family matched strongly!
+    for (const [broad, subs] of Object.entries(BROAD_TO_SUBGENRES)) {
+      if (!scoreMap.has(broad)) continue;
+      const hasStrongSub = subs.some((sg) => (scoreMap.get(sg) || 0) >= 2);
+      if (hasStrongSub) {
+        scoreMap.delete(broad);
+      }
+    }
+
+    // Cross-umbrella cleanup: when strong granular Thriller/Mystery sub-genres already classify a book,
+    // prevent casual blurb words ("murder", "detective", "suspense") from re-adding the coarse opposite umbrella!
+    const strongMysterySub = BROAD_TO_SUBGENRES['Mystery & Detective'].some((sg) => (scoreMap.get(sg) || 0) >= 4);
+    const strongThrillerSub = BROAD_TO_SUBGENRES['Thriller & Suspense'].some((sg) => (scoreMap.get(sg) || 0) >= 4);
+    if (strongThrillerSub && (scoreMap.get('Mystery & Detective') || 0) <= 3.5) {
+      scoreMap.delete('Mystery & Detective');
+    }
+    if (strongMysterySub && (scoreMap.get('Thriller & Suspense') || 0) <= 3.5) {
+      scoreMap.delete('Thriller & Suspense');
     }
 
     // Avoid keeping both Classic Literature and Classic & Literary Fiction together
@@ -2926,10 +3503,11 @@
 
     // Require stronger evidence (>= 1.5) for secondary genres when primary is already strong (>= 4)
     const primaryScore = sortedEntries[0]?.[1] || 0;
-    const genres = sortedEntries
-      .filter(([, s], idx) => idx === 0 || (primaryScore >= 4 ? s >= 2 : s >= 1.5))
-      .map(([g]) => g)
-      .slice(0, 3);
+    const genres = suppressRedundantBroadGenres(
+      sortedEntries
+        .filter(([, s], idx) => idx === 0 || (primaryScore >= 4 ? s >= 2 : s >= 1.5))
+        .map(([g]) => g)
+    ).slice(0, 4);
 
     if (/\bpsychological\s+(?:thriller|suspense)\b|\bdomestic\s+noir\b/i.test(fullHay)) {
       pushT('Tâm lý tội phạm');
@@ -2987,7 +3565,7 @@
       else if (size > 2.2 * 1024 * 1024) pushFinal('Trường thiên');
     }
 
-    return { genres: genres.slice(0, 3), tags: cleanedTags.slice(0, 6) };
+    return { genres: genres.slice(0, 4), tags: cleanedTags.slice(0, 6) };
   }
 
   function extractPubYearHint(book = {}) {
@@ -3730,17 +4308,16 @@
           cur.every((g) => g === 'General Fiction') ||
           (cur.length === 1 && cur[0] === 'Classic & Literary Fiction' && consensusGenres[0] !== 'Classic & Literary Fiction');
         if (isGenericOnly) {
-          m.genres = [...consensusGenres];
+          m.genres = suppressRedundantBroadGenres([...consensusGenres]).slice(0, 4);
         } else {
-          // Ensure primary consensus genre appears if missing and list has room
+          // Ensure primary consensus genre appears if missing and prune redundant broad buckets
           const next = [...cur];
           for (const cg of consensusGenres) {
-            if (next.length >= 3) break;
             if (!next.some((x) => x.toLowerCase() === cg.toLowerCase())) {
               next.push(cg);
             }
           }
-          m.genres = next;
+          m.genres = suppressRedundantBroadGenres(next).slice(0, 4);
         }
       }
     }
@@ -4614,7 +5191,9 @@
   }
 
   return {
-    META_SCHEMA_VERSION: 202612243,
+    META_SCHEMA_VERSION: 202612281,
+    BROAD_TO_SUBGENRES,
+    suppressRedundantBroadGenres,
     polishVietnameseBookProse: viProse?.polishVietnameseBookProse || ((t) => String(t || '')),
     getCuratedSeriesDescriptionVi: viProse?.getCuratedSeriesDescriptionVi || (() => ''),
     formatGoodreadsSubtitleVi: viProse?.formatGoodreadsSubtitleVi || (() => ''),
