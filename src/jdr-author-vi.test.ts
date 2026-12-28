@@ -58,9 +58,9 @@ test('unifyLibraryCatalog unifies all J. D. Robb / Eve Dallas / Nora Roberts In 
   for (const b of books) {
     assert.equal(b.author, 'J. D. Robb', `Expected J. D. Robb for "${b.title}", got "${b.author}"`);
     assert.equal(b.series, 'In Death', `Expected "In Death" for "${b.title}", got "${b.series}"`);
-    assert.ok(b.genres.includes('Mystery & Detective'), `Expected Mystery & Detective for "${b.title}"`);
-    assert.ok(b.genres.includes('Thriller & Suspense'), `Expected Thriller & Suspense for "${b.title}"`);
-    assert.ok(!b.genres.includes('Romance'), `Romance prior should be excluded for "${b.title}"`);
+    assert.ok(b.genres.includes('Police Procedural'), `Expected Police Procedural for "${b.title}", got ${b.genres.join(', ')}`);
+    assert.ok(b.genres.includes('Cyberpunk & Tech Sci-Fi'), `Expected Cyberpunk & Tech Sci-Fi for "${b.title}", got ${b.genres.join(', ')}`);
+    assert.ok(!b.genres.includes('Romance') && !b.genres.includes('Contemporary Romance'), `Romance prior should be excluded for "${b.title}"`);
   }
 
   assert.equal(books[0].seriesIndex, 1);
@@ -80,8 +80,8 @@ test('analyzeBookMetadata excludes Nora Roberts Romance prior for In Death books
   assert.equal(res.author, 'J. D. Robb');
   assert.equal(res.series, 'In Death');
   assert.equal(res.seriesIndex, 5);
-  assert.ok(res.genres.includes('Mystery & Detective'));
-  assert.ok(!res.genres.includes('Romance'));
+  assert.ok(res.genres.includes('Police Procedural'));
+  assert.ok(!res.genres.includes('Romance') && !res.genres.includes('Contemporary Romance'));
 });
 
 test('isMostlyVietnamese distinguishes Vietnamese vs English descriptions', () => {
