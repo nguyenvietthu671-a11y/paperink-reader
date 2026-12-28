@@ -276,8 +276,19 @@ test('UI popup, never-auto-open behavior, series volume selector, and OTA servic
   assert.ok(appJs.includes('data-random-read-vol'), 'Each volume must have an explicit Read action');
   assert.ok(appJs.includes('.modal-panel.open'), 'Native back handler must close modal-panel dialogs');
 
-  // Verify OTA service worker includes random-picker.js and bumped cache version > v55
+  // Verify OTA service worker includes random-picker.js and bumped cache version >= v57
   assert.ok(swJs.includes("'./js/random-picker.js'"), 'sw.js must precache random-picker.js');
   const verMatch = swJs.match(/paperink-shell-v(\d+)/);
-  assert.ok(verMatch && Number(verMatch[1]) >= 56, 'sw.js SHELL_CACHE must be bumped to >= v56 for instant OTA');
+  assert.ok(verMatch && Number(verMatch[1]) >= 57, 'sw.js SHELL_CACHE must be bumped to >= v57 for instant OTA');
+
+  // Verify M3 top badge removed, single horizontal scroll bar in CSS, and multi-provider Vi translator fallback
+  const css = fs.readFileSync(path.join(root, 'public/css/styles.css'), 'utf8');
+  const serverTranslatorJs = fs.readFileSync(path.join(root, 'lib/translator.js'), 'utf8');
+  assert.ok(!html.includes('m3-top-app-badge'), 'Material Design 3 top badge must be removed to prevent header overlap');
+  assert.ok(html.includes('quiet-bar-divider'), 'Shelf filter & action buttons should live on one unified scrollable bar');
+  assert.ok(css.includes('.quiet-filter-bar::-webkit-scrollbar'), 'Unified shelf bar must scroll horizontally cleanly');
+  assert.ok(appJs.includes('clients5.google.com/translate_a/t'), 'Client translator must support clients5 fallback');
+  assert.ok(appJs.includes('api.mymemory.translated.net/get'), 'Client translator must support MyMemory fallback');
+  assert.ok(serverTranslatorJs.includes('clients5.google.com/translate_a/t'), 'Server translator must support clients5 fallback');
+  assert.ok(serverTranslatorJs.includes('api.mymemory.translated.net/get'), 'Server translator must support MyMemory fallback');
 });
