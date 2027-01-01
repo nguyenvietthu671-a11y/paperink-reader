@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'paperink-shell-v60';
+const SHELL_CACHE = 'paperink-shell-v61';
 const RUNTIME_CACHE = 'paperink-runtime-v1';
 
 const SHELL_ASSETS = [
@@ -19,6 +19,7 @@ const SHELL_ASSETS = [
   './js/epub-engine.js',
   './js/ink-perf.js',
   './js/ink-lasso.js',
+  './js/text-anchor.js',
   './js/ink-canvas.js',
   './js/p2p-sync.js',
   './js/dict-linguistics.js',

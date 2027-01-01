@@ -158,6 +158,10 @@
       this.previousJumpPos = null;
       this.pendingSelection = null;
       this.activeHighlightId = null;
+      this.chapterTextIndex = null;
+      this.currentReadingAnchor = null;
+      this._pinnedReflowAnchor = null;
+      this._pinnedReflowTimer = null;
 
       // DOM elements
       this.viewEl = document.getElementById('reader-view');
@@ -948,20 +952,28 @@
         this.handleTap(e.clientX, e.clientY, e.target);
       });
 
-      // Scroll progress tracking in scroll mode
+      // Scroll progress tracking & smooth anchored-ink sync in scroll mode
       let scrollTimer = null;
+      let anchorScrollTimer = null;
       this.maskEl.addEventListener(
         'scroll',
         () => {
           if (!this.isScrollMode() || !this.epub) return;
           this.updateProgressUI();
+          this.cb.onScrollRepositionInk?.();
+          clearTimeout(anchorScrollTimer);
+          anchorScrollTimer = setTimeout(() => {
+            if (!this.isScrollMode() || !this.epub) return;
+            this.clearPinnedReflowAnchor();
+            this.captureReadingAnchor();
+          }, 120);
           clearTimeout(scrollTimer);
           scrollTimer = setTimeout(() => this.persistProgress(), 350);
         },
         { passive: true }
       );
 
-      // Resize observer for exact pixel pagination on rotation / font change
+      // Resize observer for exact pixel pagination on rotation / orientation / font change
       this.resizeObserver = new ResizeObserver(() => {
         if (!this.epub || this.isOpeningBook || this.isTransitioning || this.viewEl.classList.contains('hidden')) {
           return;
@@ -976,8 +988,12 @@
           if (!this.epub || this.isOpeningBook || this.isTransitioning || this.viewEl.classList.contains('hidden')) {
             return;
           }
-          const ratio = this.getChapterRatio();
-          this.layoutChapter(ratio);
+          const anchor = this.getActiveReadingAnchor();
+          this.layoutChapter({
+            ratio: this.getChapterRatio(),
+            charOffset: anchor?.charOffset ?? null,
+            snippet: anchor?.snippet || '',
+          });
         }, 90);
       });
       this.resizeObserver.observe(this.maskEl);
@@ -1116,7 +1132,11 @@
         const prev = this.previousJumpPos;
         this.previousJumpPos = null;
         this.undoJumpBtn.classList.add('hidden');
-        this.goToChapter(prev.chapterIndex, prev.ratio);
+        this.goToChapter(prev.chapterIndex, {
+          ratio: prev.ratio,
+          charOffset: prev.charOffset ?? null,
+          snippet: prev.snippet || '',
+        });
       });
 
       // Keyboard controls for desktop
@@ -1286,6 +1306,11 @@
             ratio: computedRatio,
             page: savedPage,
             totalPages: savedTotalPages,
+            charOffset:
+              typeof savedProgress.anchorCharOffset === 'number' && Number.isFinite(savedProgress.anchorCharOffset)
+                ? savedProgress.anchorCharOffset
+                : null,
+            snippet: savedProgress.anchorSnippet || '',
           };
         }
 
@@ -1341,6 +1366,9 @@
       }
       this.bookMeta = null;
       this.previousJumpPos = null;
+      this.chapterTextIndex = null;
+      this.currentReadingAnchor = null;
+      this.clearPinnedReflowAnchor();
       this.undoJumpBtn?.classList.add('hidden');
       this.contentEl.innerHTML = '';
       this.stageEl?.classList.remove('is-pdf-mode');
@@ -1369,10 +1397,13 @@
         this.tapDictBtn.setAttribute('aria-pressed', String(isTap));
       }
       if (reLayout && this.epub && !this.isOpeningBook && !this.isTransitioning) {
+        const anchor = this.getActiveReadingAnchor();
         const target = {
           ratio: this.getChapterRatio(),
           page: this.currentPage,
           totalPages: this.totalPages,
+          charOffset: anchor?.charOffset ?? null,
+          snippet: anchor?.snippet || '',
         };
         cancelAnimationFrame(this._visualModeRaf);
         this._visualModeRaf = requestAnimationFrame(() => {
@@ -1381,6 +1412,78 @@
           this.layoutChapter(target);
         });
       }
+    }
+
+    rebuildChapterTextIndex() {
+      const mod = window.PaperInkTextAnchor;
+      if (!mod || !this.contentEl || this.epub?.isPdf) {
+        this.chapterTextIndex = null;
+        return null;
+      }
+      this.chapterTextIndex = new mod.ChapterTextIndex(this.contentEl);
+      return this.chapterTextIndex;
+    }
+
+    captureReadingAnchor() {
+      if (!this.epub || this.epub.isPdf || !this.chapterTextIndex || !this.contentEl || !this.maskEl) {
+        return null;
+      }
+      const mod = window.PaperInkTextAnchor;
+      if (!mod?.captureReadingAnchor) return null;
+      const anchor = mod.captureReadingAnchor(this.chapterTextIndex, this.contentEl, this.maskEl, this.chapterIndex);
+      if (anchor) {
+        this.currentReadingAnchor = anchor;
+      }
+      return anchor;
+    }
+
+    getActiveReadingAnchor() {
+      if (this._pinnedReflowAnchor && this._pinnedReflowAnchor.chapterIndex === this.chapterIndex) {
+        return this._pinnedReflowAnchor;
+      }
+      if (this.currentReadingAnchor && this.currentReadingAnchor.chapterIndex === this.chapterIndex) {
+        return this.currentReadingAnchor;
+      }
+      return this.captureReadingAnchor();
+    }
+
+    pinReadingAnchorForReflow() {
+      if (!this.epub || this.epub.isPdf || this.viewEl.classList.contains('hidden')) return;
+      if (!this._pinnedReflowAnchor || this._pinnedReflowAnchor.chapterIndex !== this.chapterIndex) {
+        const fresh =
+          this.captureReadingAnchor() ||
+          (this.currentReadingAnchor?.chapterIndex === this.chapterIndex ? this.currentReadingAnchor : null);
+        if (fresh) this._pinnedReflowAnchor = fresh;
+      }
+      clearTimeout(this._pinnedReflowTimer);
+      this._pinnedReflowTimer = setTimeout(() => {
+        this._pinnedReflowAnchor = null;
+        this._pinnedReflowTimer = null;
+      }, 950);
+    }
+
+    clearPinnedReflowAnchor() {
+      clearTimeout(this._pinnedReflowTimer);
+      this._pinnedReflowTimer = null;
+      this._pinnedReflowAnchor = null;
+    }
+
+    getInkViewContext(targetPageOverride = null) {
+      if (!this.epub || !this.stageEl || !this.contentEl || !this.maskEl) return null;
+      return {
+        chapterIndex: this.chapterIndex,
+        isPdf: Boolean(this.epub.isPdf),
+        isScrollMode: this.isScrollMode(),
+        currentPage: this.currentPage,
+        targetPage: targetPageOverride != null ? targetPageOverride : this.currentPage,
+        stride: Math.max(1, (this.pageW || this.maskEl.clientWidth || 360) + (this.pageGap || 40)),
+        textIndex: this.chapterTextIndex,
+        contentEl: this.contentEl,
+        maskEl: this.maskEl,
+        contentRect: this.contentEl.getBoundingClientRect(),
+        maskRect: this.maskEl.getBoundingClientRect(),
+        fontSize: Number(this.getSettings()?.fontSize) || 19,
+      };
     }
 
     getCurrentPageKey() {
@@ -1409,9 +1512,12 @@
 
     recordJumpPoint() {
       if (!this.epub) return;
+      const anchor = this.getActiveReadingAnchor();
       this.previousJumpPos = {
         chapterIndex: this.chapterIndex,
         ratio: this.getChapterRatio(),
+        charOffset: anchor?.charOffset ?? null,
+        snippet: anchor?.snippet || '',
       };
       this.undoJumpBtn?.classList.remove('hidden');
       clearTimeout(this._undoTimer);
@@ -1428,11 +1534,13 @@
       this._resizeTimer = null;
 
       const clamped = Math.max(0, Math.min(this.epub.spine.length - 1, index));
+      this.clearPinnedReflowAnchor();
       this.isTransitioning = true;
       try {
         this.clearSelection();
         if (this.contentZoom !== 1) this.resetContentZoom(false);
         this.chapterIndex = clamped;
+        this.currentReadingAnchor = null;
         const chapter = await this.epub.loadChapter(clamped);
         if (!chapter) return;
 
@@ -1446,6 +1554,7 @@
         this.microChapterTitle.textContent = chapter.title;
 
         this.reRenderHighlights();
+        this.rebuildChapterTextIndex();
 
         const imgs = Array.from(this.contentEl.querySelectorAll('img'));
         if (imgs.length > 0) {
@@ -1490,6 +1599,11 @@
         isTargetObj && typeof targetRatio.totalPages === 'number' && targetRatio.totalPages > 0
           ? Math.round(targetRatio.totalPages)
           : null;
+      const anchorCharOffset =
+        isTargetObj && typeof targetRatio.charOffset === 'number' && Number.isFinite(targetRatio.charOffset)
+          ? Math.max(0, Math.round(targetRatio.charOffset))
+          : null;
+      const anchorSnippet = isTargetObj && typeof targetRatio.snippet === 'string' ? targetRatio.snippet : '';
 
       if (scroll) {
         this.contentEl.style.removeProperty('--page-w');
@@ -1499,13 +1613,28 @@
         this.totalPages = 1;
         this.currentPage = 0;
 
+        let positionedByAnchor = false;
         if (fragmentId) {
           const anchor = this.contentEl.querySelector(`[id="${CSS.escape(fragmentId)}"]`);
-          if (anchor) anchor.scrollIntoView({ behavior: 'auto', block: 'start' });
-        } else {
+          if (anchor) {
+            anchor.scrollIntoView({ behavior: 'auto', block: 'start' });
+            positionedByAnchor = true;
+          }
+        } else if (anchorCharOffset !== null && this.chapterTextIndex && !this.epub.isPdf) {
+          const charRect = this.chapterTextIndex.getCharClientRect(anchorCharOffset, anchorSnippet);
+          if (charRect) {
+            const maskRect = this.maskEl.getBoundingClientRect();
+            const maxScroll = Math.max(0, this.maskEl.scrollHeight - this.maskEl.clientHeight);
+            const targetTop = this.maskEl.scrollTop + (charRect.top - maskRect.top) - 12;
+            this.maskEl.scrollTop = Math.max(0, Math.min(maxScroll, Math.round(targetTop)));
+            positionedByAnchor = true;
+          }
+        }
+        if (!positionedByAnchor) {
           const maxScroll = Math.max(0, this.maskEl.scrollHeight - this.maskEl.clientHeight);
           this.maskEl.scrollTop = Math.round(maxScroll * Math.max(0, Math.min(1, numericRatio)));
         }
+        if (!this._pinnedReflowAnchor) this.captureReadingAnchor();
         this.updateProgressUI();
         this.notifyPageChanged();
         return;
@@ -1537,6 +1666,7 @@
       this.totalPages = Math.max(1, Math.round((totalWidth + this.pageGap) / stride));
 
       let targetPage = 0;
+      let resolvedByAnchor = false;
       if (fragmentId) {
         const anchor = this.contentEl.querySelector(`[id="${CSS.escape(fragmentId)}"]`);
         if (anchor) {
@@ -1544,24 +1674,40 @@
           const anchorLeft = anchor.getBoundingClientRect().left;
           const relOffset = Math.max(0, anchorLeft - contentLeft);
           targetPage = Math.max(0, Math.min(this.totalPages - 1, Math.floor(relOffset / stride)));
+          resolvedByAnchor = true;
         }
       } else if (targetRatio === 'last') {
         targetPage = this.totalPages - 1;
-      } else if (
-        exactPageHint !== null &&
-        (hintTotalPages === this.totalPages || (!hintTotalPages && numericRatio === 0))
-      ) {
-        targetPage = Math.max(0, Math.min(this.totalPages - 1, exactPageHint));
-      } else {
-        targetPage = Math.max(
-          0,
-          Math.min(this.totalPages - 1, Math.round(numericRatio * this.totalPages))
-        );
+        resolvedByAnchor = true;
+      } else if (anchorCharOffset !== null && this.chapterTextIndex) {
+        const charRect = this.chapterTextIndex.getCharClientRect(anchorCharOffset, anchorSnippet);
+        if (charRect) {
+          const contentLeft = this.contentEl.getBoundingClientRect().left;
+          const charCx = (charRect.left + charRect.right) * 0.5;
+          const relOffset = Math.max(0, charCx - contentLeft);
+          targetPage = Math.max(0, Math.min(this.totalPages - 1, Math.floor(relOffset / stride)));
+          resolvedByAnchor = true;
+        }
+      }
+
+      if (!resolvedByAnchor) {
+        if (
+          exactPageHint !== null &&
+          (hintTotalPages === this.totalPages || (!hintTotalPages && numericRatio === 0))
+        ) {
+          targetPage = Math.max(0, Math.min(this.totalPages - 1, exactPageHint));
+        } else {
+          targetPage = Math.max(
+            0,
+            Math.min(this.totalPages - 1, Math.round(numericRatio * this.totalPages))
+          );
+        }
       }
 
       this.currentPage = targetPage;
       this.contentEl.style.transform = `translate3d(${-this.currentPage * stride}px, 0, 0)`;
       requestAnimationFrame(() => this.contentEl.classList.remove('no-turn-anim'));
+      if (!this._pinnedReflowAnchor) this.captureReadingAnchor();
       this.updateProgressUI();
       this.notifyPageChanged();
     }
@@ -1621,6 +1767,8 @@
           return this.cb.renderPageInkLayer({
             bookId: this.bookMeta.id,
             pageKey,
+            chapterIndex: this.chapterIndex,
+            pageIdx,
             width: stageW,
             height: stageH,
           });
@@ -1760,6 +1908,8 @@
         const cv = this.cb.renderPageInkLayer({
           bookId: this.bookMeta.id,
           pageKey,
+          chapterIndex: this.chapterIndex,
+          pageIdx: pIdx,
           width: s.stageW,
           height: s.stageH,
         });
@@ -2155,9 +2305,19 @@
         this._slideInkCleanupTimer = setTimeout(() => this.cleanupSlideInkTrack(), 330);
       }
 
+      this.clearPinnedReflowAnchor();
       this.currentPage = clamped;
       this.contentEl.style.transform = `translate3d(${-this.currentPage * stride}px, 0, 0)`;
       if (withEffect) this.triggerTurnEffect(turnDir);
+      // Capture anchor immediately when instant/eink, or right after slide transition settles
+      clearTimeout(this._anchorAfterSlideTimer);
+      if (withEffect && this.getTurnEffect() === 'slide') {
+        this._anchorAfterSlideTimer = setTimeout(() => {
+          if (this.epub && !this.isTransitioning) this.captureReadingAnchor();
+        }, 340);
+      } else {
+        this.captureReadingAnchor();
+      }
       this.updateProgressUI();
       this.notifyPageChanged();
       this.persistProgress();
@@ -2276,6 +2436,10 @@
       const bookPct = this.epub.getBookPercent(this.chapterIndex, ratio);
       const minsLeft = this.epub.getEstimatedMinutesLeft(this.chapterIndex, ratio);
       const chap = this.epub.spine[this.chapterIndex];
+      const anchor =
+        this.currentReadingAnchor && this.currentReadingAnchor.chapterIndex === this.chapterIndex
+          ? this.currentReadingAnchor
+          : null;
       this.cb.saveProgress(this.bookMeta.id, {
         chapterIndex: this.chapterIndex,
         totalChapters: this.epub.spine.length,
@@ -2284,6 +2448,8 @@
         page: this.currentPage,
         totalPages: this.totalPages,
         progressRatio: ratio,
+        anchorCharOffset: anchor ? anchor.charOffset : null,
+        anchorSnippet: anchor ? anchor.snippet : '',
         bookPercent: Number(bookPct.toFixed(2)),
         estimatedMinsLeft: minsLeft,
         snippet: this.getCurrentVisibleSnippet(),
@@ -2522,11 +2688,12 @@
       const highlights = this.cb
         .getHighlights(this.bookMeta.id)
         .filter((h) => h.chapterIndex === this.chapterIndex);
-      if (!highlights.length) return;
-
-      for (const hl of highlights) {
-        this.wrapQuoteInDom(hl);
+      if (highlights.length) {
+        for (const hl of highlights) {
+          this.wrapQuoteInDom(hl);
+        }
       }
+      this.rebuildChapterTextIndex();
     }
 
     wrapQuoteInDom(hl) {
