@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'paperink-shell-v58';
+const SHELL_CACHE = 'paperink-shell-v59';
 const RUNTIME_CACHE = 'paperink-runtime-v1';
 
 const SHELL_ASSETS = [
@@ -7,11 +7,15 @@ const SHELL_ASSETS = [
   './manifest.webmanifest',
   './css/styles.css',
   './vendor/jszip.min.js',
+  './vendor/pdf.min.js',
+  './vendor/pdf.worker.min.js',
   './vendor/peerjs.min.js',
   './js/db.js',
   './js/shelf-decor.js',
   './js/vi-prose-polisher.js',
   './js/metadata-enricher.js',
+  './js/mobi-azw3-parser.js',
+  './js/pdf-engine.js',
   './js/epub-engine.js',
   './js/ink-perf.js',
   './js/ink-lasso.js',

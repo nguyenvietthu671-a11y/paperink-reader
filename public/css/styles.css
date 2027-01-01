@@ -10051,3 +10051,157 @@ html[data-theme='amoled'] .lib-prog-stage.done {
     font-size: 0.82rem;
   }
 }
+
+/* ==================== MULTI-FORMAT BADGES (PDF / AZW3 / MOBI) & PDF READER STAGE ==================== */
+.book-format-badge {
+  position: absolute;
+  left: 6px;
+  bottom: 7px;
+  z-index: 4;
+  padding: 2px 5.5px;
+  border-radius: 5px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.15;
+  color: #fff;
+  background: rgba(24, 24, 27, 0.78);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+  text-transform: uppercase;
+}
+
+.book-format-badge.fmt-pdf {
+  background: rgba(185, 28, 28, 0.88);
+}
+
+.book-format-badge.fmt-azw3 {
+  background: rgba(21, 94, 117, 0.88);
+}
+
+.book-format-badge.fmt-mobi {
+  background: rgba(124, 45, 18, 0.88);
+}
+
+.book-format-badge.inline-fmt-badge {
+  position: static;
+  display: inline-flex;
+  align-items: center;
+  padding: 1.5px 6px;
+  font-size: 0.64rem;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* PDF Reader Mode: full-fit single page without CSS multi-column splitting */
+.reader-stage.is-pdf-mode .page-mask {
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.reader-stage.is-pdf-mode.mode-paginated .page-mask {
+  overflow: hidden;
+}
+
+.reader-stage.is-pdf-mode .chapter-content,
+.reader-stage.is-pdf-mode.mode-paginated .chapter-content {
+  columns: auto !important;
+  column-width: auto !important;
+  column-gap: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  text-indent: 0 !important;
+}
+
+.pdf-page-shell {
+  width: 100%;
+  height: 100%;
+  container-type: size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  box-sizing: border-box;
+}
+
+.pdf-page-wrap {
+  position: relative;
+  max-width: 100%;
+  max-height: 100%;
+  width: min(100cqw, calc(100cqh * var(--pdf-ar, 0.72)));
+  height: min(100cqh, calc(100cqw / var(--pdf-ar, 0.72)));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.14);
+  background: #ffffff;
+}
+
+.pdf-page-img {
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  margin: 0 !important;
+  object-fit: contain !important;
+  border-radius: 0 !important;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.pdf-text-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  line-height: 1;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.pdf-text-span {
+  position: absolute;
+  white-space: pre;
+  color: transparent;
+  cursor: text;
+  transform-origin: 0 0;
+}
+
+.pdf-text-span::selection {
+  background: rgba(103, 80, 164, 0.32);
+  color: transparent;
+}
+
+/* Eye-care paper comfort for PDFs in Sepia / Dark / AMOLED reading themes */
+html[data-theme='sepia'] .pdf-page-img,
+html[data-theme='warm'] .pdf-page-img {
+  filter: sepia(0.24) brightness(0.96) contrast(0.98);
+}
+
+html[data-theme='dark'] .pdf-page-wrap,
+html[data-theme='amoled'] .pdf-page-wrap {
+  background: #141416;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.52);
+}
+
+html[data-theme='dark'] .pdf-page-img {
+  filter: invert(0.88) hue-rotate(180deg) contrast(0.96);
+}
+
+html[data-theme='amoled'] .pdf-page-img {
+  filter: invert(0.94) hue-rotate(180deg) contrast(1.02);
+}
