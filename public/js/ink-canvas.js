@@ -343,12 +343,13 @@
   window.PaperInkSpectrumWheel = SpectrumColorWheel;
 
   class SPenInkCanvas {
-    constructor({ onSavePage, onActiveChange, onPenDetected, getBookPenPrefs, onSaveBookPenPrefs, toast }) {
+    constructor({ onSavePage, onActiveChange, onPenDetected, getBookPenPrefs, onSaveBookPenPrefs, getInkViewContext, toast }) {
       this.onSavePage = onSavePage;
       this.onActiveChange = onActiveChange;
       this.onPenDetected = onPenDetected;
       this.getBookPenPrefs = getBookPenPrefs;
       this.onSaveBookPenPrefs = onSaveBookPenPrefs;
+      this.getInkViewContext = getInkViewContext;
       this.toast = toast;
 
       this.canvas = document.getElementById('ink-canvas');
@@ -464,6 +465,10 @@
       this.pageKey = null;
       this.pageMeta = null;
       this.strokes = [];
+      this._legacyPageStrokes = [];
+      this._chapterAnchoredSource = [];
+      this._visibleAnchoredIds = new Set();
+      this._scrollReprojectRaf = 0;
       this.undoStack = [];
       this.redoStack = [];
 
@@ -1270,13 +1275,18 @@
       this.syncToolbarUI();
     }
 
-    loadPage({ bookId, pageKey, strokes, meta }) {
+    loadPage({ bookId, pageKey, strokes, chapterAnchoredStrokes, meta }) {
       const perf = window.PaperInkPerf;
       const switchedBook = bookId && bookId !== this._loadedPrefBookId;
       this.bookId = bookId;
       this.pageKey = pageKey;
       this.pageMeta = meta || null;
-      this.strokes = perf ? perf.shallowCloneStrokes(strokes) : Array.isArray(strokes) ? strokes.slice() : [];
+      const rawLegacy = Array.isArray(strokes) ? strokes.filter((s) => s && !s.anchor) : [];
+      this._legacyPageStrokes = perf ? perf.shallowCloneStrokes(rawLegacy) : rawLegacy.slice();
+      this._chapterAnchoredSource = Array.isArray(chapterAnchoredStrokes)
+        ? chapterAnchoredStrokes.slice()
+        : [];
+      this._visibleAnchoredIds = new Set();
       this.undoStack = [];
       this.redoStack = [];
       this._committedExcludeSet = null;
@@ -1287,8 +1297,96 @@
       }
       this.resizeCanvas();
       this.updateStageClearance();
+      this.reprojectAnchoredStrokes(false);
       this.redraw();
       this.syncToolbarUI();
+    }
+
+    buildProjectionContext(targetPageOverride = null, widthOverride = null, heightOverride = null) {
+      const base = this.getInkViewContext?.(targetPageOverride);
+      if (!base) return null;
+      const metrics = this.getStageMetrics(false);
+      if (!metrics) return null;
+      return {
+        ...base,
+        stageMetrics: metrics,
+        width: widthOverride || this.cssW || metrics.cssW,
+        height: heightOverride || this.cssH || metrics.cssH,
+      };
+    }
+
+    captureAnchorForStroke(stroke) {
+      const mod = window.PaperInkTextAnchor;
+      if (!mod?.captureStrokeAnchor || !stroke) return null;
+      const ctx = this.buildProjectionContext(null);
+      if (!ctx) return null;
+      return mod.captureStrokeAnchor({
+        stroke,
+        chapterIndex: ctx.chapterIndex,
+        isPdf: ctx.isPdf,
+        textIndex: ctx.textIndex,
+        contentEl: ctx.contentEl,
+        maskEl: ctx.maskEl,
+        stageMetrics: ctx.stageMetrics,
+        fontSize: ctx.fontSize,
+      });
+    }
+
+    projectStrokesForTargetPage(chapterAnchoredList, legacyList, targetPageIdx, width, height) {
+      const mod = window.PaperInkTextAnchor;
+      const out = Array.isArray(legacyList) ? legacyList.filter((s) => s && !s.anchor) : [];
+      if (!Array.isArray(chapterAnchoredList) || !chapterAnchoredList.length || !mod?.projectStrokeForView) {
+        return out;
+      }
+      const ctx = this.buildProjectionContext(targetPageIdx, width, height);
+      if (!ctx) return out;
+      for (const s of chapterAnchoredList) {
+        if (!s || !s.anchor) continue;
+        const proj = mod.projectStrokeForView(s, ctx);
+        if (proj && proj.visible && proj.stroke) {
+          out.push(proj.stroke);
+        }
+      }
+      return out;
+    }
+
+    reprojectAnchoredStrokes(shouldRedraw = true) {
+      if (this.drawing || this.lassoInteraction) return;
+      const mod = window.PaperInkTextAnchor;
+      const visibleAnchored = [];
+      const visIds = new Set();
+
+      if (this._chapterAnchoredSource.length && mod?.projectStrokeForView) {
+        const ctx = this.buildProjectionContext(null);
+        if (ctx) {
+          for (const s of this._chapterAnchoredSource) {
+            if (!s || !s.anchor) continue;
+            const proj = mod.projectStrokeForView(s, ctx);
+            if (proj && proj.visible && proj.stroke) {
+              visibleAnchored.push(proj.stroke);
+              if (s.id) visIds.add(s.id);
+            }
+          }
+        }
+      }
+
+      this._visibleAnchoredIds = visIds;
+      this.strokes = [...this._legacyPageStrokes, ...visibleAnchored];
+      if (shouldRedraw) {
+        this.redraw();
+        this.syncToolbarDynamicState();
+      }
+    }
+
+    scheduleScrollReproject() {
+      if (!this.bookId || !this._chapterAnchoredSource.length || this.drawing) return;
+      if (this._scrollReprojectRaf) return;
+      this._scrollReprojectRaf = requestAnimationFrame(() => {
+        this._scrollReprojectRaf = 0;
+        if (!this.bookId || this.drawing) return;
+        this.invalidateStageMetrics();
+        this.reprojectAnchoredStrokes(true);
+      });
     }
 
     clearContext() {
@@ -1297,6 +1395,10 @@
       this.updateEraserCursor(null, true);
       this.clearLassoSelection(false);
       this.clearLiveCanvas();
+      if (this._scrollReprojectRaf) {
+        cancelAnimationFrame(this._scrollReprojectRaf);
+        this._scrollReprojectRaf = 0;
+      }
       this._committedExcludeSet = null;
       this.invalidateStageMetrics();
       this.penHovering = false;
@@ -1305,6 +1407,9 @@
       this.pageKey = null;
       this._loadedPrefBookId = null;
       this.strokes = [];
+      this._legacyPageStrokes = [];
+      this._chapterAnchoredSource = [];
+      this._visibleAnchoredIds = new Set();
       this.undoStack = [];
       this.redoStack = [];
       this.quickPill?.classList.add('hidden');
@@ -1442,9 +1547,11 @@
         const orig = this.strokes[idx];
         if (!orig) continue;
         const copy = window.PaperInkLasso.transformStrokePx(
-          { ...structuredClone(orig), id: uid('s') },
+          { ...structuredClone(orig), id: uid('s'), anchor: null, _liveSubStrokes: null },
           { cx: box.cx, cy: box.cy, dx: 20, dy: 20, scaleX: 1, scaleY: 1, angleRad: 0, W, H }
         );
+        const newAnchor = this.captureAnchorForStroke(copy);
+        if (newAnchor) copy.anchor = newAnchor;
         newIndices.push(this.strokes.length);
         this.strokes.push(copy);
       }
@@ -1860,12 +1967,22 @@
     }
 
     drawStroke(ctx, stroke, W, H) {
+      if (Array.isArray(stroke._liveSubStrokes) && stroke._liveSubStrokes.length > 1) {
+        for (const subPts of stroke._liveSubStrokes) {
+          this.drawStroke(ctx, { ...stroke, points: subPts, _liveSubStrokes: null }, W, H);
+        }
+        return;
+      }
       const pts = stroke.points;
       if (!pts || pts.length === 0) return;
 
       const tool = this.normalizeTool(stroke.tool);
       const color = resolveStrokeColor(stroke.color);
-      const baseW = Number(stroke.width) || TOOL_META[tool]?.defaultWidth || 2.4;
+      const scaleFactor =
+        typeof stroke._renderScale === 'number' && Number.isFinite(stroke._renderScale)
+          ? Math.max(0.7, Math.min(1.75, stroke._renderScale))
+          : 1;
+      const baseW = (Number(stroke.width) || TOOL_META[tool]?.defaultWidth || 2.4) * scaleFactor;
       const baseAlpha =
         typeof stroke.opacity === 'number'
           ? Math.max(0.08, Math.min(1, stroke.opacity))
@@ -2062,15 +2179,19 @@
 
       for (const stroke of this.strokes) {
         const pts = stroke.points || [];
+        const allPointSets =
+          Array.isArray(stroke._liveSubStrokes) && stroke._liveSubStrokes.length > 1
+            ? stroke._liveSubStrokes
+            : [pts];
         const extra = this.normalizeTool(stroke.tool) === 'highlighter' ? 12 : 0;
         const r = hitRadius + extra;
 
-        if (perf && !perf.pointHitsStrokeBoundsPx(px, py, stroke, W, H, r + 4)) {
+        if (allPointSets.length === 1 && perf && !perf.pointHitsStrokeBoundsPx(px, py, stroke, W, H, r + 4)) {
           next.push(stroke);
           continue;
         }
 
-        if (this.eraserMode === 'area' && pts.length > 2) {
+        if (this.eraserMode === 'area' && allPointSets.length === 1 && pts.length > 2) {
           // Area Eraser: split stroke precisely around erased radius!
           let hitAny = false;
           let segment = [];
@@ -2092,7 +2213,12 @@
           if (hitAny) {
             modified = true;
             for (const piece of pieces) {
-              next.push({ ...stroke, id: uid('s'), points: piece });
+              const pieceStroke = { ...stroke, id: uid('s'), points: piece, anchor: null, _liveSubStrokes: null };
+              if (stroke.anchor) {
+                const reAnchor = this.captureAnchorForStroke(pieceStroke);
+                if (reAnchor) pieceStroke.anchor = reAnchor;
+              }
+              next.push(pieceStroke);
             }
           } else {
             next.push(stroke);
@@ -2100,25 +2226,28 @@
           continue;
         }
 
-        // Stroke Eraser: touch any part to remove entire stroke cleanly
+        // Stroke Eraser: touch any part (including any wrapped multi-line highlighter segment) to remove cleanly
         let hit = false;
         const rSq = r * r;
-        for (let i = 0; i < pts.length; i++) {
-          const x1 = pts[i][0] * W;
-          const y1 = pts[i][1] * H;
-          if (i === 0) {
-            const dx = px - x1;
-            const dy = py - y1;
-            if (dx * dx + dy * dy <= rSq) {
-              hit = true;
-              break;
-            }
-          } else {
-            const x0 = pts[i - 1][0] * W;
-            const y0 = pts[i - 1][1] * H;
-            if (pointToSegmentDist(px, py, x0, y0, x1, y1) <= r) {
-              hit = true;
-              break;
+        for (let sIdx = 0; sIdx < allPointSets.length && !hit; sIdx++) {
+          const segPts = allPointSets[sIdx] || [];
+          for (let i = 0; i < segPts.length; i++) {
+            const x1 = segPts[i][0] * W;
+            const y1 = segPts[i][1] * H;
+            if (i === 0) {
+              const dx = px - x1;
+              const dy = py - y1;
+              if (dx * dx + dy * dy <= rSq) {
+                hit = true;
+                break;
+              }
+            } else {
+              const x0 = segPts[i - 1][0] * W;
+              const y0 = segPts[i - 1][1] * H;
+              if (pointToSegmentDist(px, py, x0, y0, x1, y1) <= r) {
+                hit = true;
+                break;
+              }
             }
           }
         }
@@ -2148,9 +2277,32 @@
 
     persist() {
       if (!this.bookId || !this.pageKey) return;
-      const perf = window.PaperInkPerf;
-      const snapshot = perf ? perf.shallowCloneStrokes(this.strokes) : this.strokes.slice();
-      this.onSavePage?.(this.bookId, this.pageKey, snapshot, this.pageMeta);
+      const mod = window.PaperInkTextAnchor;
+      const legacyStrokes = [];
+      const visibleAnchored = [];
+      for (const s of this.strokes) {
+        if (!s) continue;
+        if (s.anchor) visibleAnchored.push(s);
+        else legacyStrokes.push(s);
+      }
+      this._legacyPageStrokes = legacyStrokes.slice();
+      if (mod?.mergeChapterAnchoredStrokes) {
+        this._chapterAnchoredSource = mod.mergeChapterAnchoredStrokes(
+          this._chapterAnchoredSource,
+          this._visibleAnchoredIds,
+          visibleAnchored
+        );
+      } else {
+        this._chapterAnchoredSource = visibleAnchored.slice();
+      }
+      this._visibleAnchoredIds = new Set(visibleAnchored.map((s) => s.id).filter(Boolean));
+      this.onSavePage?.(
+        this.bookId,
+        this.pageKey,
+        legacyStrokes,
+        this.pageMeta,
+        this._chapterAnchoredSource
+      );
       this.syncToolbarDynamicState();
     }
 
@@ -2756,6 +2908,9 @@
         this.invalidateStageMetrics();
         this.resizeCanvas();
         if (this.active) this.updateStageClearance();
+        if (this._chapterAnchoredSource.length && !this.drawing) {
+          this.reprojectAnchoredStrokes(false);
+        }
         this.redraw();
       });
       ro.observe(this.stage);
@@ -2949,6 +3104,8 @@
             const finished = this.currentStroke;
             this.currentStroke = null;
             this.clearLiveCanvas();
+            const anchor = this.captureAnchorForStroke(finished);
+            if (anchor) finished.anchor = anchor;
             this.strokes.push(finished);
             this.commitSingleStrokeToCanvas(finished);
             this.persist();
@@ -3679,12 +3836,20 @@
           this.canvas.releasePointerCapture?.(e.pointerId);
         } catch (_) {}
 
-        // Finalize Lasso Transform
+        // Finalize Lasso Transform (re-anchor moved/resized/rotated strokes to their new text location!)
         if (this.lassoInteraction) {
           const mutated = Boolean(this.lassoInteraction.didMutate);
           this.lassoInteraction = null;
           this._committedExcludeSet = null;
           if (mutated) {
+            for (const idx of this.selectedStrokeIndices || []) {
+              const st = this.strokes[idx];
+              if (!st) continue;
+              const updatedAnchor = this.captureAnchorForStroke({ ...st, anchor: null, _liveSubStrokes: null });
+              if (updatedAnchor) {
+                this.strokes[idx] = { ...st, anchor: updatedAnchor, _liveSubStrokes: null, _renderScale: 1 };
+              }
+            }
             this.redrawCommitted();
             this.renderLiveOverlayOnly();
             this.positionSelectionBar();
@@ -3743,6 +3908,8 @@
           this._snappedStartPt = null;
           this._snappedAvgPressure = 0.55;
           this.clearLiveCanvas();
+          const anchor = this.captureAnchorForStroke(finished);
+          if (anchor) finished.anchor = anchor;
           this.strokes.push(finished);
           this.commitSingleStrokeToCanvas(finished);
           this.persist();

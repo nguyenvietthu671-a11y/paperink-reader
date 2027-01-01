@@ -308,7 +308,8 @@
       });
 
       this.inkCanvas = new window.PaperInkSPen({
-        onSavePage: (bookId, pageKey, strokes, meta) => this.saveInkPage(bookId, pageKey, strokes, meta),
+        onSavePage: (bookId, pageKey, strokes, meta, chapterAnchoredStrokes) =>
+          this.saveInkPage(bookId, pageKey, strokes, meta, chapterAnchoredStrokes),
         onActiveChange: (isActive) => {
           if (isActive) this.reader.setHudVisible(false);
         },
@@ -317,6 +318,7 @@
         },
         getBookPenPrefs: (bookId) => this.getBookPenPrefs(bookId),
         onSaveBookPenPrefs: (bookId, prefs) => this.saveBookPenPrefs(bookId, prefs),
+        getInkViewContext: (targetPage) => this.reader?.getInkViewContext?.(targetPage),
         toast: (msg) => this.toast(msg),
       });
 
@@ -341,14 +343,27 @@
           }
         },
         onPageChanged: ({ bookId, pageKey, meta }) => this.loadInkForPage(bookId, pageKey, meta),
-        renderPageInkLayer: ({ bookId, pageKey, width, height }) => {
+        onScrollRepositionInk: () => this.inkCanvas?.scheduleScrollReproject?.(),
+        renderPageInkLayer: ({ bookId, pageKey, chapterIndex, pageIdx, width, height }) => {
           if (!bookId || !pageKey || !this.inkCanvas) return null;
-          let strokes = null;
-          if (this.inkCanvas.bookId === bookId && this.inkCanvas.pageKey === pageKey) {
-            strokes = this.inkCanvas.strokes;
-          } else {
-            strokes = this.state.inkNotes?.[bookId]?.[pageKey]?.strokes;
-          }
+          const chapIdx = chapterIndex ?? this.reader?.chapterIndex ?? 0;
+          const anchoredKey = `ch${chapIdx}_anchored`;
+          const legacyStrokes =
+            this.inkCanvas.bookId === bookId && this.inkCanvas.pageKey === pageKey
+              ? this.inkCanvas._legacyPageStrokes || []
+              : this.state.inkNotes?.[bookId]?.[pageKey]?.strokes || [];
+          const chapterAnchored =
+            this.inkCanvas.bookId === bookId &&
+            (this.inkCanvas.pageMeta?.chapterIndex ?? this.reader?.chapterIndex) === chapIdx
+              ? this.inkCanvas._chapterAnchoredSource || []
+              : this.state.inkNotes?.[bookId]?.[anchoredKey]?.strokes || [];
+          const strokes = this.inkCanvas.projectStrokesForTargetPage(
+            chapterAnchored,
+            legacyStrokes,
+            pageIdx,
+            width,
+            height
+          );
           if (!Array.isArray(strokes) || strokes.length === 0) return null;
           return this.inkCanvas.renderDetachedInkCanvas(strokes, width, height);
         },
@@ -1089,10 +1104,18 @@
       }
 
       if (this.inkCanvas?.bookId && this.inkCanvas?.pageKey && !this.inkCanvas.drawing) {
+        const chapIdx = this.inkCanvas.pageMeta?.chapterIndex ?? this.reader?.chapterIndex ?? 0;
+        const anchoredKey = `ch${chapIdx}_anchored`;
         const latestPage = this.state.inkNotes?.[this.inkCanvas.bookId]?.[this.inkCanvas.pageKey];
-        if (latestPage && Array.isArray(latestPage.strokes)) {
-          this.inkCanvas.strokes = structuredClone(latestPage.strokes);
-          this.inkCanvas.redraw();
+        const latestAnchored = this.state.inkNotes?.[this.inkCanvas.bookId]?.[anchoredKey];
+        if ((latestPage && Array.isArray(latestPage.strokes)) || (latestAnchored && Array.isArray(latestAnchored.strokes))) {
+          this.inkCanvas.loadPage({
+            bookId: this.inkCanvas.bookId,
+            pageKey: this.inkCanvas.pageKey,
+            strokes: Array.isArray(latestPage?.strokes) ? latestPage.strokes : [],
+            chapterAnchoredStrokes: Array.isArray(latestAnchored?.strokes) ? latestAnchored.strokes : [],
+            meta: this.inkCanvas.pageMeta,
+          });
         }
       }
     }
@@ -1547,38 +1570,77 @@
       `;
     }
 
-    // ---- S Pen Ink Canvas Persistence ----
+    // ---- S Pen Ink Canvas Persistence (with Chapter-Level Text-Anchored Notes) ----
     loadInkForPage(bookId, pageKey, meta) {
       if (this._pendingLocalWrite) {
         this.flushLocalStateNow();
       }
-      const saved = this.state.inkNotes?.[bookId]?.[pageKey];
+      const chapIdx = meta?.chapterIndex ?? this.reader?.chapterIndex ?? 0;
+      const anchoredKey = `ch${chapIdx}_anchored`;
+      const savedLegacy = this.state.inkNotes?.[bookId]?.[pageKey];
+      const savedAnchored = this.state.inkNotes?.[bookId]?.[anchoredKey];
       this.inkCanvas?.loadPage({
         bookId,
         pageKey,
-        strokes: Array.isArray(saved?.strokes) ? saved.strokes : [],
+        strokes: Array.isArray(savedLegacy?.strokes) ? savedLegacy.strokes : [],
+        chapterAnchoredStrokes: Array.isArray(savedAnchored?.strokes) ? savedAnchored.strokes : [],
         meta,
       });
     }
 
-    saveInkPage(bookId, pageKey, strokes, meta) {
+    saveInkPage(bookId, pageKey, strokes, meta, chapterAnchoredStrokes = null) {
       if (!bookId || !pageKey) return;
       if (!this.state.inkNotes[bookId]) this.state.inkNotes[bookId] = {};
+      const now = Date.now();
+      const chapIdx = meta?.chapterIndex ?? this.reader?.chapterIndex ?? 0;
+
+      // 1. Persist legacy un-anchored strokes on pageKey (only if non-empty or already existed)
       if (!Array.isArray(strokes) || strokes.length === 0) {
-        this.state.inkNotes[bookId][pageKey] = {
-          strokes: [],
-          updatedAt: Date.now(),
-        };
+        if (this.state.inkNotes[bookId][pageKey]) {
+          this.state.inkNotes[bookId][pageKey] = {
+            strokes: [],
+            updatedAt: now,
+          };
+        }
       } else {
         this.state.inkNotes[bookId][pageKey] = {
           strokes,
-          chapterIndex: meta?.chapterIndex ?? this.reader.chapterIndex ?? 0,
+          chapterIndex: chapIdx,
           chapterTitle: meta?.chapterTitle || '',
           pageLabel: meta?.pageLabel || '',
           progressRatio: meta?.progressRatio ?? 0,
-          updatedAt: Date.now(),
+          updatedAt: now,
         };
       }
+
+      // 2. Persist character-anchored chapter strokes under ch{N}_anchored (survives rotation, margins, spacing & scroll!)
+      if (Array.isArray(chapterAnchoredStrokes)) {
+        const anchoredKey = `ch${chapIdx}_anchored`;
+        if (chapterAnchoredStrokes.length === 0) {
+          if (this.state.inkNotes[bookId][anchoredKey]) {
+            this.state.inkNotes[bookId][anchoredKey] = {
+              strokes: [],
+              updatedAt: now,
+            };
+          }
+        } else {
+          const firstWithAnchor = chapterAnchoredStrokes.find((s) => s?.anchor && typeof s.anchor.charOffset === 'number');
+          this.state.inkNotes[bookId][anchoredKey] = {
+            strokes: chapterAnchoredStrokes,
+            anchored: true,
+            chapterIndex: chapIdx,
+            chapterTitle: meta?.chapterTitle || `Chương ${chapIdx + 1}`,
+            pageLabel: firstWithAnchor?.anchor?.wordText
+              ? `Gắn chữ “${firstWithAnchor.anchor.wordText}”`
+              : 'Gắn theo chữ',
+            firstCharOffset: firstWithAnchor?.anchor?.charOffset ?? null,
+            firstSnippet: firstWithAnchor?.anchor?.snippet || '',
+            progressRatio: meta?.progressRatio ?? 0,
+            updatedAt: now,
+          };
+        }
+      }
+
       this.scheduleSync();
     }
 
@@ -1586,13 +1648,14 @@
       if (!this.state.inkNotes?.[bookId]?.[pageKey]) return;
       this.state.inkNotes[bookId][pageKey] = { strokes: [], updatedAt: Date.now() };
       this.scheduleSync();
-      if (this.inkCanvas?.bookId === bookId && this.inkCanvas?.pageKey === pageKey) {
-        this.inkCanvas.strokes = [];
-        this.inkCanvas.redoStack = [];
-        this.inkCanvas.redraw();
-        this.inkCanvas.syncToolbarUI();
+      if (this.inkCanvas?.bookId === bookId) {
+        const chapIdx = this.inkCanvas.pageMeta?.chapterIndex ?? this.reader?.chapterIndex ?? 0;
+        const anchoredKey = `ch${chapIdx}_anchored`;
+        if (pageKey === anchoredKey || pageKey === this.inkCanvas.pageKey) {
+          this.loadInkForPage(bookId, this.inkCanvas.pageKey, this.inkCanvas.pageMeta);
+        }
       }
-      this.toast('Đã xóa ghi chú viết tay trên trang đó');
+      this.toast('Đã xóa ghi chú viết tay');
     }
 
     getBookPenPrefs(bookId) {
@@ -1672,6 +1735,18 @@
     }
 
     updateSettings(patch) {
+      // Pin exact top-left reading character BEFORE CSS variables / readDirection mutate layout!
+      if (patch && typeof patch === 'object') {
+        const layoutKeys = [
+          'fontSize', 'headingSize', 'fontFamily', 'headingFont', 'fontWeight',
+          'lineHeight', 'letterSpacing', 'wordSpacing', 'paraGap', 'textAlign',
+          'margin', 'marginTop', 'marginBottom', 'marginLeft', 'marginRight',
+          'readDirection', 'pageMode',
+        ];
+        if (layoutKeys.some((k) => Object.prototype.hasOwnProperty.call(patch, k))) {
+          this.reader?.pinReadingAnchorForReflow?.();
+        }
+      }
       this.state.settings = {
         ...this.state.settings,
         ...patch,
@@ -8004,6 +8079,8 @@
             <div class="saved-entry"
                  data-jump-spine="${note.chapterIndex || 0}"
                  data-jump-ratio="${note.progressRatio || 0}"
+                 ${note.firstCharOffset != null ? `data-jump-char-offset="${note.firstCharOffset}"` : ''}
+                 ${note.firstSnippet ? `data-jump-snippet="${escHtml(note.firstSnippet)}"` : ''}
                  tabindex="0">
               <div class="saved-entry-head">
                 <strong>${escHtml(note.chapterTitle || `Chương ${(note.chapterIndex || 0) + 1}`)}</strong>
@@ -11231,10 +11308,19 @@
           const spine = parseInt(jumpEl.dataset.jumpSpine, 10);
           const ratio = jumpEl.dataset.jumpRatio ? parseFloat(jumpEl.dataset.jumpRatio) : 0;
           const frag = jumpEl.dataset.jumpFrag || '';
+          const charOff =
+            jumpEl.dataset.jumpCharOffset != null && jumpEl.dataset.jumpCharOffset !== ''
+              ? parseInt(jumpEl.dataset.jumpCharOffset, 10)
+              : null;
+          const snippet = jumpEl.dataset.jumpSnippet || '';
+          const target =
+            charOff != null && Number.isFinite(charOff)
+              ? { ratio, charOffset: charOff, snippet }
+              : ratio;
           this.closeAllSheets();
           this.reader.setHudVisible(false);
           this.reader.recordJumpPoint();
-          this.reader.goToChapter(spine, ratio, frag);
+          this.reader.goToChapter(spine, target, frag);
         }
       });
 

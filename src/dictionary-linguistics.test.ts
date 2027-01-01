@@ -226,5 +226,6 @@ test('Dictionary UI renders strict section order: numbered Vietnamese meanings+e
   assert.match(dictUiJs, /data-dict-section="meanings"/);
   assert.match(dictUiJs, /data-dict-section="collocations"/);
   assert.match(dictUiJs, /data-dict-section="syn-ant"/);
-  assert.match(swJs, /paperink-shell-v60/);
+  const swVer = swJs.match(/paperink-shell-v(\d+)/);
+  assert.ok(swVer && Number(swVer[1]) >= 60, 'Expected Service Worker cache >= paperink-shell-v60');
 });
