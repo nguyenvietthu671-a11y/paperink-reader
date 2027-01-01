@@ -3474,6 +3474,21 @@ mark.pi-hl.has-note { border-bottom: 1.5px dashed var(--accent); }
 .dict-expr-note { font-size: 0.8rem; color: var(--ink-muted); line-height: 1.4; }
 .dict-expr-ex { font-size: 0.8rem; font-style: italic; color: var(--ink); opacity: 0.86; }
 .dict-vi-list { display: flex; flex-direction: column; gap: 7px; margin-bottom: 10px; }
+.dict-senses-section { margin-bottom: 10px; padding: 11px 13px; border-radius: var(--radius-md); background: var(--surface-elevated); border: 1px solid var(--border); }
+.dict-quick-gloss { margin-bottom: 9px; padding: 6px 10px; border-radius: 9px; background: color-mix(in srgb, var(--accent) 9%, var(--surface)); font-size: 0.86rem; line-height: 1.4; }
+.dict-quick-gloss-lbl { color: var(--ink-muted); font-weight: 500; }
+.dict-sense-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.dict-sense-item { display: flex; align-items: flex-start; gap: 8px; padding-top: 9px; border-top: 1px solid var(--border); }
+.dict-sense-item:first-child { padding-top: 0; border-top: none; }
+.dict-sense-num { flex-shrink: 0; min-width: 22px; font-size: 0.88rem; font-weight: 700; color: var(--accent); line-height: 1.45; }
+.dict-sense-body { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: 3px; }
+.dict-sense-vi-line { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; line-height: 1.45; }
+.dict-sense-vi { font-size: 0.94rem; font-weight: 600; color: var(--ink); }
+.dict-sense-en-sub { font-size: 0.77rem; color: var(--ink-muted); line-height: 1.38; }
+.dict-sense-ex-block { margin-top: 3px; padding-left: 9px; border-left: 2px solid color-mix(in srgb, var(--accent) 36%, var(--border)); display: flex; flex-direction: column; gap: 2px; }
+.dict-sense-ex { font-size: 0.82rem; font-style: italic; color: var(--ink); opacity: 0.9; line-height: 1.42; }
+.dict-ex-lbl { font-style: normal; font-weight: 600; color: var(--ink-muted); margin-right: 2px; }
+.dict-sense-ex-vi { font-size: 0.78rem; color: var(--ink-muted); line-height: 1.4; }
 .dict-pos-group { display: flex; align-items: baseline; gap: 8px; font-size: 0.88rem; }
 .dict-pos-tag { flex-shrink: 0; font-size: 0.7rem; font-weight: 600; padding: 2px 8px; border-radius: var(--radius-pill); background: var(--surface); color: var(--ink-muted); }
 .dict-lex-section { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; padding: 10px 12px; border-radius: var(--radius-md); background: var(--surface-elevated); border: 1px solid var(--border); }
