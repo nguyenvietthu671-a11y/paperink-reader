@@ -447,7 +447,8 @@ test('App shell, PDF.js vendor bundle, reader, PC server, and SW v59 are wired f
   assert.ok(indexHtml.indexOf('./js/pdf-engine.js') < indexHtml.indexOf('./js/epub-engine.js'));
 
   const swJs = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
-  assert.match(swJs, /paperink-shell-v59/);
+  const swVerMatch = swJs.match(/paperink-shell-v(\d+)/);
+  assert.ok(swVerMatch && Number(swVerMatch[1]) >= 59, 'Expected Service Worker cache >= paperink-shell-v59');
   assert.match(swJs, /\.\/vendor\/pdf\.min\.js/);
   assert.match(swJs, /\.\/vendor\/pdf\.worker\.min\.js/);
   assert.match(swJs, /\.\/js\/mobi-azw3-parser\.js/);

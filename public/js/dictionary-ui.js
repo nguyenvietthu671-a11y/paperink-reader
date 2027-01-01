@@ -23,7 +23,12 @@
     return out;
   }
 
-  const DICT_CLIENT_SCHEMA = 2;
+  const DICT_CLIENT_SCHEMA = 3;
+
+  function normalizeNfc(s) {
+    const out = String(s || '').replace(/\s+/g, ' ').trim();
+    return out && typeof out.normalize === 'function' ? out.normalize('NFC') : out;
+  }
 
   class DictionaryUI {
     constructor({ onSaveVocab, isWordSaved, onHighlightSelection }) {
@@ -178,7 +183,7 @@
           <div class="dict-word-row">
             <span class="dict-word">${escHtml(cleaned.length > 52 ? cleaned.slice(0, 52) + '…' : cleaned)}</span>
           </div>
-          <p class="muted-text">Đang tra từ điển ${escHtml(resolved.label)} (đồng nghĩa, trái nghĩa &amp; collocation)…</p>
+          <p class="muted-text">Đang tra từ điển ${escHtml(resolved.label)} (nghĩa tiếng Việt, ví dụ, collocation &amp; đồng/trái nghĩa)…</p>
         </div>
       `;
 
@@ -296,7 +301,7 @@
       };
       const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(
         sl
-      )}&tl=${encodeURIComponent(tl)}&dt=t&dt=bd&dt=rm&dt=ss&q=${encodeURIComponent(text)}`;
+      )}&tl=${encodeURIComponent(tl)}&dt=t&dt=bd&dt=rm&dt=ss&dt=md&dt=ex&q=${encodeURIComponent(text)}`;
       const gData = await this.fetchJsonSafe(url, 4800);
       if (!Array.isArray(gData)) return null;
 
@@ -311,7 +316,7 @@
           if (typeof seg[2] === 'string' && seg[2] && !targetPinyin) targetPinyin = seg[2].trim();
           if (typeof seg[3] === 'string' && seg[3] && !sourcePinyin) sourcePinyin = seg[3].trim();
         }
-        translation = parts.join('').trim();
+        translation = normalizeNfc(parts.join(''));
       }
 
       const dictGroups = [];
@@ -322,7 +327,7 @@
           dictGroups.push({
             pos: posMap[rawPos] || grp[0],
             posEn: rawPos,
-            terms: grp[1].slice(0, 8),
+            terms: grp[1].slice(0, 8).map(normalizeNfc).filter(Boolean),
           });
         }
       }
@@ -341,7 +346,108 @@
         }
       }
 
-      return { translation, targetPinyin, sourcePinyin, dictGroups, sourceSynonyms };
+      const mdMeanings = [];
+      if (Array.isArray(gData[12])) {
+        for (const grp of gData[12]) {
+          if (!Array.isArray(grp) || !Array.isArray(grp[1])) continue;
+          const rawPos = String(grp[0] || '').toLowerCase();
+          const defs = grp[1]
+            .slice(0, 4)
+            .map((entry) => ({
+              definition: Array.isArray(entry) ? normalizeNfc(entry[0] || '') : '',
+              example: Array.isArray(entry) && typeof entry[2] === 'string' ? normalizeNfc(entry[2]) : '',
+            }))
+            .filter((d) => d.definition);
+          if (defs.length) {
+            mdMeanings.push({ pos: posMap[rawPos] || grp[0], posEn: rawPos, definitions: defs });
+          }
+        }
+      }
+
+      const examples = [];
+      if (Array.isArray(gData[13]) && Array.isArray(gData[13][0])) {
+        for (const exItem of gData[13][0].slice(0, 8)) {
+          if (Array.isArray(exItem) && typeof exItem[0] === 'string' && exItem[0].trim()) {
+            const cleanEx = normalizeNfc(exItem[0].replace(/<\/?b>/gi, '').replace(/<[^>]+>/g, ' '));
+            if (cleanEx) examples.push(cleanEx);
+          }
+        }
+      }
+
+      return { translation, targetPinyin, sourcePinyin, dictGroups, sourceSynonyms, mdMeanings, examples: dedupeStrings(examples, '', 8) };
+    }
+
+    async batchTranslateLinesClient(lines, sl, tl) {
+      const cleanLines = (lines || []).map((s) => String(s || '').replace(/\r?\n/g, ' ').trim()).filter(Boolean);
+      if (!cleanLines.length) return [];
+      const joined = cleanLines.join('\n');
+
+      const gtxUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(
+        sl
+      )}&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(joined)}`;
+      const gtx = await this.fetchJsonSafe(gtxUrl, 4000);
+      if (Array.isArray(gtx) && Array.isArray(gtx[0])) {
+        const out = gtx[0]
+          .map((seg) => (Array.isArray(seg) && typeof seg[0] === 'string' ? seg[0] : ''))
+          .join('')
+          .split(/\r?\n/)
+          .map(normalizeNfc)
+          .filter(Boolean);
+        if (out.length === cleanLines.length) return out;
+      }
+
+      const fbUrl = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=${encodeURIComponent(
+        sl
+      )}&tl=${encodeURIComponent(tl)}&q=${encodeURIComponent(joined)}`;
+      const fb = await this.fetchJsonSafe(fbUrl, 4000);
+      let fbText = '';
+      if (Array.isArray(fb)) {
+        fbText = typeof fb[0] === 'string' ? fb[0] : Array.isArray(fb[0]) && typeof fb[0][0] === 'string' ? fb[0][0] : '';
+      }
+      if (fbText) {
+        const out = fbText.split(/\r?\n/).map(normalizeNfc).filter(Boolean);
+        if (out.length === cleanLines.length) return out;
+      }
+      return [];
+    }
+
+    async translateEnglishSensesClient(selectedSenses) {
+      if (!Array.isArray(selectedSenses) || !selectedSenses.length) return [];
+      const lines = [];
+      const defSlots = [];
+      const exSlots = [];
+      for (const s of selectedSenses) {
+        defSlots.push(lines.length);
+        lines.push(s.enDefinition);
+        if (s.example) {
+          exSlots.push(lines.length);
+          lines.push(s.example);
+        } else {
+          exSlots.push(-1);
+        }
+      }
+      const translated = await this.batchTranslateLinesClient(lines, 'en', 'vi');
+      if (translated.length !== lines.length) {
+        const defOnly = await this.batchTranslateLinesClient(
+          selectedSenses.map((s) => s.enDefinition),
+          'en',
+          'vi'
+        );
+        return selectedSenses.map((s, idx) => ({
+          pos: s.pos,
+          viMeaning: defOnly[idx] || '',
+          enDefinition: s.enDefinition,
+          example: s.example,
+          exampleVi: '',
+        }));
+      }
+      return selectedSenses.map((s, idx) => ({
+        pos: s.pos,
+        viMeaning: translated[defSlots[idx]] || '',
+        enDefinition: s.enDefinition,
+        example: s.example,
+        exampleVi: exSlots[idx] >= 0 ? translated[exSlots[idx]] || '' : '',
+      }));
     }
 
     async fetchDatamuseClient(lemma) {
@@ -461,6 +567,33 @@
           };
         }
 
+        const selectedEnSenses = ling?.selectTopEnglishSenses
+          ? ling.selectTopEnglishSenses(
+              enMeanings,
+              gRes?.mdMeanings || [],
+              gRes?.examples || [],
+              expressionInfo?.isExpression && expressionInfo?.viMeaning ? 4 : 5
+            )
+          : [];
+        const translatedSenses = selectedEnSenses.length
+          ? await this.translateEnglishSensesClient(selectedEnSenses)
+          : [];
+        const literalTrans =
+          expressionInfo?.viMeaning && gRes?.translation && gRes.translation.toLowerCase() !== expressionInfo.viMeaning.toLowerCase()
+            ? gRes.translation
+            : '';
+        const structuredSenses = ling?.buildStructuredSenses
+          ? ling.buildStructuredSenses({
+              expressionInfo,
+              viTranslation,
+              literalTranslation: literalTrans,
+              viDict: gRes?.dictGroups || [],
+              enMeanings,
+              examples: gRes?.examples || [],
+              senses: translatedSenses,
+            })
+          : translatedSenses;
+
         return {
           schemaVersion: DICT_CLIENT_SCHEMA,
           query,
@@ -474,12 +607,11 @@
           phonetic,
           audio,
           viTranslation,
-          literalTranslation:
-            expressionInfo?.viMeaning && gRes?.translation && gRes.translation.toLowerCase() !== expressionInfo.viMeaning.toLowerCase()
-              ? gRes.translation
-              : '',
+          literalTranslation: literalTrans,
           viDict: gRes?.dictGroups || [],
           enMeanings,
+          examples: gRes?.examples || [],
+          senses: structuredSenses,
           synonyms,
           antonyms,
           collocations,
@@ -540,6 +672,15 @@
         };
       }
 
+      const structuredSenses = ling?.buildStructuredSenses
+        ? ling.buildStructuredSenses({
+            expressionInfo,
+            viTranslation: mainTranslation,
+            viDict: mainRes?.dictGroups || [],
+            examples: mainRes?.examples || [],
+          })
+        : [];
+
       return {
         schemaVersion: DICT_CLIENT_SCHEMA,
         query,
@@ -557,6 +698,8 @@
         viTranslation: mainTranslation,
         viDict: mainRes?.dictGroups || [],
         enMeanings: [],
+        examples: mainRes?.examples || [],
+        senses: structuredSenses,
         synonyms,
         antonyms,
         collocations,
@@ -591,10 +734,10 @@
         return;
       }
 
-      // 1. Expression / Idiom / Phrasal Verb / Chengyu classification banner
+      // 1. Compact Idiom / Phrasal Verb / Chengyu classification pill (example lives inside Sense #1)
       const expr = data.expressionInfo || null;
       let exprBannerHtml = '';
-      if (expr) {
+      if (expr && (expr.isExpression || expr.separableNote)) {
         const showCanonical =
           expr.canonical && expr.canonical.toLowerCase() !== word.toLowerCase();
         const typeClass = expr.isExpression ? expr.type || 'idiom' : 'ordinary';
@@ -606,30 +749,95 @@
             </div>
             ${expr.separableNote ? `<div class="dict-expr-note">${escHtml(expr.separableNote)}</div>` : ''}
             ${expr.literalNote ? `<div class="dict-expr-note">${escHtml(expr.literalNote)}</div>` : ''}
-            ${expr.example ? `<div class="dict-expr-ex">“${escHtml(expr.example)}”</div>` : ''}
           </div>
         `;
       }
 
-      // 2. POS dictionary list
-      const viDictHtml = (data.viDict || [])
-        .map(
-          (g) => `
-          <div class="dict-pos-group">
-            <span class="dict-pos-tag">${escHtml(g.pos)}</span>
-            <span class="dict-pos-terms">${escHtml((g.terms || []).join(', '))}</span>
+      // 2. Numbered Vietnamese meanings with paired examples:
+      //    1. Nghĩa tiếng Việt 1 + ví dụ
+      //    2. Nghĩa tiếng Việt 2 + ví dụ
+      const ling = window.PaperInkDictLinguistics;
+      const structuredSenses = ling?.buildStructuredSenses
+        ? ling.buildStructuredSenses(data, { maxSenses: 5 })
+        : Array.isArray(data.senses)
+        ? data.senses
+        : [];
+
+      const quickGlossVi =
+        !isViZh && data.viTranslation
+          ? normalizeNfc(data.viTranslation)
+          : '';
+      const firstSenseText = structuredSenses[0]?.viMeaning || '';
+      const showQuickGloss =
+        Boolean(quickGlossVi) &&
+        structuredSenses.length > 0 &&
+        quickGlossVi.toLowerCase() !== firstSenseText.toLowerCase() &&
+        !firstSenseText.toLowerCase().startsWith(quickGlossVi.toLowerCase());
+
+      const sensesHtml = structuredSenses.length
+        ? `
+          <div class="dict-senses-section" data-dict-section="meanings">
+            <div class="dict-section-kicker">Nghĩa tiếng Việt &amp; Ví dụ</div>
+            ${
+              showQuickGloss
+                ? `<div class="dict-quick-gloss"><span class="dict-quick-gloss-lbl">Nghĩa nhanh:</span> <strong>${escHtml(quickGlossVi)}</strong></div>`
+                : ''
+            }
+            <ol class="dict-sense-list">
+              ${structuredSenses
+                .map(
+                  (s, i) => `
+                  <li class="dict-sense-item">
+                    <span class="dict-sense-num tabular">${s.index || i + 1}.</span>
+                    <div class="dict-sense-body">
+                      <div class="dict-sense-vi-line">
+                        ${s.pos ? `<span class="dict-pos-tag dict-sense-pos">${escHtml(s.pos)}</span>` : ''}
+                        <span class="dict-sense-vi">${escHtml(s.viMeaning || s.enDefinition)}</span>
+                      </div>
+                      ${
+                        s.viMeaning && s.enDefinition
+                          ? `<div class="dict-sense-en-sub">${escHtml(s.enDefinition)}</div>`
+                          : ''
+                      }
+                      ${
+                        s.example
+                          ? `<div class="dict-sense-ex-block">
+                               <div class="dict-sense-ex"><span class="dict-ex-lbl">Ví dụ:</span> “${escHtml(s.example)}”</div>
+                               ${s.exampleVi ? `<div class="dict-sense-ex-vi">→ ${escHtml(s.exampleVi)}</div>` : ''}
+                             </div>`
+                          : ''
+                      }
+                    </div>
+                  </li>
+                `
+                )
+                .join('')}
+            </ol>
           </div>
         `
-        )
-        .join('');
+        : '';
 
-      // 3. Synonyms & Antonyms clickable chips
+      // 3. Collocations section (STRICTLY AFTER numbered meanings & BEFORE Synonyms/Antonyms)
+      const collocs = Array.isArray(data.collocations) ? data.collocations.filter(Boolean) : [];
+      const collocHtml = collocs.length
+        ? `
+          <div class="dict-colloc-section" data-dict-section="collocations">
+            <div class="dict-section-kicker">Collocation · Cụm từ thường đi kèm</div>
+            <div class="dict-chip-row">${collocs
+              .map((c) => `<button class="dict-chip colloc" type="button" data-dict-jump="${escHtml(c)}">${escHtml(c)}</button>`)
+              .join('')}</div>
+          </div>
+        `
+        : '';
+
+      // 4. Synonyms & Antonyms section (STRICTLY AFTER Collocations)
       const syns = Array.isArray(data.synonyms) ? data.synonyms.filter(Boolean) : [];
       const ants = Array.isArray(data.antonyms) ? data.antonyms.filter(Boolean) : [];
       const synAntHtml =
         syns.length || ants.length
           ? `
-          <div class="dict-lex-section">
+          <div class="dict-lex-section" data-dict-section="syn-ant">
+            <div class="dict-section-kicker">Từ đồng nghĩa · Từ trái nghĩa</div>
             ${
               syns.length
                 ? `<div class="dict-lex-group">
@@ -654,56 +862,25 @@
         `
           : '';
 
-      // 4. Collocations clickable chips
-      const collocs = Array.isArray(data.collocations) ? data.collocations.filter(Boolean) : [];
-      const collocHtml = collocs.length
-        ? `
-          <div class="dict-colloc-section">
-            <div class="dict-section-kicker">Collocation · Cụm từ thường đi kèm</div>
-            <div class="dict-chip-row">${collocs
-              .map((c) => `<button class="dict-chip colloc" type="button" data-dict-jump="${escHtml(c)}">${escHtml(c)}</button>`)
-              .join('')}</div>
-          </div>
-        `
-        : '';
-
-      // 5. English definitions
-      const enMeaningsHtml = (data.enMeanings || [])
-        .map(
-          (m) => `
-          <div class="dict-en-group">
-            <div class="dict-en-pos">${escHtml(m.posEn || m.pos)}</div>
-            ${(m.definitions || [])
-              .map(
-                (d) => `
-              <div class="dict-en-def">• ${escHtml(d.definition)}</div>
-              ${d.example ? `<div class="dict-en-ex">“${escHtml(d.example)}”</div>` : ''}
-            `
-              )
-              .join('')}
-          </div>
-        `
-        )
-        .join('');
-
       const isPhrase = !data.isSingleWord;
       const phoneticLine = isViZh
         ? ''
         : [data.phonetic || data.pinyin || '', data.hanViet ? `Hán–Việt: ${data.hanViet}` : ''].filter(Boolean).join(' · ');
 
-      const mainCardHtml = data.viTranslation
-        ? isViZh
+      const mainCardHtml =
+        isViZh && data.viTranslation
           ? `<div class="dict-vi-main dict-zh-result">
                <div class="dict-zh-main-row">
                  <span class="dict-zh-hanzi">${escHtml(data.viTranslation)}</span>
                  ${data.pinyin ? `<span class="dict-zh-pinyin">${escHtml(data.pinyin)}</span>` : ''}
                </div>
              </div>`
-          : `<div class="dict-vi-main">
+          : !sensesHtml && data.viTranslation
+          ? `<div class="dict-vi-main">
                <div>${escHtml(data.viTranslation)}</div>
                ${data.literalTranslation ? `<div class="dict-literal-sub">Dịch sát chữ: ${escHtml(data.literalTranslation)}</div>` : ''}
              </div>`
-        : '';
+          : '';
 
       this.body.innerHTML = `
         <div class="dict-header-block">
@@ -737,18 +914,9 @@
 
         ${exprBannerHtml}
         ${mainCardHtml}
-        ${viDictHtml ? `<div class="dict-vi-list">${viDictHtml}</div>` : ''}
-        ${synAntHtml}
+        ${sensesHtml}
         ${collocHtml}
-
-        ${
-          enMeaningsHtml
-            ? `<details class="dict-en-details" ${!viDictHtml && !expr?.isExpression ? 'open' : ''}>
-                 <summary>Định nghĩa tiếng Anh &amp; ví dụ</summary>
-                 <div class="dict-en-wrap">${enMeaningsHtml}</div>
-               </details>`
-            : ''
-        }
+        ${synAntHtml}
 
         ${
           context

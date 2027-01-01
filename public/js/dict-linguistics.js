@@ -1041,8 +1041,238 @@
     return out.slice(0, 8);
   }
 
+  function normalizeTextNfc(str) {
+    const s = String(str || '').replace(/\s+/g, ' ').trim();
+    if (!s) return '';
+    return typeof s.normalize === 'function' ? s.normalize('NFC') : s;
+  }
+
+  function cleanExampleText(raw) {
+    let s = String(raw || '')
+      .replace(/<\/?b>/gi, '')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;|&apos;/gi, "'")
+      .replace(/&amp;/gi, '&')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!s) return '';
+    if (typeof s.normalize === 'function') s = s.normalize('NFC');
+    return s;
+  }
+
+  function formatViSenseText(raw) {
+    let s = normalizeTextNfc(raw);
+    if (!s) return '';
+    // Capitalize first letter cleanly without breaking acronyms
+    s = s.charAt(0).toUpperCase() + s.slice(1);
+    return s;
+  }
+
+  /**
+   * Selects up to `maxSenses` distinct English senses balanced across parts of speech,
+   * preferring senses that already have real usage examples, and pairing any remaining
+   * senses with unused fallback examples (e.g. from Google Translate `dt=ex`).
+   */
+  function selectTopEnglishSenses(enMeanings = [], mdMeanings = [], fallbackExamples = [], maxSenses = 5) {
+    const bucketsByPos = new Map();
+    const seenDefKeys = new Set();
+
+    const addGroup = (group) => {
+      if (!group || !Array.isArray(group.definitions)) return;
+      const pos = normalizeTextNfc(group.pos || group.posEn || '');
+      const posKey = (group.posEn || pos || 'other').toLowerCase();
+      if (!bucketsByPos.has(posKey)) bucketsByPos.set(posKey, []);
+      const bucket = bucketsByPos.get(posKey);
+
+      for (const d of group.definitions) {
+        const def = normalizeTextNfc(d?.definition || '');
+        if (!def) continue;
+        const key = `${posKey}::${def.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 44)}`;
+        if (seenDefKeys.has(key)) continue;
+        seenDefKeys.add(key);
+        bucket.push({
+          pos,
+          posEn: normalizeTextNfc(group.posEn || ''),
+          enDefinition: def,
+          example: cleanExampleText(d?.example || ''),
+        });
+      }
+    };
+
+    for (const m of enMeanings || []) addGroup(m);
+    for (const m of mdMeanings || []) addGroup(m);
+
+    // Within each POS bucket, prefer entries that have an example sentence first
+    for (const list of bucketsByPos.values()) {
+      list.sort((a, b) => Number(Boolean(b.example)) - Number(Boolean(a.example)));
+    }
+
+    // Round-robin across POS buckets so nouns, verbs, adjectives all get fair representation
+    const selected = [];
+    const queues = Array.from(bucketsByPos.values()).map((arr) => arr.slice());
+    let addedInPass = true;
+    while (selected.length < maxSenses && addedInPass) {
+      addedInPass = false;
+      for (const q of queues) {
+        if (q.length && selected.length < maxSenses) {
+          selected.push(q.shift());
+          addedInPass = true;
+        }
+      }
+    }
+
+    // Fill missing examples from fallbackExamples (e.g. Google `dt=ex`)
+    const usedEx = new Set(selected.map((s) => s.example.toLowerCase()).filter(Boolean));
+    const poolEx = (fallbackExamples || [])
+      .map(cleanExampleText)
+      .filter((ex) => ex.length >= 8 && !usedEx.has(ex.toLowerCase()));
+
+    for (const item of selected) {
+      if (!item.example && poolEx.length) {
+        const nextEx = poolEx.shift();
+        if (nextEx) {
+          item.example = nextEx;
+          usedEx.add(nextEx.toLowerCase());
+        }
+      }
+    }
+
+    return selected;
+  }
+
+  /**
+   * Builds canonical numbered Vietnamese senses with paired examples:
+   *   1. Nghĩa tiếng Việt 1 + ví dụ
+   *   2. Nghĩa tiếng Việt 2 + ví dụ
+   * Works identically for pre-enriched schema v3 results, legacy v2 caches,
+   * idioms/phrasal verbs, and vi-zh / zh-vi lookups.
+   */
+  function buildStructuredSenses(data = {}, { maxSenses = 5 } = {}) {
+    const out = [];
+    const seenMeaningKeys = new Set();
+    const usedExamples = new Set();
+
+    const poolExamples = (data.examples || [])
+      .map(cleanExampleText)
+      .filter((s) => s.length >= 6);
+
+    const claimFallbackExample = () => {
+      while (poolExamples.length) {
+        const cand = poolExamples.shift();
+        const k = cand.toLowerCase();
+        if (!usedExamples.has(k)) {
+          usedExamples.add(k);
+          return cand;
+        }
+      }
+      return '';
+    };
+
+    const pushSense = ({ pos = '', viMeaning = '', enDefinition = '', example = '', exampleVi = '', note = '' }) => {
+      if (out.length >= maxSenses) return;
+      const cleanVi = formatViSenseText(viMeaning);
+      const cleanEn = normalizeTextNfc(enDefinition);
+      const primary = cleanVi || cleanEn;
+      if (!primary) return;
+      const key = `${normalizeTextNfc(pos).toLowerCase()}::${primary.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '').slice(0, 48)}`;
+      if (seenMeaningKeys.has(key)) return;
+      seenMeaningKeys.add(key);
+
+      let cleanEx = cleanExampleText(example);
+      if (cleanEx) {
+        usedExamples.add(cleanEx.toLowerCase());
+      } else {
+        cleanEx = claimFallbackExample();
+      }
+
+      out.push({
+        index: out.length + 1,
+        pos: normalizeTextNfc(pos),
+        viMeaning: cleanVi,
+        enDefinition: cleanEn,
+        example: cleanEx,
+        exampleVi: normalizeTextNfc(exampleVi),
+        note: normalizeTextNfc(note),
+      });
+    };
+
+    const expr = data.expressionInfo || null;
+    if (expr && expr.isExpression && expr.viMeaning) {
+      const exprPos =
+        expr.type === 'idiom' || expr.type === 'chinese_idiom'
+          ? 'Thành ngữ'
+          : expr.type === 'phrasal_verb'
+          ? 'Cụm động từ'
+          : expr.type === 'collocation'
+          ? 'Cụm từ cố định'
+          : '';
+      pushSense({
+        pos: exprPos,
+        viMeaning: expr.viMeaning,
+        example: expr.example || '',
+        note: expr.separableNote || expr.literalNote || '',
+      });
+    }
+
+    // 1. Pre-enriched Vietnamese senses (schema v3)
+    if (Array.isArray(data.senses) && data.senses.length) {
+      for (const s of data.senses) {
+        pushSense({
+          pos: s.pos || '',
+          viMeaning: s.viMeaning || '',
+          enDefinition: s.enDefinition || '',
+          example: s.example || '',
+          exampleVi: s.exampleVi || '',
+          note: s.note || '',
+        });
+      }
+    }
+
+    // 2. Fallback from POS dictionary groups (`viDict`) when structured senses are empty
+    if (out.length === 0 || (out.length === 1 && expr?.isExpression && Array.isArray(data.viDict) && data.viDict.length)) {
+      for (const g of data.viDict || []) {
+        const terms = (g?.terms || []).map(normalizeTextNfc).filter(Boolean).slice(0, 5);
+        if (!terms.length) continue;
+        // Skip duplicating exact same Vietnamese meaning already added from expressionInfo
+        const joined = terms.join(', ');
+        pushSense({
+          pos: g.pos || '',
+          viMeaning: joined,
+          example: '',
+        });
+      }
+    }
+
+    // 3. Fallback from primary `viTranslation`
+    if (out.length === 0 && data.viTranslation) {
+      pushSense({
+        pos: '',
+        viMeaning: data.viTranslation,
+        example: expr?.example || '',
+        note: data.literalTranslation ? `Dịch sát chữ: ${data.literalTranslation}` : '',
+      });
+    }
+
+    // 4. Last-resort fallback from `enMeanings` if no Vietnamese text was available at all
+    if (out.length === 0 && Array.isArray(data.enMeanings) && data.enMeanings.length) {
+      const top = selectTopEnglishSenses(data.enMeanings, [], poolExamples, maxSenses);
+      for (const item of top) {
+        pushSense({
+          pos: item.pos,
+          viMeaning: '',
+          enDefinition: item.enDefinition,
+          example: item.example,
+        });
+      }
+    }
+
+    // Re-index cleanly 1..N
+    return out.map((item, idx) => ({ ...item, index: idx + 1 }));
+  }
+
   return {
-    DICT_SCHEMA_VERSION: 2,
+    DICT_SCHEMA_VERSION: 3,
     HANZI_RE,
     VI_DIACRITIC_RE,
     PHRASAL_VERBS,
@@ -1056,5 +1286,8 @@
     analyzeExpression,
     getCuratedWordCollocations,
     buildCollocationsFromDatamuse,
+    normalizeTextNfc,
+    selectTopEnglishSenses,
+    buildStructuredSenses,
   };
 });

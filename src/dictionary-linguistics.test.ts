@@ -127,3 +127,104 @@ test('UI, Reader multi-word swipe, and Service Worker hooks are wired for upgrad
   assert.ok(dictUiJs.includes('Đồng nghĩa'));
   assert.ok(dictUiJs.includes('Trái nghĩa'));
 });
+
+test('Structured dictionary senses number Vietnamese meanings with paired examples and NFC normalization', () => {
+  const top = ling.selectTopEnglishSenses(
+    [
+      {
+        pos: 'Danh từ',
+        posEn: 'noun',
+        definitions: [
+          { definition: 'a written or spoken report of an event.', example: 'He gave a clear account of the crime.' },
+          { definition: 'a bank arrangement for money.', example: '' },
+        ],
+      },
+      {
+        pos: 'Động từ',
+        posEn: 'verb',
+        definitions: [
+          { definition: 'consider or regard in a specified way.', example: 'Her visit was accounted a success.' },
+        ],
+      },
+    ],
+    [],
+    ['I need to check my <b>account</b> at the bank.'],
+    4
+  );
+
+  // Round-robin picks noun #1, verb #1, noun #2 (and pairs unused dt=ex example into noun #2)
+  assert.equal(top.length, 3);
+  assert.equal(top[0].posEn, 'noun');
+  assert.equal(top[1].posEn, 'verb');
+  assert.equal(top[2].posEn, 'noun');
+  assert.equal(top[2].example, 'I need to check my account at the bank.');
+
+  // Pre-enriched schema v3 senses keep exact 1., 2. numbering + examples + Vietnamese translations
+  const numbered = ling.buildStructuredSenses({
+    viTranslation: 'tài khoản',
+    senses: [
+      {
+        pos: 'Danh từ',
+        viMeaning: 'bản tường thuật về một sự kiện',
+        enDefinition: 'a written or spoken report of an event.',
+        example: 'He gave a clear account of the crime.',
+        exampleVi: 'Anh ấy đã tường thuật rõ ràng về vụ án.',
+      },
+      {
+        pos: 'Động từ',
+        viMeaning: 'coi như, xem như',
+        enDefinition: 'consider or regard in a specified way.',
+        example: 'Her visit was accounted a success.',
+        exampleVi: 'Chuyến thăm của cô ấy được xem là thành công.',
+      },
+    ],
+  });
+
+  assert.equal(numbered.length, 2);
+  assert.equal(numbered[0].index, 1);
+  assert.equal(numbered[0].viMeaning, 'Bản tường thuật về một sự kiện');
+  assert.equal(numbered[0].example, 'He gave a clear account of the crime.');
+  assert.equal(numbered[0].exampleVi, 'Anh ấy đã tường thuật rõ ràng về vụ án.');
+  assert.equal(numbered[1].index, 2);
+  assert.equal(numbered[1].viMeaning, 'Coi như, xem như');
+
+  // Legacy / viDict fallback builds numbered NFC-normalized Vietnamese senses with dt=ex examples
+  const fallback = ling.buildStructuredSenses({
+    viTranslation: 'cắt nghĩa',
+    viDict: [
+      { pos: 'Động từ', terms: ['xem như', 'ca\u0306\u0301t nghi\u0303a'] },
+      { pos: 'Danh từ', terms: ['tài khoản', 'bản kê'] },
+    ],
+    examples: ['Check my <b>account</b> balance.', 'Money was of no <b>account</b>.'],
+  });
+  assert.equal(fallback.length, 2);
+  assert.equal(fallback[0].index, 1);
+  assert.equal(fallback[0].viMeaning, 'Xem như, cắt nghĩa');
+  assert.equal(fallback[0].example, 'Check my account balance.');
+  assert.equal(fallback[1].index, 2);
+  assert.equal(fallback[1].viMeaning, 'Tài khoản, bản kê');
+  assert.equal(fallback[1].example, 'Money was of no account.');
+});
+
+test('Dictionary UI renders strict section order: numbered Vietnamese meanings+examples > Collocation > Synonyms/Antonyms', () => {
+  const dictUiJs = fs.readFileSync(path.join(rootDir, 'public/js/dictionary-ui.js'), 'utf8');
+  const swJs = fs.readFileSync(path.join(rootDir, 'public/sw.js'), 'utf8');
+
+  const tplStart = dictUiJs.lastIndexOf('this.body.innerHTML = `');
+  assert.ok(tplStart > 0);
+  const renderTpl = dictUiJs.slice(tplStart, tplStart + 2600);
+
+  const meaningsPos = renderTpl.indexOf('${sensesHtml}');
+  const collocPos = renderTpl.indexOf('${collocHtml}');
+  const synAntPos = renderTpl.indexOf('${synAntHtml}');
+
+  assert.ok(meaningsPos > 0, 'Expected ${sensesHtml} in dictionary render template');
+  assert.ok(collocPos > meaningsPos, 'Collocation must render AFTER numbered Vietnamese meanings & examples');
+  assert.ok(synAntPos > collocPos, 'Synonyms & Antonyms must render AFTER Collocation');
+
+  assert.match(dictUiJs, /const DICT_CLIENT_SCHEMA = 3;/);
+  assert.match(dictUiJs, /data-dict-section="meanings"/);
+  assert.match(dictUiJs, /data-dict-section="collocations"/);
+  assert.match(dictUiJs, /data-dict-section="syn-ant"/);
+  assert.match(swJs, /paperink-shell-v60/);
+});
