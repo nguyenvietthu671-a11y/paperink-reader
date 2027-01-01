@@ -328,7 +328,10 @@
       // 3. Single book file arrived
       if (data.type === 'BOOK_FILE' && data.bookId && data.buffer) {
         const req = this.pendingBookRequests.get(data.bookId);
-        const epubBlob = new Blob([data.buffer], { type: 'application/epub+zip' });
+        const mime = window.PaperInkMobiAzw3?.getBookMimeType
+          ? window.PaperInkMobiAzw3.getBookMimeType(data.fileName)
+          : 'application/epub+zip';
+        const epubBlob = new Blob([data.buffer], { type: mime });
         if (req) {
           clearTimeout(req.timer);
           this.pendingBookRequests.delete(data.bookId);
@@ -356,12 +359,21 @@
       }
 
       if (data.type === 'BATCH_ITEM' && data.buffer) {
-        const epubBlob = new Blob([data.buffer], { type: 'application/epub+zip' });
+        const mime = window.PaperInkMobiAzw3?.getBookMimeType
+          ? window.PaperInkMobiAzw3.getBookMimeType(data.fileName)
+          : 'application/epub+zip';
+        const epubBlob = new Blob([data.buffer], { type: mime });
         const existing = this.app.serverBooks.find((b) => b.id === data.bookId);
         const rec = {
           id: data.bookId,
           title: data.title || existing?.title || 'Untitled',
           author: existing?.author || 'Unknown Author',
+          format:
+            existing?.format ||
+            (window.PaperInkMobiAzw3?.getExtensionFormat
+              ? window.PaperInkMobiAzw3.getExtensionFormat(data.fileName)
+              : '') ||
+            'epub',
           series: existing?.series || '',
           seriesIndex: existing?.seriesIndex ?? null,
           genres: existing?.genres || [],

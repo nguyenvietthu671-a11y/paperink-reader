@@ -92,6 +92,7 @@
             description: v.description || '',
             language: v.language || 'en',
             fileName: v.fileName || '',
+            format: v.format || '',
             size: v.size || (v.epubBlob ? v.epubBlob.size : 0),
             savedAt: v.savedAt || Date.now(),
             isLocalImport: Boolean(v.isLocalImport),

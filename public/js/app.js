@@ -2809,6 +2809,23 @@
       return merged;
     }
 
+    getBookFormat(book) {
+      if (!book) return 'epub';
+      const explicit = String(book.format || '').trim().toLowerCase();
+      if (explicit === 'pdf' || explicit === 'azw3' || explicit === 'mobi' || explicit === 'epub') {
+        return explicit;
+      }
+      const m = String(book.fileName || '').match(/\.(epub|pdf|azw3|mobi)$/i);
+      return m ? m[1].toLowerCase() : 'epub';
+    }
+
+    renderFormatBadge(book, inline = false) {
+      const fmt = this.getBookFormat(book);
+      if (fmt === 'epub') return '';
+      const label = fmt.toUpperCase();
+      return `<span class="book-format-badge ${inline ? 'inline-fmt-badge ' : ''}fmt-${fmt}" title="Định dạng ${label}">${label}</span>`;
+    }
+
     getMergedBooks() {
       const map = new Map();
       for (const b of this.serverBooks) {
@@ -2818,6 +2835,7 @@
           b.id,
           this.applyMetaOverrideToBook({
             ...b,
+            format: this.getBookFormat(b),
             description: b.description || '',
             genres: Array.isArray(b.genres) && b.genres.length ? b.genres : ['General Fiction'],
             tags: Array.isArray(b.tags) ? b.tags : [],
@@ -2841,6 +2859,7 @@
               id: off.id,
               title: off.title,
               author: off.author,
+              format: this.getBookFormat(off),
               series: off.series || '',
               seriesIndex: off.seriesIndex ?? null,
               subSeries: off.subSeries || '',
@@ -4277,16 +4296,16 @@
             }</p>
             <p class="muted-text">${
               isOnlineEmpty
-                ? 'Chạy start-paperink.bat trên máy tính rồi kết nối đồng bộ để đọc toàn bộ kho EPUB trực tuyến không tốn bộ nhớ máy.'
+                ? 'Chạy start-paperink.bat trên máy tính rồi kết nối đồng bộ để đọc toàn bộ kho sách trực tuyến không tốn bộ nhớ máy.'
                 : this.searchQuery
                 ? 'Thử tìm bằng tên tác giả, thể loại hoặc bộ truyện khác.'
-                : 'Chọn file .EPUB trên điện thoại/máy tính (hoặc kéo thả vào đây) để tự động xếp lên kệ gỗ 3D.'
+                : 'Chọn file .EPUB, .PDF, .AZW3 hoặc .MOBI trên điện thoại/máy tính (hoặc kéo thả vào đây) để tự động xếp lên kệ gỗ 3D.'
             }</p>
             ${
               isOnlineEmpty
                 ? `<div style="margin-top:16px"><button class="apple-pill-btn" data-open-sync="1" type="button">Kết nối &amp; Đồng bộ PC</button></div>`
                 : !this.searchQuery
-                ? `<div style="margin-top:16px"><button class="apple-pill-btn" data-trigger-import="1" type="button">${ICONS.plus}<span>Thêm sách .EPUB từ máy</span></button></div>`
+                ? `<div style="margin-top:16px"><button class="apple-pill-btn" data-trigger-import="1" type="button">${ICONS.plus}<span>Thêm sách từ máy</span></button></div>`
                 : ''
             }
           </div>
@@ -4702,6 +4721,7 @@
             <div class="shelf-book-cover">
               ${this.renderCoverMarkup(book)}
               ${idxBadge}
+              ${this.renderFormatBadge(book)}
               ${moreInfoBtn}
               ${offlineIndicator}
               ${selectBadge}
@@ -4738,6 +4758,7 @@
           <div class="book-cover-wrap">
             ${this.renderCoverMarkup(book)}
             ${idxBadge}
+            ${this.renderFormatBadge(book)}
             ${moreInfoBtn}
             ${offlineIndicator}
             ${selectBadge}
@@ -4776,6 +4797,7 @@
             }${escHtml(book.title)}</div>
             <div class="book-row-author">${escHtml(book.author)}${book.series ? ` · ${escHtml(book.series)}` : ''}</div>
             <div class="book-row-sub">
+              ${this.renderFormatBadge(book, true)}
               ${offlineBadge}
               ${pct > 0 ? `<span class="pct-pill tabular">${pct}%</span>` : ''}
               <span class="tabular">${formatBytes(book.size)}</span>
@@ -6200,11 +6222,19 @@
             if (cRes.ok) coverBlob = await cRes.blob();
           } catch (_) {}
         }
+        if (!coverBlob && this.getBookFormat(book) === 'pdf') {
+          try {
+            const tmpParsed = await window.PaperInkEpub.loadFromBlob(epubBlob, book.fileName || '', { metaOnly: true });
+            coverBlob = await tmpParsed.getCoverBlob();
+            tmpParsed.destroy();
+          } catch (_) {}
+        }
 
         await window.PaperInkDB.saveOfflineBook({
           id: book.id,
           title: book.title,
           author: book.author,
+          format: this.getBookFormat(book),
           series: book.series || '',
           seriesIndex: book.seriesIndex ?? null,
           genres: Array.isArray(book.genres) ? book.genres : [],
@@ -6271,13 +6301,14 @@
               id: book.id,
               title: book.title,
               author: book.author,
+              format: this.getBookFormat(book),
               series: book.series || '',
               seriesIndex: book.seriesIndex ?? null,
               genres: Array.isArray(book.genres) ? book.genres : [],
               tags: Array.isArray(book.tags) ? book.tags : [],
               description: book.description || '',
               language: book.language || 'en',
-              fileName: book.fileName || `${book.id}.epub`,
+              fileName: book.fileName || `${book.id}.${this.getBookFormat(book)}`,
               size: epubBlob.size,
               savedAt: Date.now(),
               isLocalImport: false,
@@ -6303,6 +6334,7 @@
               id: book.id,
               title: book.title,
               author: book.author,
+              format: this.getBookFormat(book),
               series: book.series || '',
               seriesIndex: book.seriesIndex ?? null,
               genres: Array.isArray(book.genres) ? book.genres : [],
@@ -6326,10 +6358,15 @@
         await this.reader.openBook(book, epubBlob, savedProgress);
       } catch (err) {
         console.error(err);
+        const fmtLabel = this.getBookFormat(book).toUpperCase();
         this.toast(
-          this.isOnlineToServer
-            ? 'Không mở được file EPUB này.'
-            : 'Sách chưa lưu Offline — hãy nhập file .EPUB trực tiếp từ máy.'
+          err?.isDrmError
+            ? err.message
+            : this.isOnlineToServer
+            ? err?.message && err.message.length < 140
+              ? err.message
+              : `Không mở được tệp ${fmtLabel} này.`
+            : `Sách chưa lưu Offline — hãy nhập tệp .EPUB / .PDF / .AZW3 / .MOBI trực tiếp từ máy.`
         );
         document.getElementById('library-view')?.classList.remove('hidden');
       }
@@ -6996,10 +7033,10 @@
         await this.yieldToPaint();
       }
 
-      const validFiles = rawFiles.filter((f) => f && /\.epub$/i.test(f.name));
+      const validFiles = rawFiles.filter((f) => f && /\.(epub|pdf|azw3|mobi)$/i.test(f.name));
       if (!validFiles.length) {
         if (!reuseModal) this.closeLibraryProgressModal();
-        if (!silentSummary) this.toast('Vui lòng chọn tệp .epub hợp lệ');
+        if (!silentSummary) this.toast('Chọn tệp .epub, .pdf, .azw3 hoặc .mobi hợp lệ');
         return { addedCount: 0, addedBooks: [], skippedDuplicates: 0 };
       }
 
@@ -7007,12 +7044,12 @@
       const totalFiles = validFiles.length;
       if (!reuseModal) {
         this.updateLibraryProgressModal({
-          statusText: `Đang kiểm tra trùng lặp (${totalFiles} tệp EPUB)…`,
+          statusText: `Đang kiểm tra trùng lặp (${totalFiles} tệp sách)…`,
           total: totalFiles,
         });
       }
 
-      // Build lightweight dedup index directly from raw server + offline catalogs (avoids heavy full getMergedBooks() stall!)
+      // Lightweight dedup index from raw catalogs (no full getMergedBooks() stall)
       const dedupIdx = this.buildFastCatalogDedupIndex();
       let skippedDuplicates = 0;
 
@@ -7044,11 +7081,11 @@
             total: totalFiles,
             statusText: `Không có sách mới (${skippedDuplicates} bản trùng)`,
             currentFile: '',
-            summaryNote: `Đã bỏ qua ${skippedDuplicates} cuốn EPUB trùng — Tất cả đã có sẵn trên kệ sách của bạn.`,
+            summaryNote: `Đã bỏ qua ${skippedDuplicates} cuốn sách trùng — Tất cả đã có sẵn trên kệ sách của bạn.`,
           });
         }
         if (!silentSummary) {
-          this.toast(`Bỏ qua ${skippedDuplicates} cuốn EPUB trùng — Đã có sẵn trong thư viện!`);
+          this.toast(`Bỏ qua ${skippedDuplicates} cuốn sách trùng — Đã có sẵn trong thư viện!`);
         }
         return { addedCount: 0, addedBooks: [], skippedDuplicates };
       }
@@ -7076,10 +7113,13 @@
               percent: Math.max(4, Math.round((processed / totalFiles) * 58)),
             });
             try {
+              const uploadMime = window.PaperInkMobiAzw3?.getBookMimeType
+                ? window.PaperInkMobiAzw3.getBookMimeType(file.name)
+                : 'application/octet-stream';
               const res = await fetch(this.apiUrl('/api/books/upload?deferScan=1&lite=1'), {
                 method: 'POST',
                 headers: {
-                  'Content-Type': 'application/epub+zip',
+                  'Content-Type': uploadMime,
                   'X-Filename': encodeURIComponent(file.name),
                 },
                 body: file,
@@ -7165,7 +7205,7 @@
                     ? `Không có sách mới — Đã bỏ qua ${skippedDuplicates} bản trùng có sẵn trên kệ.`
                     : uploadErrors > 0
                     ? `Có ${uploadErrors} tệp không tải lên được máy chủ.`
-                    : 'Không tìm thấy tệp EPUB hợp lệ.',
+                    : 'Không tìm thấy tệp EPUB, PDF, AZW3 hoặc MOBI hợp lệ.',
               });
             }
           }
@@ -7195,8 +7235,9 @@
           let parsed = null;
           try {
             parsed = await window.PaperInkEpub.loadFromBlob(file, file.name, { metaOnly: true });
-            const rawTitle = (parsed.meta?.title || '').trim() || file.name.replace(/\.epub$/i, '').replace(/[_]+/g, ' ');
+            const rawTitle = (parsed.meta?.title || '').trim() || file.name.replace(/\.(epub|pdf|azw3|mobi)$/i, '').replace(/[_]+/g, ' ');
             const rawAuthor = (parsed.meta?.author || '').trim() || 'Unknown Author';
+            const bookFormat = parsed.format || this.getBookFormat({ fileName: file.name });
 
             const candObj = {
               title: rawTitle,
@@ -7231,6 +7272,7 @@
               id,
               title: candObj.title,
               author: candObj.author,
+              format: bookFormat,
               series: candObj.series,
               seriesIndex: candObj.seriesIndex,
               genres: Array.isArray(parsed.meta?.genres) ? parsed.meta.genres : [],
@@ -7293,12 +7335,12 @@
             added: 0,
             skipped: skippedDuplicates,
             total: totalFiles,
-            statusText: skippedDuplicates > 0 ? `Bỏ qua ${skippedDuplicates} bản trùng` : 'Không thêm được tệp EPUB nào',
+            statusText: skippedDuplicates > 0 ? `Bỏ qua ${skippedDuplicates} bản trùng` : 'Không thêm được tệp sách nào',
             currentFile: '',
             summaryNote:
               skippedDuplicates > 0
                 ? `Không có sách mới — Đã bỏ qua ${skippedDuplicates} bản trùng có sẵn trên kệ.`
-                : 'Vui lòng chọn tệp .epub hợp lệ.',
+                : 'Vui lòng chọn tệp .epub, .pdf, .azw3 hoặc .mobi hợp lệ.',
           });
         }
       }
@@ -7310,10 +7352,11 @@
       const files = [];
       if (!dirHandle || depth > maxDepth || typeof dirHandle.values !== 'function') return files;
       const skipNames = new Set(['node_modules', '.git', '.gemini', 'appdata', 'paperink-reader']);
+      const supportedRe = window.PaperInkMobiAzw3?.SUPPORTED_BOOK_EXT_RE || /\.(epub|pdf|azw3|mobi)$/i;
       try {
         for await (const entry of dirHandle.values()) {
           if (!entry || !entry.name) continue;
-          if (entry.kind === 'file' && /\.epub$/i.test(entry.name)) {
+          if (entry.kind === 'file' && supportedRe.test(entry.name)) {
             try {
               const f = await entry.getFile();
               if (f) {
@@ -7383,7 +7426,7 @@
         stage: 1,
         title: 'Đang cập nhật thư viện sách',
         subtitle: 'Giai đoạn 1: Quét & thêm nhanh sách mới trước khi phân loại',
-        statusText: 'Đang quét các thư mục chứa sách EPUB…',
+        statusText: 'Đang quét các thư mục chứa sách (EPUB, PDF, AZW3, MOBI)…',
         currentFile: '',
         percent: 0,
         indeterminate: true,
@@ -7523,7 +7566,7 @@
                 this.updateLibraryProgressModal({
                   stage: 1,
                   indeterminate: true,
-                  statusText: `Đang quét thư mục thiết bị (đã thấy ${found} tệp EPUB)…`,
+                  statusText: `Đang quét thư mục thiết bị (đã thấy ${found} tệp sách)…`,
                   currentFile: fileName,
                   total: found,
                 });
@@ -8805,8 +8848,8 @@
         body.innerHTML = `
           <div class="random-empty-state">
             <h3>Thư viện đang trống</h3>
-            <p>Hãy thêm tệp .EPUB vào kệ sách để PaperInk gợi ý ngẫu nhiên bộ truyện hoặc tác phẩm độc lập cho bạn.</p>
-            <button class="apple-pill-btn small" data-trigger-import="1" type="button">Thêm sách EPUB</button>
+            <p>Hãy thêm tệp .EPUB, .PDF, .AZW3 hoặc .MOBI vào kệ sách để PaperInk gợi ý ngẫu nhiên bộ truyện hoặc tác phẩm độc lập cho bạn.</p>
+            <button class="apple-pill-btn small" data-trigger-import="1" type="button">Thêm sách</button>
           </div>
         `;
         if (primaryBtn) {
@@ -9867,7 +9910,7 @@
         if (picked.length) {
           const res = await this.importLocalEpubFiles(picked, { silentSummary: false });
           if (res && res.addedCount === 0 && res.skippedDuplicates === 0) {
-            this.toast('Không tìm thấy tệp .epub nào trong thư mục đã chọn');
+            this.toast('Không tìm thấy tệp .epub, .pdf, .azw3 hoặc .mobi nào trong thư mục đã chọn');
           }
         }
       });

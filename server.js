@@ -13,6 +13,7 @@ const { AuthManager } = require('./lib/auth');
 const { GoodreadsService, canonicalSeriesKey } = require('./lib/goodreads');
 const { TranslatorService } = require('./lib/translator');
 const viProse = require('./public/js/vi-prose-polisher');
+const mobiAzw3Parser = require('./public/js/mobi-azw3-parser');
 
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -53,6 +54,12 @@ const MIME_TYPES = {
   '.woff2': 'font/woff2',
   '.woff': 'font/woff',
   '.ttf': 'font/ttf',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.wasm': 'application/wasm',
+  '.epub': 'application/epub+zip',
+  '.pdf': 'application/pdf',
+  '.azw3': 'application/vnd.amazon.ebook',
+  '.mobi': 'application/x-mobipocket-ebook',
 };
 
 function getLanIPs() {
@@ -138,14 +145,14 @@ function readRawBody(req, maxBytes = 150 * 1024 * 1024) {
   });
 }
 
-function sanitizeEpubFileName(rawName) {
-  let name = String(rawName || 'book.epub');
+function sanitizeBookFileName(rawName, fallbackExt = '.epub') {
+  let name = String(rawName || `book${fallbackExt}`);
   try {
     name = decodeURIComponent(name);
   } catch (_) {}
   name = path.basename(name).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim();
-  if (!name) name = `book_${Date.now()}.epub`;
-  if (!/\.epub$/i.test(name)) name += '.epub';
+  if (!name) name = `book_${Date.now()}${fallbackExt}`;
+  if (!mobiAzw3Parser.SUPPORTED_BOOK_EXT_RE.test(name)) name += fallbackExt;
   return name;
 }
 
@@ -185,11 +192,11 @@ async function main() {
     goodreads.init(),
   ]);
 
-  // Watch PC books folder so newly copied/downloaded EPUBs auto-sync into Online library
+  // Watch PC books folder so newly copied/downloaded EPUB/PDF/AZW3/MOBI books auto-sync into Online library
   let watchTimer = null;
   try {
     fs.watch(BOOKS_DIR, { persistent: false }, (_eventType, fileName) => {
-      if (fileName && !/\.epub$/i.test(String(fileName))) return;
+      if (fileName && !mobiAzw3Parser.SUPPORTED_BOOK_EXT_RE.test(String(fileName))) return;
       clearTimeout(watchTimer);
       watchTimer = setTimeout(() => {
         library.scan().catch((err) => console.error('[PaperInk] Auto-rescan error:', err));
@@ -962,18 +969,20 @@ async function main() {
         return;
       }
 
-      // API: Upload EPUB directly into PC Online library folder (with strict anti-duplicate check!)
+      // API: Upload EPUB / PDF / AZW3 / MOBI directly into PC Online library folder (with strict anti-duplicate check!)
       if (req.method === 'POST' && pathname === '/api/books/upload') {
         const rawHeaderName =
           req.headers['x-filename'] || req.headers['x-file-name'] || urlObj.searchParams.get('filename') || '';
-        const safeName = sanitizeEpubFileName(rawHeaderName);
         const buf = await readRawBody(req);
-        if (!buf || buf.length < 32 || buf[0] !== 0x50 || buf[1] !== 0x4b) {
-          sendJson(res, 400, { error: 'Invalid EPUB file' });
+        if (!mobiAzw3Parser.isValidBookBuffer(buf, rawHeaderName)) {
+          sendJson(res, 400, { error: 'Invalid book file (supported: EPUB, PDF, AZW3, MOBI)' });
           return;
         }
+        const detectedFmt = mobiAzw3Parser.detectBookFormat(buf, rawHeaderName) || 'epub';
+        const safeName = sanitizeBookFileName(rawHeaderName, `.${detectedFmt}`);
+        const tmpExt = path.extname(safeName).toLowerCase() || `.${detectedFmt}`;
 
-        const tmpPath = path.join(DATA_DIR, `.upload_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.epub`);
+        const tmpPath = path.join(DATA_DIR, `.upload_${Date.now()}_${Math.random().toString(36).slice(2, 7)}${tmpExt}`);
         await fsp.writeFile(tmpPath, buf);
 
         try {
@@ -1094,7 +1103,7 @@ async function main() {
           return;
         }
         res.writeHead(200, {
-          'Content-Type': 'application/epub+zip',
+          'Content-Type': mobiAzw3Parser.getBookMimeType(book.fileName || book.format || 'epub'),
           'Content-Length': stat.size,
           ETag: etag,
           'Cache-Control': 'private, max-age=86400',

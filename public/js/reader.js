@@ -1081,7 +1081,10 @@
       this.scrubber?.addEventListener('input', () => {
         if (!this.epub) return;
         const val = parseFloat(this.scrubber.value);
-        if (this.isScrollMode()) {
+        if (this.epub.isPdf) {
+          const p = Math.max(0, Math.min(this.epub.spine.length - 1, Math.round(val)));
+          this.scrubberLabel.textContent = `Trang ${p + 1} / ${this.epub.spine.length}`;
+        } else if (this.isScrollMode()) {
           this.scrubberLabel.textContent = `${Math.round(val)}% chương này`;
         } else {
           const p = Math.max(0, Math.min(this.totalPages - 1, Math.round(val)));
@@ -1093,7 +1096,10 @@
         if (!this.epub) return;
         this.recordJumpPoint();
         const val = parseFloat(this.scrubber.value);
-        if (this.isScrollMode()) {
+        if (this.epub.isPdf) {
+          const targetIdx = Math.max(0, Math.min(this.epub.spine.length - 1, Math.round(val)));
+          this.goToChapter(targetIdx, 0);
+        } else if (this.isScrollMode()) {
           const maxScroll = Math.max(0, this.maskEl.scrollHeight - this.maskEl.clientHeight);
           this.maskEl.scrollTop = (val / 100) * maxScroll;
           this.updateProgressUI();
@@ -1241,7 +1247,9 @@
         this.microBookTitle.textContent = bookMeta.title || '';
         this.setHudVisible(false);
 
-        this.epub = await window.PaperInkEpub.loadFromBlob(epubBlob);
+        this.epub = await window.PaperInkEpub.loadFromBlob(epubBlob, bookMeta.fileName || '');
+        this.stageEl?.classList.toggle('is-pdf-mode', Boolean(this.epub?.isPdf));
+        this.viewEl?.classList.toggle('is-pdf-mode', Boolean(this.epub?.isPdf));
 
         // Restore saved reading position (exact chapter + exact page / progress ratio)
         let startChap = 0;
@@ -1335,6 +1343,8 @@
       this.previousJumpPos = null;
       this.undoJumpBtn?.classList.add('hidden');
       this.contentEl.innerHTML = '';
+      this.stageEl?.classList.remove('is-pdf-mode');
+      this.viewEl?.classList.remove('is-pdf-mode');
       this.viewEl.classList.add('hidden');
     }
 
@@ -1387,7 +1397,9 @@
         meta: {
           chapterIndex: this.chapterIndex,
           chapterTitle: chap?.title || `Chương ${this.chapterIndex + 1}`,
-          pageLabel: this.isScrollMode()
+          pageLabel: this.epub.isPdf
+            ? `Trang ${this.chapterIndex + 1}/${this.epub.spine.length}`
+            : this.isScrollMode()
             ? 'Cuộn dọc'
             : `Trang ${this.currentPage + 1}/${this.totalPages}`,
           progressRatio: this.getChapterRatio(),
@@ -1509,6 +1521,16 @@
       this.contentEl.style.setProperty('--page-w', `${this.pageW}px`);
       this.contentEl.style.setProperty('--page-h', `${this.pageH}px`);
       this.contentEl.style.setProperty('--page-gap', `${this.pageGap}px`);
+
+      if (this.epub.isPdf) {
+        this.totalPages = 1;
+        this.currentPage = 0;
+        this.contentEl.style.transform = 'translate3d(0, 0, 0)';
+        requestAnimationFrame(() => this.contentEl.classList.remove('no-turn-anim'));
+        this.updateProgressUI();
+        this.notifyPageChanged();
+        return;
+      }
 
       const stride = this.pageW + this.pageGap;
       const totalWidth = this.contentEl.scrollWidth;
@@ -1656,7 +1678,7 @@
             this.curlStage.classList.add('chapter-boundary');
             if (this.curlUnderVeil) {
               this.curlUnderVeil.innerHTML = `<div class="curl-boundary-hint">${
-                hasNeighborChapter ? 'Chương tiếp theo' : 'Cuối sách'
+                hasNeighborChapter ? (this.epub?.isPdf ? 'Trang tiếp theo' : 'Chương tiếp theo') : 'Cuối sách'
               }</div>`;
             }
           }
@@ -1667,7 +1689,7 @@
           if (canStepInChapter) {
             turningPageIdx = targetPage;
           } else {
-            boundaryLabel = hasNeighborChapter ? 'Chương trước' : 'Đầu sách';
+            boundaryLabel = hasNeighborChapter ? (this.epub?.isPdf ? 'Trang trước' : 'Chương trước') : 'Đầu sách';
           }
         }
 
@@ -2204,7 +2226,9 @@
       const bookPct = this.epub.getBookPercent(this.chapterIndex, ratio);
       const minsLeft = this.epub.getEstimatedMinutesLeft(this.chapterIndex, ratio);
 
-      if (this.isScrollMode()) {
+      if (this.epub.isPdf) {
+        this.microPageInfo.textContent = `Trang ${this.chapterIndex + 1} / ${this.epub.spine.length}`;
+      } else if (this.isScrollMode()) {
         this.microPageInfo.textContent = `Chương ${this.chapterIndex + 1} / ${this.epub.spine.length}`;
       } else {
         this.microPageInfo.textContent = `Trang ${this.currentPage + 1} / ${this.totalPages}`;
@@ -2220,7 +2244,12 @@
 
     updateScrubber() {
       if (!this.epub || !this.scrubber) return;
-      if (this.isScrollMode()) {
+      if (this.epub.isPdf) {
+        this.scrubber.min = '0';
+        this.scrubber.max = String(Math.max(0, this.epub.spine.length - 1));
+        this.scrubber.value = String(this.chapterIndex);
+        this.scrubberLabel.textContent = `Trang ${this.chapterIndex + 1} / ${this.epub.spine.length}`;
+      } else if (this.isScrollMode()) {
         const pct = Math.round(this.getChapterRatio() * 100);
         this.scrubber.min = '0';
         this.scrubber.max = '100';

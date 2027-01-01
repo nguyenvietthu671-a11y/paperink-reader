@@ -1396,7 +1396,7 @@
       isInDeathSeriesAlias(rawSeries) ||
       ((hasRobbAuthor || hasNoraAuthor) && (/\bin\s+death\b/i.test(rawSeries) || /\beve\s+dallas\b/i.test(rawSeries)));
     const titleLookup = normalizeInDeathTitleLookup(rawTitle);
-    const fileStem = rawFile.replace(/\.epub$/i, '').split(' -- ')[0].replace(/^_?OceanofPDF\.com_/i, '').replace(/_/g, ' ');
+    const fileStem = rawFile.replace(/\.(epub|pdf|azw3|mobi)$/i, '').split(' -- ')[0].replace(/^_?OceanofPDF\.com_/i, '').replace(/_/g, ' ');
     const fileLookup = normalizeInDeathTitleLookup(fileStem);
 
     let matchedInDeathKey = null;
@@ -1638,7 +1638,7 @@
   }
 
   function extractVolumeIndexHint(title = '', fileName = '', description = '', series = '') {
-    const cleanFile = normalizeVolumeDecimals(decodeEntities(String(fileName || '')).replace(/\.epub$/i, ''))
+    const cleanFile = normalizeVolumeDecimals(decodeEntities(String(fileName || '')).replace(/\.(epub|pdf|azw3|mobi)$/i, ''))
       .replace(/^_?OceanofPDF\.com_/i, '')
       .replace(/\s*\((?:z-library|z-lib|1lib)[^)]*\)/gi, '')
       .replace(/\s*--\s*Anna[’']?s Archive.*$/i, '')
@@ -1709,7 +1709,7 @@
     let cleanTitle = normalizeVolumeDecimals(decodeEntities(String(title || ''))).trim();
 
     const stripNoiseFromFile = (fn) =>
-      normalizeVolumeDecimals(decodeEntities(String(fn || '')).replace(/\.epub$/i, ''))
+      normalizeVolumeDecimals(decodeEntities(String(fn || '')).replace(/\.(epub|pdf|azw3|mobi)$/i, ''))
         .replace(/^_?OceanofPDF\.com_/i, '')
         .replace(/\s*\((?:z-library|z-lib|1lib)[^)]*\)/gi, '')
         .replace(/\s*--\s*Anna[’']?s Archive.*$/i, '')
@@ -2037,12 +2037,12 @@
   }
 
   function parseFilenameMeta(fileName) {
-    let base = normalizeVolumeDecimals(decodeEntities(String(fileName || '')).replace(/\.epub$/i, ''));
+    let base = normalizeVolumeDecimals(decodeEntities(String(fileName || '')).replace(/\.(epub|pdf|azw3|mobi)$/i, ''));
     base = base.replace(/^_?OceanofPDF\.com_/i, '');
     base = base.replace(/^Novels20\d{2}-/i, '');
     base = base.replace(/\s*\((?:z-library|z-lib|1lib)[^)]*\)/gi, '');
     base = base.replace(/\s*--\s*Anna[’']?s Archive.*$/i, '');
-    base = base.replace(/\s*\[(?:epub|ebook[^\]]*|retail|v\d+|converted)\]\s*/gi, ' ').trim();
+    base = base.replace(/\s*\[(?:epub|pdf|azw3|mobi|kf8|ebook[^\]]*|retail|v\d+|converted)\]\s*/gi, ' ').trim();
     // Strip trailing Windows duplicate counter like " (1)" ONLY when preceded by another paren or author
     base = base.replace(/(\))\s*\(\d\)$/, '$1').trim();
 
@@ -4232,7 +4232,7 @@
       }
       if (!b.series) {
         // Generalized cross-catalog inference: match known series of the same author mentioned in fileName or description!
-        const cleanFn = decodeEntities(String(b.fileName || '')).replace(/\.epub$/i, '').replace(/_/g, ' ');
+        const cleanFn = decodeEntities(String(b.fileName || '')).replace(/\.(epub|pdf|azw3|mobi)$/i, '').replace(/_/g, ' ');
         const descText = decodeEntities(String(b.description || ''));
         for (const sName of known) {
           const core = simplifySeriesCore(sName);
@@ -4380,7 +4380,7 @@
   }
 
   function normalizeEpubStem(fileName) {
-    let s = String(fileName || '').replace(/\.epub$/i, '').trim();
+    let s = String(fileName || '').replace(/\.(epub|pdf|azw3|mobi)$/i, '').trim();
     if (!s) return '';
     s = s
       .replace(/^_?oceanofpdf\.com_/i, '')
@@ -4425,7 +4425,7 @@
     if (b.goodreadsRating) score += 35;
     if ((b.description || '').length >= 160) score += 25;
     if (b.series && b.seriesIndex != null) score += 15;
-    if (!/\(\d+\)\.epub$/i.test(b.fileName || '') && !/_\d\.epub$/i.test(b.fileName || '')) score += 12;
+    if (!/\(\d+\)\.(epub|pdf|azw3|mobi)$/i.test(b.fileName || '') && !/_\d\.(epub|pdf|azw3|mobi)$/i.test(b.fileName || '')) score += 12;
     return score;
   }
 

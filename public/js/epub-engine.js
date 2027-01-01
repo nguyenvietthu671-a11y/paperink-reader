@@ -62,6 +62,8 @@
   class EpubBook {
     constructor(zip) {
       this.zip = zip;
+      this.format = 'epub';
+      this.isPdf = false;
       this.fileMap = new Map();
       this.fileMapLower = new Map();
       this.meta = {
@@ -592,9 +594,38 @@
 
   window.PaperInkEpub = {
     async loadFromBlob(blob, fileName = '', options = {}) {
+      const resolvedName = fileName || blob?.name || '';
+      let fmt = '';
+      try {
+        const headBuf = await blob.slice(0, 1024).arrayBuffer();
+        const headBytes = new Uint8Array(headBuf);
+        if (window.PaperInkMobiAzw3?.detectBookFormat) {
+          fmt = window.PaperInkMobiAzw3.detectBookFormat(headBytes, resolvedName);
+        }
+      } catch (_) {}
+
+      if (!fmt) {
+        const m = String(resolvedName).match(/\.(epub|pdf|azw3|mobi)$/i);
+        fmt = m ? m[1].toLowerCase() : 'epub';
+      }
+
+      if (fmt === 'pdf') {
+        if (!window.PaperInkPdf?.loadFromBlob) {
+          throw new Error('Trình đọc PDF chưa được tải.');
+        }
+        return window.PaperInkPdf.loadFromBlob(blob, resolvedName, options);
+      }
+
+      if (fmt === 'mobi' || fmt === 'azw3') {
+        if (!window.PaperInkMobiAzw3?.loadFromBlob) {
+          throw new Error('Trình đọc MOBI/AZW3 chưa được tải.');
+        }
+        return window.PaperInkMobiAzw3.loadFromBlob(blob, resolvedName, options);
+      }
+
       const zip = await window.JSZip.loadAsync(blob);
       const book = new EpubBook(zip);
-      await book.parse(fileName || blob?.name || '', blob?.size || 0, options);
+      await book.parse(resolvedName, blob?.size || 0, options);
       return book;
     },
   };

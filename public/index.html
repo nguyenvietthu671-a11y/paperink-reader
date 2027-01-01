@@ -7,11 +7,11 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="description" content="PaperInk — Trình đọc sách EPUB phong cách Google Material Design 3 &amp; Kindle E-Ink hỗ trợ kệ gỗ 3D, lật trang 3D, viết ghi chú S Pen và từ điển Anh–Việt offline." />
-  <meta property="og:title" content="PaperInk — Material 3 EPUB &amp; E-Ink Reader" />
-  <meta property="og:description" content="Đọc file EPUB êm mắt như Kindle E-Ink với giao diện Google Material Design 3, kệ gỗ 3D, viết tay S Pen và từ điển Anh–Việt." />
+  <meta name="description" content="PaperInk — Trình đọc sách EPUB, PDF, AZW3, MOBI phong cách Google Material Design 3 &amp; Kindle E-Ink hỗ trợ kệ gỗ 3D, lật trang 3D, viết ghi chú S Pen và từ điển Anh–Việt offline." />
+  <meta property="og:title" content="PaperInk — Material 3 EPUB, PDF, AZW3 &amp; MOBI Reader" />
+  <meta property="og:description" content="Đọc file EPUB, PDF, AZW3, MOBI êm mắt như Kindle E-Ink với giao diện Google Material Design 3, kệ gỗ 3D, viết tay S Pen và từ điển Anh–Việt." />
   <meta property="og:type" content="website" />
-  <title>PaperInk — Material 3 EPUB &amp; E-Ink Reader</title>
+  <title>PaperInk — Material 3 E-Book &amp; E-Ink Reader</title>
 
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" href="./icons/favicon.png" />
@@ -28,11 +28,11 @@
 <body>
   <a href="#main-library" class="skip-link">Đi tới nội dung chính</a>
 
-  <!-- Drag & Drop EPUB Overlay -->
+  <!-- Drag & Drop E-Book Overlay -->
   <div id="epub-drop-overlay" class="epub-drop-overlay hidden" aria-hidden="true">
     <div class="epub-drop-card glass-chrome">
       <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-      <strong>Thả file .EPUB vào đây</strong>
+      <strong>Thả file .EPUB, .PDF, .AZW3, .MOBI vào đây</strong>
       <span>Tự động đọc bìa, tác giả, thể loại, bộ truyện &amp; lưu đọc Offline</span>
     </div>
   </div>
@@ -112,7 +112,7 @@
             <span class="hdr-pill-label hdr-search-placeholder">Tìm sách, tác giả, #tag…</span>
             <kbd class="m3-search-kbd" aria-hidden="true">⌘K</kbd>
           </button>
-          <button class="hdr-tool-pill hdr-update-pill glass-chrome m3-tonal-btn" id="lib-update-btn" type="button" title="Tự động quét &amp; thêm các sách .EPUB mới trên máy (chỉ thêm sách/bộ chưa có, không thêm trùng)" aria-label="Cập nhật sách EPUB mới trên máy">
+          <button class="hdr-tool-pill hdr-update-pill glass-chrome m3-tonal-btn" id="lib-update-btn" type="button" title="Tự động quét &amp; thêm các sách .EPUB, .PDF, .AZW3, .MOBI mới trên máy (chỉ thêm sách/bộ chưa có, không thêm trùng)" aria-label="Cập nhật sách mới trên máy">
             <svg class="update-spin-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
             <span class="hdr-pill-label" id="lib-update-label">Update</span>
           </button>
@@ -121,7 +121,7 @@
             <span class="hdr-pill-label" id="lib-studio-label">Nền &amp; Kệ</span>
             <span id="studio-scope-dot" class="studio-scope-dot hidden" title="Kệ này đang có hình nền riêng"></span>
           </button>
-          <button class="hdr-tool-pill glass-chrome m3-extended-fab" id="lib-import-btn" type="button" title="Thêm sách EPUB từ máy" aria-label="Thêm sách EPUB từ thiết bị">
+          <button class="hdr-tool-pill glass-chrome m3-extended-fab" id="lib-import-btn" type="button" title="Thêm sách EPUB, PDF, AZW3, MOBI từ máy" aria-label="Thêm sách từ thiết bị">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             <span class="hdr-pill-label">Thêm sách</span>
           </button>
@@ -176,7 +176,7 @@
       </div>
     </header>
 
-    <input type="file" id="import-epub-input" accept=".epub,application/epub+zip" multiple hidden />
+    <input type="file" id="import-epub-input" accept=".epub,.pdf,.azw3,.mobi,application/epub+zip,application/pdf,application/x-mobipocket-ebook,application/vnd.amazon.ebook" multiple hidden />
     <input type="file" id="update-folder-input" webkitdirectory directory multiple hidden />
     <input type="file" id="upload-sticker-input" accept="image/png,image/webp,image/svg+xml,image/gif,image/*" multiple hidden />
     <input type="file" id="upload-wallpaper-input" accept="image/*" hidden />
@@ -343,7 +343,7 @@
             <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
           </svg>
         </div>
-        <button type="button" class="m3-rail-fab" id="rail-quick-import-btn" title="Thêm sách EPUB mới" aria-label="Thêm sách EPUB nhanh" onclick="document.getElementById('lib-import-btn')?.click()">
+        <button type="button" class="m3-rail-fab" id="rail-quick-import-btn" title="Thêm sách EPUB, PDF, AZW3, MOBI mới" aria-label="Thêm sách nhanh" onclick="document.getElementById('lib-import-btn')?.click()">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round">
             <line x1="12" y1="5" x2="12" y2="19"/>
             <line x1="5" y1="12" x2="19" y2="12"/>
@@ -921,7 +921,7 @@
         </button>
         <button class="inset-action-row" id="more-import-btn" type="button">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-          <div><strong>Tải lên file EPUB (Online / Offline)</strong><span>Tự động lên mục Online khi nối PC để đỡ tốn dung lượng máy</span></div>
+          <div><strong>Tải lên sách EPUB / PDF / AZW3 / MOBI</strong><span>Tự động lên mục Online khi nối PC để đỡ tốn dung lượng máy</span></div>
         </button>
         <button class="inset-action-row" id="more-backup-export-btn" type="button">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -942,11 +942,11 @@
         </button>
         <button class="inset-action-row" id="more-rescan-btn" type="button">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
-          <div><strong>Update tự động EPUB mới trên máy</strong><span>Quét Downloads, Documents, Desktop &amp; thư mục sách — chỉ thêm bộ/quyển chưa có, bỏ qua trùng</span></div>
+          <div><strong>Update tự động sách mới trên máy</strong><span>Quét Downloads, Documents, Desktop &amp; thư mục sách (.epub, .pdf, .azw3, .mobi) — bỏ qua bản trùng</span></div>
         </button>
         <button class="inset-action-row" id="more-pick-folder-btn" type="button">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><polyline points="12 11 12 17"/><polyline points="9 14 15 14"/></svg>
-          <div><strong id="more-folder-link-title">Chọn thư mục EPUB tự động trên thiết bị</strong><span id="more-folder-link-sub">Liên kết thư mục Download / Sách trên điện thoại hoặc máy tính để bấm Update 1 chạm</span></div>
+          <div><strong id="more-folder-link-title">Chọn thư mục sách tự động trên thiết bị</strong><span id="more-folder-link-sub">Liên kết thư mục Download / Sách (EPUB, PDF, AZW3, MOBI) để bấm Update 1 chạm</span></div>
         </button>
       </div>
     </div>
@@ -2064,11 +2064,14 @@
   <div id="toast" class="toast glass-chrome" role="status" aria-live="polite"></div>
 
   <script src="./vendor/jszip.min.js"></script>
+  <script src="./vendor/pdf.min.js"></script>
   <script src="./vendor/peerjs.min.js"></script>
   <script src="./js/db.js"></script>
   <script src="./js/shelf-decor.js"></script>
   <script src="./js/vi-prose-polisher.js"></script>
   <script src="./js/metadata-enricher.js"></script>
+  <script src="./js/mobi-azw3-parser.js"></script>
+  <script src="./js/pdf-engine.js"></script>
   <script src="./js/epub-engine.js"></script>
   <script src="./js/ink-perf.js"></script>
   <script src="./js/ink-lasso.js"></script>
