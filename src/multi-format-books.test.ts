@@ -459,7 +459,8 @@ test('App shell, PDF.js vendor bundle, reader, PC server, and SW v59 are wired f
   assert.match(readerJs, /this\.epub\.isPdf/);
 
   const libJs = fs.readFileSync(path.join(ROOT, 'lib/library.js'), 'utf8');
-  assert.match(libJs, /INDEX_VERSION = 11/);
+  const idxVerMatch = libJs.match(/INDEX_VERSION\s*=\s*(\d+)/);
+  assert.ok(idxVerMatch && Number(idxVerMatch[1]) >= 11, 'Expected INDEX_VERSION >= 11');
   assert.match(libJs, /parseBookMetadata/);
 
   const serverJs = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');

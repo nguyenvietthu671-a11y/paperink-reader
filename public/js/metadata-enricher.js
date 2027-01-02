@@ -2534,9 +2534,146 @@
     'medicine': 'Health & Body Science',
     'womens health': 'Health & Body Science',
     'health & body science': 'Health & Body Science',
+    // --- Vietnamese / dtv-ebook.com.vn Genre & Tag Canonical Aliases ---
+    'xianxia & cultivation': 'Xianxia & Cultivation',
+    'tiên hiệp': 'Xianxia & Cultivation',
+    'tien hiep': 'Xianxia & Cultivation',
+    'tu tiên': 'Xianxia & Cultivation',
+    'tu chân': 'Xianxia & Cultivation',
+    'xianxia': 'Xianxia & Cultivation',
+    'cultivation': 'Xianxia & Cultivation',
+    'wuxia & martial arts': 'Wuxia & Martial Arts',
+    'kiếm hiệp': 'Wuxia & Martial Arts',
+    'kiem hiep': 'Wuxia & Martial Arts',
+    'võ hiệp': 'Wuxia & Martial Arts',
+    'vo hiep': 'Wuxia & Martial Arts',
+    'kiếm hiệp - võ hiệp': 'Wuxia & Martial Arts',
+    'kiếm hiệp · võ hiệp': 'Wuxia & Martial Arts',
+    'wuxia': 'Wuxia & Martial Arts',
+    'xuanhuan & superpowers': 'Xuanhuan & Superpowers',
+    'huyền ảo': 'Xuanhuan & Superpowers',
+    'huyen ao': 'Xuanhuan & Superpowers',
+    'huyền huyễn': 'Xuanhuan & Superpowers',
+    'huyen huyen': 'Xuanhuan & Superpowers',
+    'dị năng': 'Xuanhuan & Superpowers',
+    'di nang': 'Xuanhuan & Superpowers',
+    'dị giới': 'Xuanhuan & Superpowers',
+    'xuanhuan': 'Xuanhuan & Superpowers',
+    'time-slip & rebirth': 'Time-Slip & Rebirth',
+    'xuyên không': 'Time-Slip & Rebirth',
+    'xuyen khong': 'Time-Slip & Rebirth',
+    'trọng sinh': 'Time-Slip & Rebirth',
+    'trong sinh': 'Time-Slip & Rebirth',
+    'trùng sinh': 'Time-Slip & Rebirth',
+    'xuyên nhanh': 'Time-Slip & Rebirth',
+    'khoái xuyên': 'Time-Slip & Rebirth',
+    'xuyên sách': 'Time-Slip & Rebirth',
+    'litrpg & infinite flow': 'LitRPG & Infinite Flow',
+    'võng du': 'LitRPG & Infinite Flow',
+    'vong du': 'LitRPG & Infinite Flow',
+    'vô hạn lưu': 'LitRPG & Infinite Flow',
+    'vo han luu': 'LitRPG & Infinite Flow',
+    'du hí': 'LitRPG & Infinite Flow',
+    'du hi': 'LitRPG & Infinite Flow',
+    'litrpg': 'LitRPG & Infinite Flow',
+    'infinite flow': 'LitRPG & Infinite Flow',
+    'ancient romance & palace': 'Ancient Romance & Palace',
+    'ngôn tình cổ đại': 'Ancient Romance & Palace',
+    'cổ đại': 'Ancient Romance & Palace',
+    'co dai': 'Ancient Romance & Palace',
+    'cổ trang': 'Ancient Romance & Palace',
+    'co trang': 'Ancient Romance & Palace',
+    'cung đấu': 'Ancient Romance & Palace',
+    'gia đấu': 'Ancient Romance & Palace',
+    'trạch đấu': 'Ancient Romance & Palace',
+    'điền văn': 'Ancient Romance & Palace',
+    'nữ tôn': 'Ancient Romance & Palace',
+    'ngôn tình': 'Contemporary Romance',
+    'ngon tinh': 'Contemporary Romance',
+    'ngôn tình hiện đại': 'Contemporary Romance',
+    'hiện đại': 'Contemporary Romance',
+    'lãng mạn': 'Contemporary Romance',
+    'sắc hiệp': 'Dark & Steamy Romance',
+    'sac hiep': 'Dark & Steamy Romance',
+    '18+': 'Dark & Steamy Romance',
+    'cưỡng thủ hào đoạt': 'Dark & Steamy Romance',
+    'danmei & bl': 'Danmei & BL',
+    'đam mỹ': 'Danmei & BL',
+    'dam my': 'Danmei & BL',
+    'cường công thụ sủng': 'Danmei & BL',
+    'danmei': 'Danmei & BL',
+    'boys love': 'Danmei & BL',
+    'bl': 'Danmei & BL',
+    'urban & officialdom': 'Urban & Officialdom',
+    'đô thị': 'Urban & Officialdom',
+    'do thi': 'Urban & Officialdom',
+    'quan trường': 'Urban & Officialdom',
+    'quan truong': 'Urban & Officialdom',
+    'đô thị - quan trường': 'Urban & Officialdom',
+    'đô thị · quan trường': 'Urban & Officialdom',
+    'tomb raiding & occult': 'Tomb Raiding & Occult',
+    'trộm mộ': 'Tomb Raiding & Occult',
+    'trom mo': 'Tomb Raiding & Occult',
+    'đạo mộ': 'Tomb Raiding & Occult',
+    'linh dị': 'Tomb Raiding & Occult',
+    'khoa huyen & apocalypse': 'Khoa Huyen & Apocalypse',
+    'khoa huyễn': 'Khoa Huyen & Apocalypse',
+    'khoa huyen': 'Khoa Huyen & Apocalypse',
+    'mạt thế': 'Khoa Huyen & Apocalypse',
+    'mat the': 'Khoa Huyen & Apocalypse',
+    'gián điệp - phản gián': 'Espionage & Spy',
+    'gián điệp': 'Espionage & Spy',
+    'phản gián': 'Espionage & Spy',
+    'war & military': 'War & Military',
+    'chiến tranh': 'War & Military',
+    'quân sự': 'War & Military',
+    'sử thi': 'War & Military',
+    'humor & satire': 'Humor & Satire',
+    'hài hước': 'Humor & Satire',
+    'hai huoc': 'Humor & Satire',
+    'trào phúng': 'Humor & Satire',
+    'vietnamese literature': 'Vietnamese Literature',
+    'văn học việt nam': 'Vietnamese Literature',
+    'van hoc viet nam': 'Vietnamese Literature',
+    'tiểu thuyết việt nam': 'Vietnamese Literature',
+    'truyện việt nam': 'Vietnamese Literature',
+    'poetry & short stories': 'Poetry & Short Stories',
+    'thơ': 'Poetry & Short Stories',
+    'truyện ngắn': 'Poetry & Short Stories',
+    'tuyển tập': 'Poetry & Short Stories',
+    'tản văn': 'Essays & Travel',
+    'tạp văn': 'Essays & Travel',
+    'hồi ký - bút ký': 'Biography & Memoir',
+    'hồi ký': 'Biography & Memoir',
+    'bút ký': 'Biography & Memoir',
+    'tự truyện': 'Biography & Memoir',
+    'spirituality & feng shui': 'Spirituality & Feng Shui',
+    'phong thủy': 'Spirituality & Feng Shui',
+    'tôn giáo': 'Spirituality & Feng Shui',
+    'sách tâm linh': 'Spirituality & Feng Shui',
+    'tâm linh': 'Spirituality & Feng Shui',
+    'education & thinking': 'Education & Thinking',
+    'giáo dục': 'Education & Thinking',
+    'tư duy': 'Education & Thinking',
+    'kỹ năng sống - khởi nghiệp': 'Self-Help & Productivity',
+    'kỹ năng sống': 'Self-Help & Productivity',
+    'khởi nghiệp': 'Self-Help & Productivity',
+    'quản trị - kinh doanh': 'Business & Finance',
+    'kinh tế': 'Business & Finance',
+    'khoa học - tâm lý học': 'Psychology & Philosophy',
+    'sách teen': 'Young Adult',
+    'thanh xuân vườn trường': 'Young Adult',
+    'cổ tích': 'Children & Middle Grade',
+    'truyện dân gian': 'Children & Middle Grade',
+    'thiếu nhi': 'Children & Middle Grade',
+    'kinh điển': 'Classic Literature',
+    'phiêu lưu': 'Adventure & Action',
+    'viễn tưởng': 'Sci-Fi',
+    'trinh thám': 'Mystery & Detective',
+    'kinh dị': 'Horror',
   };
 
-  // Broad umbrella genres -> their specific Goodreads sub-genres (used to split mega-buckets cleanly!)
+  // Broad umbrella genres -> their specific Goodreads & DTV eBook sub-genres (used to split mega-buckets cleanly!)
   const BROAD_TO_SUBGENRES = {
     'Mystery & Detective': [
       'Whodunit',
@@ -2547,6 +2684,7 @@
       'Private Investigator',
       'Nordic Noir',
       'Forensic & Crime',
+      'Tomb Raiding & Occult',
     ],
     'Thriller & Suspense': [
       'Domestic Noir',
@@ -2557,12 +2695,38 @@
       'Serial Killer & Dark Crime',
       'YA Mystery & Thriller',
     ],
-    'Sci-Fi': ['Dystopian & Near-Future', 'Space Opera & Sci-Fi', 'Cyberpunk & Tech Sci-Fi'],
-    Fantasy: ['Romantasy', 'Epic & High Fantasy', 'Mythological Retelling', 'Urban & Cozy Fantasy'],
-    Romance: ['Contemporary Romance', 'Dark & Steamy Romance', 'Historical Romance', 'Romantasy'],
-    Horror: ['Gothic & Haunted', 'Supernatural & Body Horror'],
-    'Historical Fiction': ['Historical Mystery', 'Historical Romance'],
-    'Classic & Literary Fiction': ['Healing & Cozy Fiction', 'Classic Literature'],
+    'Sci-Fi': ['Dystopian & Near-Future', 'Space Opera & Sci-Fi', 'Cyberpunk & Tech Sci-Fi', 'Khoa Huyen & Apocalypse'],
+    Fantasy: [
+      'Romantasy',
+      'Epic & High Fantasy',
+      'Mythological Retelling',
+      'Urban & Cozy Fantasy',
+      'Xianxia & Cultivation',
+      'Wuxia & Martial Arts',
+      'Xuanhuan & Superpowers',
+      'Time-Slip & Rebirth',
+      'LitRPG & Infinite Flow',
+    ],
+    Romance: [
+      'Contemporary Romance',
+      'Dark & Steamy Romance',
+      'Historical Romance',
+      'Romantasy',
+      'Ancient Romance & Palace',
+      'Danmei & BL',
+      'Urban & Officialdom',
+    ],
+    Horror: ['Gothic & Haunted', 'Supernatural & Body Horror', 'Tomb Raiding & Occult'],
+    'Historical Fiction': ['Historical Mystery', 'Historical Romance', 'Ancient Romance & Palace', 'War & Military'],
+    'Classic & Literary Fiction': [
+      'Healing & Cozy Fiction',
+      'Classic Literature',
+      'Vietnamese Literature',
+      'Humor & Satire',
+      'Poetry & Short Stories',
+    ],
+    'Psychology & Philosophy': ['Spirituality & Feng Shui'],
+    'Self-Help & Productivity': ['Education & Thinking'],
     'History & Society': ['Feminism & Gender'],
     'Science & Tech': ['Health & Body Science'],
     'Young Adult': ['YA Mystery & Thriller'],
@@ -2736,7 +2900,88 @@
     {
       genre: 'Epic & High Fantasy',
       tag: 'Epic Fantasy',
-      re: /\b(epic fantasy|high fantasy|dark fantasy|grimdark|magic system|ancient kingdom|chosen one|dark lord|sword and sorcery|warring kingdoms|imperial throne|prophecy|leviathan|dragons? of|wuxia|xianxia)\b|kỳ ảo sử thi|vương quốc cổ đại|tiên hiệp|kiếm hiệp|huyền huyễn|tu tiên|ngai vàng|lời tiên tri/i,
+      re: /\b(epic fantasy|high fantasy|dark fantasy|grimdark|magic system|ancient kingdom|chosen one|dark lord|sword and sorcery|warring kingdoms|imperial throne|prophecy|leviathan|dragons? of)\b|kỳ ảo sử thi|vương quốc cổ đại|ngai vàng|lời tiên tri/i,
+    },
+    // --- Granular Vietnamese / dtv-ebook.com.vn Sub-Genres ---
+    {
+      genre: 'Xianxia & Cultivation',
+      tag: 'Tiên Hiệp',
+      re: /\b(xianxia|cultivation novel|immortal cultivation)\b|tiên hiệp|tu tiên|tu chân|luyện khí|trúc cơ|kim đan|nguyên anh|hóa thần|độ kiếp|phi thăng|linh khí|linh căn|đan dược|tông môn|đấu khí|hồn hoàn|tiên tôn|tiên đế|tiên giới|ma giới|yêu tộc|phàm nhân tu tiên|đấu phá thương khung|già thiên|tiên nghịch|nhất niệm vĩnh hằng|tru tiên/i,
+    },
+    {
+      genre: 'Wuxia & Martial Arts',
+      tag: 'Kiếm Hiệp',
+      re: /\b(wuxia|martial arts fiction)\b|kiếm hiệp|võ hiệp|giang hồ|võ lâm|minh chủ|thiếu lâm|võ đang|cái bang|bí kíp võ công|nội công|kiếm pháp|hiệp khách|ân oán giang hồ|đao pháp|tiếu ngạo giang hồ|anh hùng xạ điêu|thần điêu hiệp lữ|thiên long bát bộ|ỷ thiên đồ long ký|lộc đỉnh ký|lục tiểu phụng|sở lưu hương/i,
+    },
+    {
+      genre: 'Xuanhuan & Superpowers',
+      tag: 'Huyền Ảo',
+      re: /\b(xuanhuan)\b|huyền ảo|huyền huyễn|dị năng|dị giới|thức tỉnh dị năng|kỳ huyễn|ma pháp dị giới|quỷ bí|siêu phàm|thần khí|huyết mạch thượng cổ|cường giả dị giới/i,
+    },
+    {
+      genre: 'Time-Slip & Rebirth',
+      tag: 'Xuyên Không · Trọng Sinh',
+      re: /\b(transmigration|rebirth novel|quick transmigration)\b|xuyên không|xuyên sách|xuyên nhanh|khoái xuyên|trọng sinh|trùng sinh|sống lại một đời|quay về kiếp trước|xuyên về cổ đại|xuyên vào tiểu thuyết|nữ phụ xuyên sách|chuyển sinh dị giới/i,
+    },
+    {
+      genre: 'LitRPG & Infinite Flow',
+      tag: 'Võng Du · Vô Hạn Lưu',
+      re: /\b(litrpg|gamelit|infinite flow|unlimited flow|vrmmorpg)\b|võng du|vô hạn lưu|du hí|phó bản sinh tồn|luân hồi không gian|trò chơi thực tế ảo|toàn chức cao thủ|game online|đẳng cấp nhân vật|bảng thuộc tính|nhiệm vụ hệ thống/i,
+    },
+    {
+      genre: 'Ancient Romance & Palace',
+      tag: 'Cổ Đại · Cung Đấu',
+      re: /ngôn tình cổ đại|cổ đại|cổ trang|cung đấu|gia đấu|trạch đấu|hậu cung|phi tần|hoàng thượng|vương gia|vương phi|thái tử|thế tử|nữ tôn|điền văn|phủ thừa tướng|hoàng hậu|bộ bộ kinh tâm|chân hoàn truyện|đông cung|trường tương tư/i,
+    },
+    {
+      genre: 'Danmei & BL',
+      tag: 'Đam Mỹ',
+      re: /\b(danmei|boys'? love|yaoi|shonen[- ]ai)\b|đam mỹ|cường công|thụ sủng|công thụ|chủ thụ|chủ công|niên hạ|niên thượng|song nam chủ|hắc hóa công|sư đồ luyến|ma đạo tổ sư|thiên quan tứ phúc|sát phá lang|nhị ha/i,
+    },
+    {
+      genre: 'Urban & Officialdom',
+      tag: 'Đô Thị · Quan Trường',
+      re: /đô thị\s*[-·]\s*quan trường|quan trường|chốn quan trường|chính trường|thương chiến|tổng tài bá đạo|hào môn thế gia|bá đạo tổng tài|đô thị dị năng|đô thị tình duyên|làm giàu đô thị|sảng văn đô thị/i,
+    },
+    {
+      genre: 'Tomb Raiding & Occult',
+      tag: 'Trộm Mộ',
+      re: /trộm mộ|đạo mộ|đạo mộ bút ký|ma thổi đèn|cổ mộ|lăng mộ cổ|mô kim hiệu úy|tầm long quyết|phong thủy cổ mộ|quỷ sự|linh dị|bút tiên|âm dương nhãn|bắt ma|trừ yêu/i,
+    },
+    {
+      genre: 'Khoa Huyen & Apocalypse',
+      tag: 'Khoa Huyễn',
+      re: /khoa huyễn|mạt thế|tang thi|tận thế dị năng|cơ giáp|tinh tế|trùng tộc|khai hoang tinh cầu|tận thế sinh tồn|dị biến toàn cầu/i,
+    },
+    {
+      genre: 'Vietnamese Literature',
+      tag: 'Văn Học Việt Nam',
+      re: /văn học việt nam|tiểu thuyết việt nam|truyện ngắn việt nam|hiện thực phê phán|làng quê việt nam|nông thôn việt nam|nam bộ|đất rừng phương nam|số đỏ|chí phèo|tắt đèn|lão hạc|nỗi buồn chiến tranh|cánh đồng bất tận/i,
+    },
+    {
+      genre: 'Humor & Satire',
+      tag: 'Hài Hước',
+      re: /\b(satirical fiction|comic novel|humorous fiction)\b|hài hước|trào phúng|châm biếm|cười ra nước mắt|truyện cười|hài hước duyên dáng|dí dỏm hài hước/i,
+    },
+    {
+      genre: 'Poetry & Short Stories',
+      tag: 'Thơ · Truyện Ngắn',
+      re: /\b(poetry collection|short story collection|anthology of poems)\b|tập thơ|tuyển tập thơ|truyện ngắn|tập truyện ngắn|tuyển tập truyện ngắn|thơ ca|thi phẩm/i,
+    },
+    {
+      genre: 'War & Military',
+      tag: 'Chiến Tranh',
+      re: /\b(war fiction|military fiction|war novel)\b|chiến tranh|quân sự|chiến trường|người lính|kháng chiến|hành quân|trận đánh|sử thi chiến tranh|thời chiến/i,
+    },
+    {
+      genre: 'Spirituality & Feng Shui',
+      tag: 'Tâm Linh · Phong Thủy',
+      re: /\b(spirituality|feng shui|buddhism|zen practice|metaphysical)\b|sách tâm linh|tâm linh|tôn giáo|phong thủy|phật giáo|thiền định|luân hồi nhân quả|tỉnh thức|hành trình về phương đông|muôn kiếp nhân sinh|kinh dịch|tử vi/i,
+    },
+    {
+      genre: 'Education & Thinking',
+      tag: 'Giáo Dục · Tư Duy',
+      re: /\b(critical thinking|education theory|learning how to learn|pedagogy)\b|giáo dục|phương pháp học|tư duy phản biện|tư duy sáng tạo|tư duy logic|nuôi dạy con|rèn luyện tư duy/i,
     },
     {
       genre: 'Mythological Retelling',
@@ -2753,12 +2998,12 @@
     {
       genre: 'Contemporary Romance',
       tag: 'Tình cảm hiện đại',
-      re: /\b(contemporary romance|romantic comedy|rom[- ]com|enemies to lovers|friends to lovers|fake dating|grumpy sunshine|small[- ]town romance|second chance romance|workplace romance|slow burn romance|dream harbor|beach read)\b|ngôn tình hiện đại|tình cảm hiện đại|hài lãng mạn|oan gia ngõ hẹp|thị trấn nhỏ lãng mạn/i,
+      re: /\b(contemporary romance|romantic comedy|rom[- ]com|enemies to lovers|friends to lovers|fake dating|grumpy sunshine|small[- ]town romance|second chance romance|workplace romance|slow burn romance|dream harbor|beach read)\b|ngôn tình hiện đại|ngôn tình|tình cảm hiện đại|sủng ngọt|hài lãng mạn|oan gia ngõ hẹp|thị trấn nhỏ lãng mạn|bên nhau trọn đời|yêu em từ cái nhìn đầu tiên/i,
     },
     {
       genre: 'Dark & Steamy Romance',
       tag: 'Dark Romance',
-      re: /\b(dark romance|erotic romance|erotica|steamy romance|billionaire romance|obsessive love|forbidden desire|bdsm|sensual romance|captive romance|mafia romance)\b|tình cảm gai góc|lãng mạn táo bạo|ngôn tình ngược|đam mê mãnh liệt/i,
+      re: /\b(dark romance|erotic romance|erotica|steamy romance|billionaire romance|obsessive love|forbidden desire|bdsm|sensual romance|captive romance|mafia romance)\b|tình cảm gai góc|lãng mạn táo bạo|ngôn tình ngược|ngược luyến|cưỡng thủ hào đoạt|sắc hiệp|truyện 18\+|đam mê mãnh liệt/i,
     },
     {
       genre: 'Historical Romance',
@@ -2935,16 +3180,28 @@
     { re: /\b(william gibson|neal stephenson|philip k\.?\s*dick|ted chiang|michael crichton|hank green)\b/i, genre: 'Cyberpunk & Tech Sci-Fi', tag: 'Cyberpunk · Công nghệ' },
     // Fantasy Sub-Genres
     { re: /\b(sarah j\.?\s*maas|rebecca yarros|krista street|fae of snow|elise kova|married to magic|k\.?\s*a\.?\s*tucker|fate\s*&\s*flame|tessonja odette|entangled with fae|sarah a\.?\s*parker|jasmine mas|elizabeth lim|danielle l\.?\s*jensen|inadequate heir|tempest blade|sue lynn tan|moon goddess|celestial kingdom|judy i\.?\s*lin|magic steeped|sarah k\.?\s*l\.?\s*wilson|teagan olivia king|jennifer donnelly|shallcross leife)\b/i, genre: 'Romantasy', tag: 'Romantasy' },
-    { re: /\b(j\.?\s*r\.?\s*r\.?\s*tolkien|brandon sanderson|george r\.?\s*r\.?\s*martin|patrick rothfuss|robin hobb|joe abercrombie|robert jordan|r\.?\s*f\.?\s*kuang|brent weeks|night angel|andrea stewart|shelley parker[-\s]chan|robert jackson bennett|shadow of the leviathan|joan he|descendant of the crane|zen cho|sue lynn tan|kim dung|cổ long|ôn thụy an|thiên tàm thổ đậu|đường gia tam thiếu|nhĩ căn|ngã cật tây hồng thị|thần đông)\b/i, genre: 'Epic & High Fantasy', tag: 'Epic Fantasy' },
+    { re: /\b(j\.?\s*r\.?\s*r\.?\s*tolkien|brandon sanderson|george r\.?\s*r\.?\s*martin|patrick rothfuss|robin hobb|joe abercrombie|robert jordan|r\.?\s*f\.?\s*kuang|brent weeks|night angel|andrea stewart|shelley parker[-\s]chan|robert jackson bennett|shadow of the leviathan|joan he|descendant of the crane|zen cho|sue lynn tan)\b/i, genre: 'Epic & High Fantasy', tag: 'Epic Fantasy' },
+    // Vietnamese & Chinese-translated DTV eBook Author Priors (keep Unicode Vietnamese outside ASCII \b!)
+    { re: /\b(tian can tu dou|er gen|i eat tomatoes|tang jia san shao)\b|thiên tàm thổ đậu|vong ngữ|nhĩ căn|thần đông|ngã cật tây hồng thị|tiêu đỉnh|đường gia tam thiếu|mộng nhập thần cơ|cổ chân nhân|trạch trư|phong lăng thiên hạ|lão ưng cật tiểu kê|đấu phá thương khung|phàm nhân tu tiên|già thiên|tiên nghịch|nhất niệm vĩnh hằng|tru tiên/i, genre: 'Xianxia & Cultivation', tag: 'Tiên Hiệp' },
+    { re: /\b(jin yong|gu long)\b|kim dung|cổ long|ôn thụy an|lương vũ sinh|huỳnh dị|hoàng dịch|ngọa long sinh|anh hùng xạ điêu|thần điêu hiệp lữ|thiên long bát bộ|tiếu ngạo giang hồ|ỷ thiên đồ long ký|lộc đỉnh ký|lục tiểu phụng|sở lưu hương/i, genre: 'Wuxia & Martial Arts', tag: 'Kiếm Hiệp' },
+    { re: /\b(cuttlefish that loves diving|lord of the mysteries)\b|ái tiềm thủy đích ô tặc|mực thích lặn nước|quỷ bí chi chủ|hội thuyết thoại đích trửu tử/i, genre: 'Xuanhuan & Superpowers', tag: 'Huyền Ảo' },
+    { re: /\b(butterfly blue|king'?s avatar)\b|hồ điệp lam|toàn chức cao thủ/i, genre: 'LitRPG & Infinite Flow', tag: 'Võng Du · Vô Hạn Lưu' },
+    { re: /\b(m[oò]\s*xi[aā]ng\s*t[oó]ng\s*xi[uù]|meatbun)\b|mặc hương đồng khứu|nhục bao bất cật nhục|thủy thiên thừa|hoài thượng|mộc tô lý|vũ điền quân|tây tử tự|lam lâm|mạn mạn hà kỳ đa|vu triết|ma đạo tổ sư|thiên quan tứ phúc|sát phá lang|trấn hồn|mặc độc|thiên nhai khách|sơn hà lệnh/i, genre: 'Danmei & BL', tag: 'Đam Mỹ' },
+    { re: /\b(tong hua)\b|đồng hoa|lưu liễm tử|thiên sơn trà khách|cửu lộ phi hương|bồng lai khách|quan tâm tắc loạn|đường thất công tử|thục khách|bộ bộ kinh tâm|chân hoàn truyện|trường tương tư|vân trung ca|đông cung/i, genre: 'Ancient Romance & Palace', tag: 'Cổ Đại · Cung Đấu' },
+    { re: /bộ bộ kinh tâm|khánh dư niên|miêu nị|sống lại|trọng sinh|xuyên không/i, genre: 'Time-Slip & Rebirth', tag: 'Xuyên Không · Trọng Sinh' },
+    { re: /\b(xu lei)\b|nam phái tam thúc|thiên hạ bá xướng|sái tuấn|vĩ ngư|đạo mộ bút ký|ma thổi đèn|nguyễn ngọc ngạn/i, genre: 'Tomb Raiding & Occult', tag: 'Trộm Mộ' },
+    { re: /\b(ding mo)\b|đinh mặc|hãy nhắm mắt khi anh đến|nếu ốc sên có tình yêu|truy tìm ký ức|chu hạo huy/i, genre: 'Psychological Thriller', tag: 'Giật gân tâm lý' },
+    { re: /\b(thich nhat hanh)\b|thích nhất hạnh|nguyên phong|hành trình về phương đông|muôn kiếp nhân sinh/i, genre: 'Spirituality & Feng Shui', tag: 'Tâm Linh · Phong Thủy' },
+    { re: /nam cao|vũ trọng phụng|ngô tất tố|thạch lam|nguyễn công hoan|nguyên hồng|nguyễn huy thiệp|nguyễn minh châu|nguyễn ngọc tư|bảo ninh|hồ biểu chánh|sơn nam|ma văn kháng|nguyễn xuân khánh|đoàn giỏi|dương hướng|chu lai|số đỏ|chí phèo|tắt đèn|đất rừng phương nam|cánh đồng bất tận/i, genre: 'Vietnamese Literature', tag: 'Văn Học Việt Nam' },
     { re: /\b(rosie hewlett|medusa|madeline miller|emily hauser|jordanna max brodsky|jennifer saint|natalie haynes|nikita gill|claire heywood|eilish quin|hannah lynn|luna mcnamara|nikki marmery|bea fitzgerald|sarah underwood|elyse john|stokes[-\s]chapman|phoenicia rogerson|katharine corr|patricia monaghan)\b/i, genre: 'Mythological Retelling', tag: 'Thần thoại cải biên' },
-    { re: /\b(j\.?\s*k\.?\s*rowling|harry potter|neil gaiman|v\.?\s*e\.?\s*schwab|terry pratchett|leigh bardugo|bailey cates|magical bakery|t\.?\s*kingfisher|eliza chan|mặc hương đồng khứu|amanda foody|tasha creed|lena jeong|jay aury|amanda clover|lindsey lamar|c\.?\s*a\.?\s*wright|skysong)\b/i, genre: 'Urban & Cozy Fantasy', tag: 'Kỳ ảo đô thị' },
+    { re: /\b(j\.?\s*k\.?\s*rowling|harry potter|neil gaiman|v\.?\s*e\.?\s*schwab|terry pratchett|leigh bardugo|bailey cates|magical bakery|t\.?\s*kingfisher|eliza chan|amanda foody|tasha creed|lena jeong|jay aury|amanda clover|lindsey lamar|c\.?\s*a\.?\s*wright|skysong)\b/i, genre: 'Urban & Cozy Fantasy', tag: 'Kỳ ảo đô thị' },
     // Romance Sub-Genres
-    { re: /\b(colleen hoover|emily henry|ali hazelwood|abby jimenez|laurie gilmore|dream harbor|nicholas sparks|jojo moyes|nora roberts|taylor jenkins reid|laura nowlin|jennifer niven|carley fortune|every summer after|rainbow rowell|libby page|jana casale|lai sanders|cố mạn|tân di ổ|điệp chi linh|đồng hoa|phỉ ngã tư tồn)\b/i, genre: 'Contemporary Romance', tag: 'Tình cảm hiện đại', excludeIf: /\b(?:j\.?\s*d\.?\s*robb|eve\s+dallas|in\s+death)\b/i },
+    { re: /\b(colleen hoover|emily henry|ali hazelwood|abby jimenez|laurie gilmore|dream harbor|nicholas sparks|jojo moyes|nora roberts|taylor jenkins reid|laura nowlin|jennifer niven|carley fortune|every summer after|rainbow rowell|libby page|jana casale|lai sanders|gu man|xin yiwu)\b|cố mạn|tân di ổ|điệp chi linh|phỉ ngã tư tồn|trúc dĩ|mạch ngôn xuyên|bắc khuynh|diệp lạc vô tâm|cố tây tước|mặc bảo phi bảo|đinh mặc|bên nhau trọn đời/i, genre: 'Contemporary Romance', tag: 'Tình cảm hiện đại', excludeIf: /\b(?:j\.?\s*d\.?\s*robb|eve\s+dallas|in\s+death)\b|đông\s+cung/i },
     { re: /\b(sylvia day|crossfire|a\.?\s*n\.?\s*roquelaure|sleeping beauty|beauty'?s release|beauty'?s kingdom|jayne rylon|pick your pleasure|tillie cole|thousand boy kisses|aleatha romig|emily mcintire|hooked)\b/i, genre: 'Dark & Steamy Romance', tag: 'Dark Romance' },
     { re: /\b(gabrielle meyer|dollar princess|timeless)\b/i, genre: 'Historical Romance', tag: 'Lãng mạn cổ điển' },
     // YA Mystery, Healing, Nonfiction & Classics
     { re: /\b(holly jackson|good girl'?s guide|five survive|megan lally|no place left to hide|e\.?\s*lockhart|we were liars|olivia worley|so happy together|stephanie perkins|jo salazar)\b/i, genre: 'YA Mystery & Thriller', tag: 'YA Mystery' },
-    { re: /\b(nguyễn nhật ánh|nguyen nhat anh|john green|rick riordan|holly black|cửu nguyệt hi|laura nowlin|jennifer niven|tillie cole|jerry spinelli|elizabeth lim|amanda foody)\b/i, genre: 'Young Adult', tag: 'Tuổi mới lớn' },
+    { re: /\b(nguyen nhat anh|john green|rick riordan|holly black|laura nowlin|jennifer niven|tillie cole|jerry spinelli|elizabeth lim|amanda foody)\b|nguyễn nhật ánh|cửu nguyệt hi/i, genre: 'Young Adult', tag: 'Tuổi mới lớn' },
     { re: /\b(toshikazu kawaguchi|hwang bo-reum|kim ji-yun|sonoko machida|laura imai messina|fredrik backman|jungeun yun|lee onhwa|yuta takahashi|genki kawamura)\b|卢思浩|张嘉佳|大冰|张皓宸/i, genre: 'Healing & Cozy Fiction', tag: 'Chữa lành' },
     { re: /\b(rafia zakaria|white feminism|fran[cç]oise verg[eè]s|decolonial feminism|caroline criado[-\s]perez|angela saini|angela y\.?\s*davis|women,?\s*race|eleanor herman|off with her head)\b/i, genre: 'Feminism & Gender', tag: 'Nữ quyền · Giới' },
     { re: /\b(sarah e\.?\s*hill|brain on birth control|lisa hendrickson[-\s]jack|fifth vital sign|siddhartha mukherjee|anna lembke|dopamine nation)\b/i, genre: 'Health & Body Science', tag: 'Sức khỏe · Cơ thể' },
@@ -3023,6 +3280,39 @@
       'Feminism & Gender (Nữ quyền & Nghiên cứu Giới) tập hợp các công trình tiểu luận và khảo cứu sắc bén phân tích bình đẳng giới, định kiến xã hội, lịch sử phụ nữ và những góc nhìn đa chiều về bản sắc trong thế giới hiện đại.',
     'Health & Body Science':
       'Health & Body Science (Sức khỏe & Khoa học Cơ thể) giải mã sinh học con người, nội tiết tố, não bộ và sức khỏe phụ nữ dựa trên nghiên cứu khoa học cập nhật, dễ hiểu và thiết thực cho đời sống hằng ngày.',
+    // --- Vietnamese / dtv-ebook.com.vn Granular Genre Descriptions ---
+    'Xianxia & Cultivation':
+      'Tiên Hiệp · Tu Tiên (Xianxia) khắc họa hành trình tu luyện nghịch thiên cải mệnh của các tu sĩ từ phàm nhân bước lên con đường cầu đạo trường sinh — trải qua các cảnh giới luyện khí, trúc cơ, kim đan, nguyên anh, độ kiếp phi thăng giữa thế giới tông môn tranh đấu và cơ duyên kỳ ngộ.\n\nNhịp truyện khoáng đạt, hệ thống công pháp – đan dược – pháp bảo phong phú cùng tinh thần kiên định vượt qua nghịch cảnh tạo nên sức hút đặc trưng của dòng truyện Tiên Hiệp.',
+    'Wuxia & Martial Arts':
+      'Kiếm Hiệp · Võ Hiệp (Wuxia) tái hiện thế giới giang hồ hào sảng đầy ân oán tình thù, nơi các hiệp khách lấy trọng nghĩa khinh tài làm đầu, giao đấu bằng tuyệt học võ công từ Thiếu Lâm, Võ Đang, Cái Bang đến những bí kíp thất truyền.\n\nBên dưới những màn tỷ võ kinh thiên động địa là triết lý nhân sinh sâu sắc về trung hiếu, tình huynh đệ, tình yêu vượt qua chính – tà và khí phách trượng nghĩa.',
+    'Xuanhuan & Superpowers':
+      'Huyền Ảo · Huyền Huyễn · Dị Năng (Xuanhuan) pha trộn giữa giả tưởng phương Đông, thế giới dị giới, hệ thống siêu năng lực thức tỉnh và những bí ẩn siêu phàm không giới hạn bởi khuôn khổ cổ điển.\n\nTừ những trận chiến năng lực mãn nhãn, khám phá di tích thần bí cho đến hành trình trưởng thành ở đại lục rộng lớn, đây là dòng truyện giàu trí tưởng tượng và kịch tính.',
+    'Time-Slip & Rebirth':
+      'Xuyên Không · Trọng Sinh đưa nhân vật chính vượt thời gian về triều đại cổ đại, bước vào thế giới trong sách hoặc sống lại một đời với ký ức kiếp trước để xoay chuyển bi kịch, vả mặt kẻ phản bội và tự viết lại số phận.\n\nCảm giác hả hê khi tận dụng tri thức đi trước thời đại cùng những cú xoay chuyển cục diện thông minh giúp thể loại này luôn nằm trong nhóm được yêu thích nhất.',
+    'LitRPG & Infinite Flow':
+      'Võng Du · Vô Hạn Lưu · Du Hí kết hợp kịch tính của thế giới trò chơi trực tuyến, bảng chỉ số kỹ năng, eSports hoặc những phó bản sinh tồn luân hồi đầy thử thách trí tuệ.\n\nMỗi màn chơi là một bài toán chiến thuật mới mẻ, nơi tư duy sắc bén, phối hợp đồng đội và bản lĩnh sinh tồn quyết định tất cả.',
+    'Ancient Romance & Palace':
+      'Ngôn Tình Cổ Đại · Cung Đấu đặt những chuyện tình sâu nặng vào bối cảnh cung đình, vương phủ hay điền viên cổ trang — đan xen giữa quyền mưu chốn hậu cung, tranh đấu gia tộc (trạch đấu) và những lời thề son sắt vượt qua lễ giáo phong kiến.\n\nBút pháp cổ phong giàu chất thơ, nhân vật sắc sảo và cảm xúc da diết tạo nên sức mê hoặc khó quên.',
+    'Danmei & BL':
+      'Đam Mỹ (Danmei / BL) khai thác đa dạng từ cổ trang tu tiên, quyền mưu triều chính, trinh thám phá án đến đô thị hiện đại xoay quanh mối tình đồng hành sâu sắc, trung thành và đầy cảm xúc giữa hai nam chính.\n\nNổi bật với tuyến nhân vật có chiều sâu, tương tác duyên dáng (cường công – thụ sủng, niên hạ, đồng sinh cộng tử) và cốt truyện giàu kịch tính.',
+    'Urban & Officialdom':
+      'Đô Thị · Quan Trường khắc họa những cuộc đấu trí chốn thương trường, chính trường và nhịp sống thành thị hiện đại — nơi nhân vật chính từng bước khẳng định bản lĩnh qua những thương vụ, mối quan hệ hào môn và thử thách thực tế.\n\nCốt truyện gần gũi đời sống đương đại nhưng vẫn đầy cao trào tranh đấu và khát vọng vươn lên.',
+    'Tomb Raiding & Occult':
+      'Trộm Mộ · Linh Dị dẫn dắt độc giả thám hiểm những cổ mộ ngàn năm ẩn sâu dưới lòng đất, giải mã cơ quan bí thuật, phong thủy cổ đại và đối mặt với những hiện tượng kỳ bí rợn người.\n\nSự hòa quyện giữa phiêu lưu khảo cổ, kinh dị tâm linh và tình đồng đội vào sinh ra tử khiến từng chương truyện luôn căng thẳng nghẹt thở.',
+    'Khoa Huyen & Apocalypse':
+      'Khoa Huyễn · Mạt Thế mở ra khung cảnh tận thế tang thi, dị biến toàn cầu, kỷ nguyên tinh tế – cơ giáp và cuộc chiến sinh tồn khốc liệt của nhân loại trước những biến cố chưa từng có.\n\nNhịp truyện dồn dập, yếu tố sinh tồn – xây dựng căn cứ – thức tỉnh dị năng đem lại trải nghiệm đọc đầy lôi cuốn.',
+    'Vietnamese Literature':
+      'Văn Học Việt Nam quy tụ những tác phẩm đậm đà bản sắc dân tộc — từ hiện thực phê phán sắc sảo, truyện ngắn trữ tình vùng sông nước Nam Bộ, ký ức tuổi thơ trong trẻo cho tới những trang viết suy tư về thời cuộc và thân phận con người Việt.\n\nNgôn ngữ tiếng Việt giàu nhạc điệu, gần gũi và lắng đọng giúp mỗi trang sách chạm sâu vào ký ức và trái tim người đọc.',
+    'Humor & Satire':
+      'Hài Hước · Trào Phúng mang đến tiếng cười duyên dáng, những tình huống oái oăm thông minh và góc nhìn châm biếm sâu cay trước những thói hư tật xấu trong đời sống.\n\nĐây là thể loại giúp giải tỏa căng thẳng tuyệt vời nhưng vẫn đọng lại nhiều suy ngẫm tinh tế sau nụ cười.',
+    'Poetry & Short Stories':
+      'Thơ · Truyện Ngắn · Tuyển Tập là không gian của những lát cắt đời sống cô đọng, giàu hình ảnh và dư âm cảm xúc — thích hợp để nhâm nhi chậm rãi trong những khoảng lặng mỗi ngày.\n\nMỗi bài thơ hay truyện ngắn đều chắt lọc tinh hoa ngôn từ để khắc họa trọn vẹn một khoảnh khắc đáng nhớ của tâm hồn.',
+    'War & Military':
+      'Chiến Tranh · Sử Thi tái hiện những năm tháng hào hùng nhưng khốc liệt nơi chiến trường, tôn vinh lòng quả cảm, tình đồng đội, sự hy sinh và khát vọng hòa bình của con người giữa lửa đạn.\n\nNhững trang viết giàu tư liệu lịch sử và chiều sâu nhân bản để lại xúc động mạnh mẽ lâu dài.',
+    'Spirituality & Feng Shui':
+      'Tâm Linh · Tôn Giáo · Phong Thủy đồng hành cùng người đọc trên hành trình quay về bên trong, tìm hiểu triết lý phương Đông, thực hành chánh niệm, nhân quả và nghệ thuật hài hòa không gian sống.\n\nGiọng văn điềm đạm, sâu lắng giúp tâm trí lắng dịu và tìm thấy sự an nhiên giữa cuộc sống bộn bề.',
+    'Education & Thinking':
+      'Giáo Dục · Tư Duy tập trung vào phương pháp học tập suốt đời, rèn luyện tư duy phản biện, tư duy logic – sáng tạo và nghệ thuật nuôi dạy, truyền cảm hứng cho thế hệ trẻ.\n\nNhững kiến thức nền tảng thực tế giúp người đọc nâng cao năng lực tự học và giải quyết vấn đề hiệu quả.',
     // --- Broad Umbrella Descriptions ---
     'Mystery & Detective':
       'Trinh thám & Điều tra (Mystery & Detective) là dòng văn học tôn vinh trí tuệ sắc bén, óc quan sát tinh tường và nghệ thuật suy luận logic trước những vụ án tưởng chừng không lời giải. Từ hiện trường khép kín đầy bí ẩn, những manh mối mong manh bị che giấu khéo léo cho đến quá khứ phức tạp của từng nghi phạm, mỗi trang sách đều mời gọi người đọc trực tiếp tham gia vào cuộc điều tra phá án cùng người thám tử.\n\nDòng sách này trải rộng từ trinh thám cổ điển (Whodunit), điều tra cảnh sát hiện đại (Police Procedural), pháp y hình sự (Forensic Mystery) cho tới trinh thám tâm lý Bắc Âu (Nordic Noir). Sức hút bền bỉ của thể loại nằm ở sự cân bằng hoàn hảo giữa những cú ngoặt bất ngờ (plot twists), bầu không khí căng thẳng và chiều sâu đạo đức đằng sau mỗi tội ác.',
@@ -3090,10 +3380,42 @@
     'Tản văn · Du ký': 'Essays & Travel',
     'Thiếu nhi': 'Children & Middle Grade',
     'Tuổi mới lớn': 'Young Adult',
+    'Tiên Hiệp': 'Xianxia & Cultivation',
+    'Kiếm Hiệp': 'Wuxia & Martial Arts',
+    'Huyền Ảo': 'Xuanhuan & Superpowers',
+    'Xuyên Không · Trọng Sinh': 'Time-Slip & Rebirth',
+    'Võng Du · Vô Hạn Lưu': 'LitRPG & Infinite Flow',
+    'Cổ Đại · Cung Đấu': 'Ancient Romance & Palace',
+    'Đam Mỹ': 'Danmei & BL',
+    'Đô Thị · Quan Trường': 'Urban & Officialdom',
+    'Trộm Mộ': 'Tomb Raiding & Occult',
+    'Khoa Huyễn': 'Khoa Huyen & Apocalypse',
+    'Văn Học Việt Nam': 'Vietnamese Literature',
+    'Hài Hước': 'Humor & Satire',
+    'Thơ · Truyện Ngắn': 'Poetry & Short Stories',
+    'Chiến Tranh': 'War & Military',
+    'Tâm Linh · Phong Thủy': 'Spirituality & Feng Shui',
+    'Giáo Dục · Tư Duy': 'Education & Thinking',
   };
 
   const GENRE_LABELS_VI = {
-    // Granular Goodreads Sub-Genre Labels (Bilingual Goodreads tag + Vietnamese gloss)
+    // Granular Goodreads & DTV eBook Sub-Genre Labels
+    'Xianxia & Cultivation': 'Tiên Hiệp · Tu Tiên',
+    'Wuxia & Martial Arts': 'Kiếm Hiệp · Võ Hiệp',
+    'Xuanhuan & Superpowers': 'Huyền Ảo · Dị Năng',
+    'Time-Slip & Rebirth': 'Xuyên Không · Trọng Sinh',
+    'LitRPG & Infinite Flow': 'Võng Du · Vô Hạn Lưu',
+    'Ancient Romance & Palace': 'Ngôn Tình Cổ Đại · Cung Đấu',
+    'Danmei & BL': 'Đam Mỹ · BL',
+    'Urban & Officialdom': 'Đô Thị · Quan Trường',
+    'Tomb Raiding & Occult': 'Trộm Mộ · Linh Dị',
+    'Khoa Huyen & Apocalypse': 'Khoa Huyễn · Mạt Thế',
+    'Vietnamese Literature': 'Văn Học Việt Nam',
+    'Humor & Satire': 'Hài Hước · Trào Phúng',
+    'Poetry & Short Stories': 'Thơ · Truyện Ngắn',
+    'War & Military': 'Chiến Tranh · Sử Thi',
+    'Spirituality & Feng Shui': 'Tâm Linh · Phong Thủy',
+    'Education & Thinking': 'Giáo Dục · Tư Duy',
     'Domestic Noir': 'Domestic Noir · Hôn nhân đen tối',
     'Psychological Thriller': 'Psychological Thriller · Giật gân tâm lý',
     Whodunit: 'Whodunit · Phá án cổ điển',
@@ -3321,8 +3643,10 @@
       { re: /\b(healing fiction|cozy fiction|comfort read|slice of life)\b/i, genre: 'Healing & Cozy Fiction', tag: 'Chữa lành' },
       { re: /\b(feminism|feminist|gender studies)\b/i, genre: 'Feminism & Gender', tag: 'Nữ quyền · Giới' },
       { re: /\b(women'?s health|reproductive health|birth control|medical science)\b/i, genre: 'Health & Body Science', tag: 'Sức khỏe · Cơ thể' },
-      { re: /\b(action\s*&\s*adventure|tomb raiding)\b/i, genre: 'Adventure & Action', tag: 'Phiêu lưu' },
-      { re: /\b(literary|contemporary|bookshop|humorous|satire)\b/i, genre: 'Classic & Literary Fiction', tag: 'Văn học' },
+      { re: /\b(tomb raiding|grave robbing)\b/i, genre: 'Tomb Raiding & Occult', tag: 'Trộm Mộ' },
+      { re: /\b(action\s*&\s*adventure)\b/i, genre: 'Adventure & Action', tag: 'Phiêu lưu' },
+      { re: /\b(humorous|satire|comedy)\b/i, genre: 'Humor & Satire', tag: 'Hài Hước' },
+      { re: /\b(literary|contemporary|bookshop)\b/i, genre: 'Classic & Literary Fiction', tag: 'Văn học' },
       { re: /\b(history\s*&\s*social|social|sociology|cultural|politics)\b/i, genre: 'History & Society', tag: 'Xã hội · Khảo cứu' },
     ];
 
@@ -4722,7 +5046,278 @@
     return c === t || c.startsWith(`${t} `) || t.startsWith(`${c} `);
   }
 
-  // Online Auto-Enrichment (Goodreads via PC Server first, fallback to Apple Books + Open Library + Google Books)
+  function stripViDiacritics(str) {
+    return String(str || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[đĐ]/g, (ch) => (ch === 'đ' ? 'd' : 'D'))
+      .normalize('NFC');
+  }
+
+  function isVietnameseBookMeta(book = {}) {
+    const lang = String(book.language || '').toLowerCase();
+    if (lang.startsWith('vi')) return true;
+    const sample = `${book.title || ''} ${book.author || ''} ${book.fileName || ''}`;
+    return /[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/i.test(sample);
+  }
+
+  function cleanVietnameseSearchTitle(title) {
+    return decodeEntities(String(title || ''))
+      .replace(/\.(epub|pdf|azw3|mobi)$/i, '')
+      .replace(/\[(?:full|hoàn|prc|epub|pdf|azw3|mobi|dtv[- ]?ebook[^\]]*|ebook[^\]]*)\]/gi, ' ')
+      .replace(/\((?:full|hoàn|trọn\s*bộ|bản\s*đẹp|tái\s*bản[^)]*|dtv[- ]?ebook[^)]*)\)/gi, ' ')
+      .replace(/\s*[-–—:,]\s*(?:tập|quyển|phần|chương|full|trọn\s*bộ)\s*\d*\s*$/i, '')
+      .replace(/\s+(?:full|trọn\s*bộ)\s*$/i, '')
+      .replace(/\s*[:(\[].*$/, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function normalizeViCompare(str) {
+    return stripViDiacritics(String(str || ''))
+      .toLowerCase()
+      .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  /**
+   * Extracts embedded Vietnamese ebook metadata ("Thể loại: ...", "Tác giả: ...",
+   * "Văn án / Giới thiệu / Tóm tắt") commonly placed inside Chapter 0 / intro pages
+   * of Vietnamese EPUB/MOBI/AZW3 releases (dtv-ebook.com.vn, tve-4u, sachvui, truyenfull).
+   */
+  function decodeEntitiesKeepNewlines(str) {
+    if (!str || typeof str !== 'string') return '';
+    return str
+      .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+      .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
+      .replace(/[\u00ad\u034f\u061c\u180b-\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufe00-\ufe0f\ufeff]/g, '')
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'");
+  }
+
+  function extractVietnameseIntroMetadata(rawHtmlOrText = '') {
+    if (!rawHtmlOrText || typeof rawHtmlOrText !== 'string') {
+      return { description: '', genres: [], rawGenres: [], author: '' };
+    }
+    let text = decodeEntitiesKeepNewlines(rawHtmlOrText)
+      .replace(/<script\b[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style\b[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<\s*br\s*\/?>/gi, '\n')
+      .replace(/<\/\s*(p|div|li|h[1-6]|tr|blockquote)\s*>/gi, '\n')
+      .replace(/<[^>]+>/g, ' ');
+    text = decodeEntitiesKeepNewlines(text)
+      .replace(/\r/g, '')
+      .replace(/[ \t]+\n/g, '\n')
+      .replace(/\n[ \t]+/g, '\n')
+      .replace(/[ \t]{2,}/g, ' ')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+
+    if (!text) return { description: '', genres: [], rawGenres: [], author: '' };
+
+    const rawGenres = [];
+    const genreMatch = text.match(/(?:^|\n)\s*(?:thể\s*loại|danh\s*mục|chủ\s*đề|tag)\s*[:：\-]\s*([^\n]{2,160})/i);
+    if (genreMatch && genreMatch[1]) {
+      for (const part of genreMatch[1].split(/[,;|/•·]+/)) {
+        const clean = part.replace(/\s+/g, ' ').trim();
+        if (clean && clean.length >= 2 && clean.length <= 44) rawGenres.push(clean);
+      }
+    }
+
+    let extractedAuthor = '';
+    const authorMatch = text.match(/(?:^|\n)\s*tác\s*giả\s*[:：\-]\s*([^\n]{2,70})/i);
+    if (authorMatch && authorMatch[1]) {
+      extractedAuthor = authorMatch[1].replace(/\s*(?:dịch|edit|convert|nguồn|thể\s*loại).*$/i, '').trim();
+    }
+
+    // Locate explicit blurb header ("Văn án", "Giới thiệu", "Tóm tắt", "Lời giới thiệu", "Nội dung")
+    const blurbHeaderRe =
+      /(?:^|\n)\s*(?:văn\s*án|giới\s*thiệu(?:\s*truyện|\s*sách|\s*tác\s*phẩm)?|lời\s*giới\s*thiệu|tóm\s*tắt(?:\s*nội\s*dung)?|nội\s*dung(?:\s*truyện|\s*sách)?|cốt\s*truyện)\s*[:：\-]?\s*\n?/i;
+    let body = '';
+    const bm = blurbHeaderRe.exec(text);
+    if (bm) {
+      body = text.slice(bm.index + bm[0].length);
+    } else if (genreMatch) {
+      // Fall back to paragraphs after metadata header lines
+      body = text.slice(genreMatch.index + genreMatch[0].length);
+    }
+
+    // Filter out site watermarks & technical ebook headers/footers
+    const junkLineRe =
+      /^(?:tên\s*(?:truyện|sách)|tác\s*giả|thể\s*loại|nguồn|convert|editor|edit|beta|nhà\s*xuất\s*bản|nxb|số\s*chương|tình\s*trạng|trạng\s*thái|đánh\s*giá|ebook\s*được|chúc\s*(?:các\s*)?bạn\s*đọc|mọi\s*thông\s*tin|bản\s*quyền|dtv[- ]?ebook|www\.|https?:\/\/|tải\s*ebook|chia\s*sẻ\s*tại|mục\s*lục|chương\s*1\b)/i;
+
+    const cleanParas = [];
+    let totalLen = 0;
+    for (const rawLine of body.split(/\n+/)) {
+      const ln = rawLine
+        .replace(/https?:\/\/\S+/gi, '')
+        .replace(/\b(?:dtv-ebook\.com\.vn|dtv-ebook\.com|sachvui\.com|truyenfull\.\w+|tve-4u\.org)\b/gi, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!ln || ln.length < 18) continue;
+      if (junkLineRe.test(ln)) {
+        if (/^(?:chương\s*1\b|mục\s*lục)/i.test(ln) && totalLen >= 60) break;
+        continue;
+      }
+      cleanParas.push(ln);
+      totalLen += ln.length;
+      if (totalLen >= 1300 || cleanParas.length >= 6) break;
+    }
+
+    const description = cleanParas.join('\n\n').slice(0, 1500).trim();
+    const { genres } = rawGenres.length
+      ? normalizeSubjectsToGenres(rawGenres, { strictCanonical: true })
+      : { genres: [] };
+
+    return {
+      description: description.length >= 55 ? description : '',
+      genres,
+      rawGenres,
+      author: extractedAuthor,
+    };
+  }
+
+  /**
+   * Fetches Vietnamese novel synopsis & genre categories from vi.wikipedia.org (CORS origin=*).
+   * Strictly verifies title match and prefers book/novel articles over film/song adaptations.
+   */
+  async function fetchVietnameseWikipediaBook(title, author = '') {
+    const cleanT = cleanVietnameseSearchTitle(title);
+    if (!cleanT || cleanT.length < 2) return null;
+    const wantNorm = normalizeViCompare(cleanT);
+    const authorNorm = !isUnknownAuthor(author) ? normalizeViCompare(author) : '';
+    const uaHeaders =
+      typeof window === 'undefined'
+        ? { 'User-Agent': 'PaperInkReader/1.0 (https://github.com/nguyenvietthu671-a11y/paperink-reader)' }
+        : undefined;
+
+    const wikiFetchJson = async (url) => {
+      try {
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), 5000) : null;
+        const res = await fetch(url, {
+          ...(ctrl ? { signal: ctrl.signal } : {}),
+          ...(uaHeaders ? { headers: uaHeaders } : {}),
+        });
+        if (timer) clearTimeout(timer);
+        if (!res.ok) return null;
+        return await res.json();
+      } catch (_) {
+        return null;
+      }
+    };
+
+    const searchQueries = [cleanT];
+    if (cleanT.split(/\s+/).length <= 5) {
+      searchQueries.push(`${cleanT} tiểu thuyết`);
+    }
+
+    const candidates = new Map();
+    for (const q of searchQueries) {
+      const sData = await wikiFetchJson(
+        `https://vi.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(
+          q
+        )}&srlimit=6&format=json&origin=*`
+      );
+      for (const hit of sData?.query?.search || []) {
+        if (!hit?.title || candidates.has(hit.title)) continue;
+        const candBaseNorm = normalizeViCompare(hit.title);
+        if (!candBaseNorm) continue;
+        let score = 0;
+        if (candBaseNorm === wantNorm) score += 80;
+        else if (wantNorm.length >= 6 && (candBaseNorm.startsWith(`${wantNorm} `) || wantNorm.startsWith(`${candBaseNorm} `))) {
+          score += 50;
+        } else {
+          continue; // Strict title match prevents unrelated articles like "Thế Lữ" or "Truyện kể Genji"
+        }
+
+        if (/\((?:tiểu\s*thuyết|truyện(?:\s*dài|\s*ngắn|\s*kiếm\s*hiệp|\s*tiên\s*hiệp)?|sách|tác\s*phẩm|văn\s*học)\)/i.test(hit.title)) {
+          score += 45;
+        } else if (/\((?:phim|bài\s*hát|album|ca\s*khúc|trò\s*chơi|nhân\s*vật|định\s*hướng)\)/i.test(hit.title)) {
+          score -= 35;
+        }
+
+        const snipNorm = normalizeViCompare(decodeEntities(String(hit.snippet || '').replace(/<[^>]+>/g, ' ')));
+        if (/\b(tieu thuyet|truyen dai|truyen ngan|tac pham|nha van|cuon sach|van hoc)\b/.test(snipNorm)) {
+          score += 22;
+        }
+        if (authorNorm && authorNorm.length >= 4) {
+          const lastTok = authorNorm.split(' ').pop();
+          if (snipNorm.includes(authorNorm) || (lastTok && lastTok.length >= 3 && snipNorm.includes(lastTok))) {
+            score += 25;
+          }
+        }
+        candidates.set(hit.title, { title: hit.title, score });
+      }
+      const bestSoFar = Array.from(candidates.values()).sort((a, b) => b.score - a.score)[0];
+      if (bestSoFar && bestSoFar.score >= 100) break;
+    }
+
+    const sorted = Array.from(candidates.values()).sort((a, b) => b.score - a.score);
+    const best = sorted[0];
+    if (!best || best.score < 50) return null;
+
+    const pageData = await wikiFetchJson(
+      `https://vi.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(
+        best.title
+      )}&prop=extracts|categories&explaintext=1&exchars=2200&cllimit=20&format=json&origin=*`
+    );
+    const pages = pageData?.query?.pages ? Object.values(pageData.query.pages) : [];
+    const page = pages[0];
+    if (!page || page.missing !== undefined) return null;
+
+    const rawExtract = String(page.extract || '').trim();
+    if (!rawExtract || rawExtract.length < 40) return null;
+
+    // Guard against matching a pure movie/song article that doesn't describe the book
+    const firstPara = rawExtract.split(/\n+/)[0] || '';
+    const looksLikeFilmOnly =
+      /\blà\s+(?:một\s+)?(?:bộ\s+)?phim\b|\blà\s+(?:một\s+)?(?:bài\s*hát|ca\s*khúc|album)\b/i.test(firstPara) &&
+      !/tiểu\s*thuyết|truyện|tác\s*phẩm|nhà\s*văn|sách/i.test(firstPara);
+    if (looksLikeFilmOnly) return null;
+
+    // Extract intro + Nội dung / Cốt truyện / Tóm tắt section if present
+    const sections = rawExtract.split(/\n==+\s*/);
+    const introClean = (sections[0] || '').trim();
+    let plotText = '';
+    for (let i = 1; i < sections.length; i++) {
+      const sec = sections[i];
+      const hdrEnd = sec.indexOf('==');
+      if (hdrEnd < 0) continue;
+      const hdr = sec.slice(0, hdrEnd).trim();
+      const secBody = sec.slice(hdrEnd).replace(/^=+\s*/, '').trim();
+      if (/^(?:nội\s*dung|cốt\s*truyện|tóm\s*tắt|sơ\s*lược|giới\s*thiệu)/i.test(hdr) && secBody.length >= 40) {
+        plotText = secBody;
+        break;
+      }
+    }
+
+    const description = [introClean, plotText]
+      .filter(Boolean)
+      .join('\n\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+      .slice(0, 1800);
+
+    const rawCats = (page.categories || [])
+      .map((c) => String(c?.title || '').replace(/^Thể\s*loại:/i, '').trim())
+      .filter((c) => c && !/^(?:bài\s*viết|trang\s*thiếu|bản\s*mẫu|nguồn\s*cs1|tất\s*cả|sơ\s*khai|wikipedia|bài\s*chọn\s*lọc)/i.test(c));
+
+    return {
+      title: best.title,
+      description,
+      categories: rawCats.slice(0, 12),
+      source: 'vi-wikipedia',
+    };
+  }
+
+  // Online Auto-Enrichment (Goodreads via PC Server first, with Vietnamese Wikipedia + Google Books vi + Apple Books + Open Library)
   async function enrichBookOnline(book, options = {}) {
     const base = analyzeBookMetadata({
       title: book.title,
@@ -4735,8 +5330,9 @@
       language: book.language,
       size: book.size,
     });
+    const isViBook = isVietnameseBookMeta({ ...book, ...base });
 
-    // 0. Try Goodreads via PaperInk Server API if reachable
+    // 0. Try Goodreads (and Vietnamese fallback pipeline) via PaperInk Server API if reachable
     if (options.serverBase !== false) {
       try {
         const prefix = typeof options.serverBase === 'string' && options.serverBase ? options.serverBase.replace(/\/+$/, '') : '.';
@@ -4765,19 +5361,23 @@
           const canonGrGenres = Array.isArray(gr.genres)
             ? gr.genres.map(canonicalizeGenreName).filter((g, i, arr) => g && g !== 'General Fiction' && arr.indexOf(g) === i)
             : [];
+          // Merge Goodreads genres + description-inferred DTV/Goodreads sub-genres and prune broad umbrellas!
+          const mergedGenres = suppressRedundantBroadGenres(
+            isViBook ? [...genres, ...canonGrGenres] : [...canonGrGenres, ...genres]
+          ).slice(0, 4);
           if (grDesc.length >= 60 || gr.goodreadsUrl) {
             return {
               title: base.title,
               author: grAuthor,
               series: grSeries,
               seriesIndex: grIdx,
-              genres: canonGrGenres.length ? canonGrGenres : genres,
+              genres: mergedGenres.length ? mergedGenres : genres,
               tags,
               description: grDesc,
               goodreadsRating: gr.goodreadsRating || null,
               goodreadsUrl: gr.goodreadsUrl || null,
               descSource: gr.source || 'goodreads',
-              language: base.language || 'en',
+              language: base.language || (isViBook ? 'vi' : 'en'),
               enrichedOnline: true,
             };
           }
@@ -4785,16 +5385,30 @@
       } catch (_) {}
     }
 
-    const queryTitle = (base.title || '').replace(/\s*[:(\[].*$/, '').trim();
+    const queryTitle = isViBook
+      ? cleanVietnameseSearchTitle(base.title || book.title || '')
+      : (base.title || '').replace(/\s*[:(\[].*$/, '').trim();
     if (!queryTitle || queryTitle.length < 2) return base;
 
     const hasRealAuthor = !isUnknownAuthor(base.author);
     const primaryAuthor = hasRealAuthor ? base.author.split(',')[0].trim() : '';
-    const gbQ = hasRealAuthor ? `intitle:${queryTitle} inauthor:${primaryAuthor}` : `intitle:${queryTitle}`;
+    const gbQ = isViBook
+      ? hasRealAuthor
+        ? `${queryTitle} ${primaryAuthor}`
+        : queryTitle
+      : hasRealAuthor
+      ? `intitle:${queryTitle} inauthor:${primaryAuthor}`
+      : `intitle:${queryTitle}`;
+    const gbLangParam = isViBook ? '&langRestrict=vi' : '';
     const appleTerm = hasRealAuthor ? `${queryTitle} ${primaryAuthor}` : queryTitle;
+    const appleCountryParam = isViBook ? '&country=vn' : '';
 
-    const [gbData, olData, appleEbookData, appleAudioData] = await Promise.all([
-      fetchJsonWithTimeout(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(gbQ)}&maxResults=3`, 4500),
+    const [viWikiHit, gbData, olData, appleEbookData, appleAudioData] = await Promise.all([
+      isViBook ? fetchVietnameseWikipediaBook(queryTitle, primaryAuthor) : Promise.resolve(null),
+      fetchJsonWithTimeout(
+        `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(gbQ)}${gbLangParam}&maxResults=4`,
+        4500
+      ),
       fetchJsonWithTimeout(
         `https://openlibrary.org/search.json?title=${encodeURIComponent(queryTitle)}${
           hasRealAuthor ? `&author=${encodeURIComponent(primaryAuthor)}` : ''
@@ -4802,24 +5416,44 @@
         4500
       ),
       fetchJsonWithTimeout(
-        `https://itunes.apple.com/search?media=ebook&entity=ebook&limit=5&term=${encodeURIComponent(appleTerm)}`,
+        `https://itunes.apple.com/search?media=ebook&entity=ebook${appleCountryParam}&limit=5&term=${encodeURIComponent(appleTerm)}`,
         4500
       ),
-      fetchJsonWithTimeout(
-        `https://itunes.apple.com/search?media=audiobook&entity=audiobook&limit=5&term=${encodeURIComponent(appleTerm)}`,
-        4500
-      ),
+      isViBook
+        ? Promise.resolve(null)
+        : fetchJsonWithTimeout(
+            `https://itunes.apple.com/search?media=audiobook&entity=audiobook&limit=5&term=${encodeURIComponent(appleTerm)}`,
+            4500
+          ),
     ]);
 
     const extraSubjects = [...(base.genres || [])];
     let author = base.author;
     let description = base.description;
+    let descSource = '';
     let series = base.series;
     let seriesIndex = base.seriesIndex;
     let language = base.language;
 
-    // 1. Merge Google Books hit
-    const gbVol = gbData?.items?.[0]?.volumeInfo;
+    // 0. Merge Vietnamese Wikipedia hit (rich authentic Vietnamese synopsis + categories!)
+    if (viWikiHit) {
+      if (Array.isArray(viWikiHit.categories) && viWikiHit.categories.length) {
+        extraSubjects.push(...viWikiHit.categories);
+      }
+      if (viWikiHit.description && (!description || description.length < 60 || !isMostlyVietnamese(description))) {
+        description = viWikiHit.description;
+        descSource = viWikiHit.source || 'vi-wikipedia';
+      }
+      if (!language) language = 'vi';
+    }
+
+    // 1. Merge Google Books hit (pick best title-matched item)
+    const gbItems = Array.isArray(gbData?.items) ? gbData.items : [];
+    const gbVol =
+      gbItems.find((it) => {
+        const t = it?.volumeInfo?.title || '';
+        return isViBook ? normalizeViCompare(t).includes(normalizeViCompare(queryTitle)) : titleMatchesBook(t, queryTitle);
+      })?.volumeInfo || gbItems[0]?.volumeInfo;
     if (gbVol) {
       if (isUnknownAuthor(author) && Array.isArray(gbVol.authors) && gbVol.authors.length) {
         author = normalizeAuthor(gbVol.authors);
@@ -4827,8 +5461,20 @@
       if (Array.isArray(gbVol.categories)) {
         extraSubjects.push(...gbVol.categories);
       }
-      if ((!description || description.length < 40) && gbVol.description) {
-        description = decodeEntities(gbVol.description).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 1200);
+      if (gbVol.description) {
+        const cleanGbDesc = decodeEntities(gbVol.description)
+          .replace(/<[^>]+>/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 1500);
+        const gbIsVi = isMostlyVietnamese(cleanGbDesc);
+        if (
+          cleanGbDesc.length >= 40 &&
+          (!description || description.length < 60 || (isViBook && gbIsVi && cleanGbDesc.length > description.length * 1.15))
+        ) {
+          description = cleanGbDesc;
+          descSource = 'google-books';
+        }
       }
       if (!series && gbVol.seriesInfo?.volumeSeries?.[0]?.seriesBookType) {
         const disp = gbVol.seriesInfo.bookDisplayNumber;
@@ -4849,11 +5495,13 @@
     // 2. Merge Apple Books eBook + Audiobook hits (CORS *, fast, rich series & book number titles!)
     const appleEbooks = Array.isArray(appleEbookData?.results) ? appleEbookData.results : [];
     const appleAudios = Array.isArray(appleAudioData?.results) ? appleAudioData.results : [];
-    const matchedEbook = appleEbooks.find(
-      (it) =>
-        titleMatchesBook(it.trackName, queryTitle) &&
-        !/\b(summary|analysis|conversation starters|study guide)\b/i.test(it.trackName || '')
-    );
+    const matchedEbook = appleEbooks.find((it) => {
+      const name = it.trackName || '';
+      if (/\b(summary|analysis|conversation starters|study guide)\b/i.test(name)) return false;
+      return isViBook
+        ? normalizeViCompare(name).includes(normalizeViCompare(queryTitle))
+        : titleMatchesBook(name, queryTitle);
+    });
     if (matchedEbook) {
       if (isUnknownAuthor(author) && matchedEbook.artistName) {
         author = normalizeAuthor(matchedEbook.artistName);
@@ -4867,6 +5515,7 @@
           .replace(/\s+/g, ' ')
           .trim()
           .slice(0, 1200);
+        if (description.length >= 40) descSource = 'apple-books';
       }
     }
 
@@ -4966,8 +5615,9 @@
       genres,
       tags: mergedTags,
       description,
-      language: language || base.language || 'en',
-      enrichedOnline: Boolean(gbVol || olDoc || matchedEbook || appleAudios.length),
+      descSource: descSource || undefined,
+      language: language || base.language || (isViBook ? 'vi' : 'en'),
+      enrichedOnline: Boolean(viWikiHit || gbVol || olDoc || matchedEbook || appleAudios.length),
     };
   }
 
@@ -5129,29 +5779,32 @@
       ? `${firstBook.title} ${!isUnknownAuthor(base.author) ? base.author.split(',')[0] : cleanName}`
       : `${cleanName} ${!isUnknownAuthor(base.author) ? base.author.split(',')[0] : ''}`;
 
-    const [wikiResults, appleData] = await Promise.all([
+    const [viSeriesWikiHit, wikiResults, appleData] = await Promise.all([
+      isVi ? fetchVietnameseWikipediaBook(cleanName, !isUnknownAuthor(base.author) ? base.author : '') : Promise.resolve(null),
       Promise.all(wikiCandidates.map((u) => fetchJsonWithTimeout(u, 4200))),
       fetchJsonWithTimeout(
-        `https://itunes.apple.com/search?media=ebook&entity=ebook&limit=4&term=${encodeURIComponent(appleQuery.trim())}`,
+        `https://itunes.apple.com/search?media=ebook&entity=ebook${isVi ? '&country=vn' : ''}&limit=4&term=${encodeURIComponent(appleQuery.trim())}`,
         4200
       ),
     ]);
 
-    let wikiExtract = '';
-    for (const w of wikiResults) {
-      if (!w || w.type === 'disambiguation' || !w.extract || w.extract.length < 50) continue;
-      const hay = `${w.description || ''} ${w.extract}`.toLowerCase();
-      const looksBookRelated =
-        /\b(novel|novels|book|series|fictional|detective|character|author|writer|thriller|mystery|fantasy|trilogy|saga)\b|tiểu thuyết|truyện|nhân vật|tác giả/i.test(
-          hay
-        ) || (authorLast && authorLast.length >= 3 && hay.includes(authorLast));
-      if (looksBookRelated) {
-        wikiExtract = w.extract.trim().slice(0, 950);
-        break;
+    let wikiExtract = viSeriesWikiHit?.description ? viSeriesWikiHit.description.slice(0, 1200) : '';
+    if (!wikiExtract) {
+      for (const w of wikiResults) {
+        if (!w || w.type === 'disambiguation' || !w.extract || w.extract.length < 50) continue;
+        const hay = `${w.description || ''} ${w.extract}`.toLowerCase();
+        const looksBookRelated =
+          /\b(novel|novels|book|series|fictional|detective|character|author|writer|thriller|mystery|fantasy|trilogy|saga)\b|tiểu thuyết|truyện|nhân vật|tác giả/i.test(
+            hay
+          ) || (authorLast && authorLast.length >= 3 && hay.includes(authorLast));
+        if (looksBookRelated) {
+          wikiExtract = w.extract.trim().slice(0, 950);
+          break;
+        }
       }
     }
 
-    const extraSubjects = [...base.genres];
+    const extraSubjects = [...base.genres, ...(viSeriesWikiHit?.categories || [])];
     let appleDesc = '';
     const appleItems = Array.isArray(appleData?.results) ? appleData.results : [];
     for (const item of appleItems) {
@@ -5191,9 +5844,14 @@
   }
 
   return {
-    META_SCHEMA_VERSION: 202612281,
+    META_SCHEMA_VERSION: 202701021,
     BROAD_TO_SUBGENRES,
     suppressRedundantBroadGenres,
+    stripViDiacritics,
+    isVietnameseBookMeta,
+    cleanVietnameseSearchTitle,
+    extractVietnameseIntroMetadata,
+    fetchVietnameseWikipediaBook,
     polishVietnameseBookProse: viProse?.polishVietnameseBookProse || ((t) => String(t || '')),
     getCuratedSeriesDescriptionVi: viProse?.getCuratedSeriesDescriptionVi || (() => ''),
     formatGoodreadsSubtitleVi: viProse?.formatGoodreadsSubtitleVi || (() => ''),

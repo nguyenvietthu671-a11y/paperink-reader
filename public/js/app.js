@@ -2183,7 +2183,7 @@
             </button>
             <button class="pop-action-item" data-auto-tag-book="${escHtml(bId)}" type="button" ${isEnriching ? 'disabled' : ''}>
               ${isEnriching ? ICONS.spinner : ICONS.sparkles}
-              <span>${isEnriching ? 'Đang tra cứu…' : 'Tự động tra cứu Goodreads &amp; nhãn'}</span>
+              <span>${isEnriching ? 'Đang tra cứu…' : 'Tự động tra cứu mô tả &amp; nhãn'}</span>
             </button>
           </div>
         `;
@@ -7765,13 +7765,13 @@
             seriesIndex: result.seriesIndex ?? null,
             subSeries: result.subSeries || b.subSeries || '',
             subSeriesIndex: result.subSeriesIndex ?? b.subSeriesIndex ?? null,
-            genres: Array.isArray(result.genres) && result.genres.length ? result.genres : ['General Fiction'],
+            genres: Array.isArray(result.genres) && result.genres.length ? result.genres : ['Classic & Literary Fiction'],
             rawGenres: Array.isArray(result.rawGenres) && result.rawGenres.length ? result.rawGenres : undefined,
             tags: Array.isArray(result.tags) ? result.tags : [],
             description: descVi,
             goodreadsRating: result.goodreadsRating || b.goodreadsRating || null,
             goodreadsUrl: result.goodreadsUrl || b.goodreadsUrl || null,
-            descSource: result.descSource || 'goodreads',
+            descSource: result.descSource || (result.goodreadsUrl ? 'goodreads' : b.descSource || null),
             metaSchema: metaMod.META_SCHEMA_VERSION || 0,
             updatedAt: Date.now(),
           };
@@ -7837,12 +7837,13 @@
           seriesIndex: result.seriesIndex ?? null,
           subSeries: result.subSeries || book.subSeries || '',
           subSeriesIndex: result.subSeriesIndex ?? book.subSeriesIndex ?? null,
-          genres: Array.isArray(result.genres) && result.genres.length ? result.genres : ['General Fiction'],
+          genres: Array.isArray(result.genres) && result.genres.length ? result.genres : ['Classic & Literary Fiction'],
+          rawGenres: Array.isArray(result.rawGenres) && result.rawGenres.length ? result.rawGenres : undefined,
           tags: Array.isArray(result.tags) ? result.tags : [],
           description: descVi,
           goodreadsRating: result.goodreadsRating || book.goodreadsRating || null,
           goodreadsUrl: result.goodreadsUrl || book.goodreadsUrl || null,
-          descSource: result.descSource || 'goodreads',
+          descSource: result.descSource || (result.goodreadsUrl ? 'goodreads' : book.descSource || null),
           metaSchema: metaMod.META_SCHEMA_VERSION || 0,
           updatedAt: Date.now(),
         };
@@ -7852,14 +7853,27 @@
         this.scheduleSync();
         this.renderCurrentRoute();
         if (!silent) {
+          const sourceLabelMap = {
+            goodreads: 'Goodreads',
+            'vi-wikipedia': 'Wikipedia tiếng Việt',
+            'google-books': 'Google Books',
+            'apple-books': 'Apple Books',
+            'open-library': 'Open Library',
+          };
+          const sourceLabel = sourceLabelMap[override.descSource] || 'nguồn trực tuyến';
+          const primaryGenreVi = override.genres[0]
+            ? metaMod?.getGenreLabelVi
+              ? metaMod.getGenreLabelVi(override.genres[0])
+              : override.genres[0]
+            : '';
           const bits = [
             result.goodreadsRating ? `★ ${result.goodreadsRating} Goodreads` : '',
-            override.genres[0],
+            primaryGenreVi,
             override.series ? `Bộ ${override.series}` : '',
           ].filter(Boolean);
           this.toast(
             result.enrichedOnline
-              ? `Đã cập nhật mô tả & nhãn từ Goodreads: ${bits.join(' · ')}`
+              ? `Đã cập nhật mô tả & nhãn từ ${sourceLabel}: ${bits.join(' · ')}`
               : `Đã phân loại tự động: ${bits.join(' · ')}`
           );
         }
@@ -9362,6 +9376,12 @@
               ${
                 book.goodreadsRating
                   ? `<a class="goodreads-pill tabular" href="${escHtml(book.goodreadsUrl || `https://www.goodreads.com/search?q=${encodeURIComponent(book.title)}`)}" target="_blank" rel="noopener noreferrer" title="Mở trang sách trên Goodreads">★ ${book.goodreadsRating} Goodreads</a>`
+                  : book.descSource === 'vi-wikipedia'
+                  ? `<span class="goodreads-pill">Wikipedia tiếng Việt</span>`
+                  : book.descSource === 'google-books'
+                  ? `<span class="goodreads-pill">Google Books</span>`
+                  : book.descSource === 'apple-books'
+                  ? `<span class="goodreads-pill">Apple Books</span>`
                   : ''
               }
               ${book.isOffline ? `<span class="offline-pill">Offline</span>` : ''}
