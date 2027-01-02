@@ -277,6 +277,87 @@
         }
       }
 
+      // Extract embedded Vietnamese intro/văn-án & Thể loại: from Chapter 0 / intro XHTML when OPF description is missing/short
+      if (
+        (!this.meta.description || this.meta.description.length < 60) &&
+        window.PaperInkMetadata?.extractVietnameseIntroMetadata
+      ) {
+        const introNameRe =
+          /(?:intro|gioi[-_]?thieu|van[-_]?an|thong[-_]?tin|synopsis|blurb|about|mo[-_]?dau|loi[-_]?gioi[-_]?thieu|bia[-_]?sau|chapter[-_]?0\b|chap[-_]?0\b|chuong[-_]?0\b)/i;
+        const isViBook = window.PaperInkMetadata.isVietnameseBookMeta
+          ? window.PaperInkMetadata.isVietnameseBookMeta({
+              title: this.meta.title,
+              author: this.meta.author,
+              fileName,
+              language: this.meta.language,
+            })
+          : false;
+        let introCandidate = null;
+        let firstSmallXhtml = null;
+        for (const item of this.manifest.values()) {
+          if (!/html|xml/i.test(item.mediaType) || /ncx|nav/i.test(`${item.mediaType} ${item.properties}`)) continue;
+          if (/cover|toc|muc[-_]?luc/i.test(`${item.id} ${item.href}`)) continue;
+          const zf = this.findFile(item.fullPath);
+          if (!zf) continue;
+          const uSize = zf._data && typeof zf._data.uncompressedSize === 'number' ? zf._data.uncompressedSize : 0;
+          if (uSize > 65000) continue;
+          if (introNameRe.test(`${item.id} ${item.href}`)) {
+            introCandidate = item;
+            break;
+          }
+          if (isViBook && !firstSmallXhtml && uSize > 120 && uSize <= 24000) {
+            firstSmallXhtml = item;
+          }
+        }
+        const targetIntro = introCandidate || firstSmallXhtml;
+        if (targetIntro) {
+          try {
+            const introHtml = await this.readText(targetIntro.fullPath);
+            if (introHtml) {
+              const extracted = window.PaperInkMetadata.extractVietnameseIntroMetadata(introHtml);
+              let gotIntroData = false;
+              if (extracted.description && extracted.description.length > (this.meta.description || '').length) {
+                this.meta.description = extracted.description;
+                gotIntroData = true;
+              }
+              if (extracted.author && (!this.meta.author || /^unknown/i.test(this.meta.author))) {
+                this.meta.author = extracted.author;
+                gotIntroData = true;
+              }
+              if (Array.isArray(extracted.genres) && extracted.genres.length) {
+                const seen = new Set((this.meta.genres || []).map((g) => String(g).toLowerCase()));
+                for (const g of extracted.genres) {
+                  if (!seen.has(g.toLowerCase())) {
+                    seen.add(g.toLowerCase());
+                    this.meta.genres.push(g);
+                  }
+                }
+                gotIntroData = true;
+              }
+              if (gotIntroData && !metaOnly && window.PaperInkMetadata.analyzeBookMetadata) {
+                const reAnalyzed = window.PaperInkMetadata.analyzeBookMetadata({
+                  title: this.meta.title,
+                  author: this.meta.author,
+                  fileName,
+                  description: this.meta.description,
+                  series: this.meta.series,
+                  seriesIndex: this.meta.seriesIndex,
+                  subjects: [...(extracted.rawGenres || []), ...(this.meta.genres || [])],
+                  language: this.meta.language,
+                  size: fileSize,
+                });
+                this.meta.author = reAnalyzed.author || this.meta.author;
+                this.meta.series = reAnalyzed.series || this.meta.series;
+                this.meta.seriesIndex = reAnalyzed.seriesIndex ?? this.meta.seriesIndex;
+                this.meta.genres = reAnalyzed.genres;
+                this.meta.tags = reAnalyzed.tags;
+                this.meta.language = reAnalyzed.language || this.meta.language;
+              }
+            }
+          } catch (_) {}
+        }
+      }
+
       // Fast Phase-1 import path: stop right after OPF metadata & cover discovery (skip spine/TOC zip parsing)
       if (metaOnly) {
         return;
